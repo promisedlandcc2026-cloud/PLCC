@@ -51,3 +51,9 @@ const src = (await import('node:fs')).readFileSync(new URL('../api/_utils/liveki
 ok(/!locked && identity\.startsWith\('guest-'\)\) continue/.test(src), 'unlocking mics skips visitors');
 ok(/identity\.startsWith\('guest-'\)\) continue; \/\/ visitors/.test(src), 'unmute-all skips visitors');
 console.log(`ka-link-lobby-smoke: ${n} passed`);
+// Nov 28 evening: locking mics no longer takes the mic from Super Admins / Pastors in the room.
+{
+  const src2 = (await import('node:fs')).readFileSync(new URL('../api/_utils/livekitVoice.ts', import.meta.url), 'utf8');
+  assert.ok(/if \(locked && String\(\(p as any\)\?\.attributes\?\.\['plcc\.role'\] \|\| ''\) === 'moderator'\) continue;/.test(src2), 'joined moderators keep their mic when mics are locked');
+  console.log('  OK: joined moderators keep their mic when mics are locked');
+}

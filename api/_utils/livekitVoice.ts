@@ -1113,6 +1113,9 @@ export async function applyHuddleMicLock(
   for (const p of participants || []) {
     const identity = String(p?.identity || '');
     if (!identity || identity.startsWith('plcc-sanctum-bridge') || exemptIds.has(identity)) continue;
+    // Nov 28: anyone who joined as a moderator (Super Admins, Pastors, standing Ka Link mods —
+    // not only this room's listed moderators) keeps their mic when another moderator locks mics.
+    if (locked && String((p as any)?.attributes?.['plcc.role'] || '') === 'moderator') continue;
     // Visitors from the lobby (Nov 28) get the mic only through "Let them speak", never by an unlock.
     if (!locked && identity.startsWith('guest-')) continue;
     try {
