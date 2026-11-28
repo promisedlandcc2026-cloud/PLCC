@@ -1113,6 +1113,8 @@ export async function applyHuddleMicLock(
   for (const p of participants || []) {
     const identity = String(p?.identity || '');
     if (!identity || identity.startsWith('plcc-sanctum-bridge') || exemptIds.has(identity)) continue;
+    // Visitors from the lobby (Nov 28) get the mic only through "Let them speak", never by an unlock.
+    if (!locked && identity.startsWith('guest-')) continue;
     try {
       if (locked) {
         for (const sid of selectMicrophoneTrackSids(p?.tracks)) {
@@ -1145,6 +1147,7 @@ export async function moderateAllHuddleMicrophones(
     if (!identity || identity === actorId || identity.startsWith('plcc-sanctum-bridge')) continue;
     const activeTracks = selectMicrophoneTrackSids(participant.tracks.filter((track) => !track.muted));
     if (!mute) {
+      if (identity.startsWith('guest-')) continue; // visitors: only "Let them speak"
       if (!activeTracks.length && !await sendHuddleConductNotice(config, channelId, identity, { t: 'ask-unmute' })) {
         failed += 1;
       }
