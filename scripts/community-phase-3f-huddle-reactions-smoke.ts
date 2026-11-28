@@ -89,7 +89,7 @@ assert(
       JSON.stringify({
         type: HUDDLE_REACTION_TYPE,
         v: 1,
-        reaction: 'fire',
+        reaction: 'not-a-reaction',
         id: 'bad',
         sentAt: 1,
       })
@@ -336,7 +336,7 @@ assert(
   'cooldown allows after wait'
 );
 
-assert(HUDDLE_REACTION_OPTIONS.length === 5, 'exactly five reactions');
+assert(HUDDLE_REACTION_OPTIONS.length === 11, 'eleven reactions (six added Nov 28)');
 assert(/data-huddle-reaction-control|Open huddle reactions/.test(ui), 'picker control present');
 assert(/aria-label=\{opt\.label\}|aria-label={opt.label}/.test(ui) || /aria-label=\{opt\.label\}/.test(ui), 'accessible reaction labels');
 assert(/data-huddle-reactions-overlay/.test(ui), 'overlay present');

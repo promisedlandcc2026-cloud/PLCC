@@ -118,6 +118,8 @@ export type ChatIssueExtra = {
   net?: string;
   battery?: number;
   charging?: boolean;
+  /** Browser error name + short message, for failures with no named reason. */
+  error?: string;
 };
 
 /** Whitelist the few structured details a report may carry. Everything else is dropped. */
@@ -144,6 +146,8 @@ export function sanitizeIssueExtra(raw: any): ChatIssueExtra | null {
   if (/^[A-Za-z0-9_.:-]{1,40}$/.test(reason)) out.reason = reason;
   const net = String(raw.net ?? '').trim().toLowerCase();
   if (/^[a-z0-9-]{1,20}$/.test(net)) out.net = net;
+  const error = String(raw.error ?? '').replace(/[^A-Za-z0-9 _.:,'()/-]/g, '').trim().slice(0, 120);
+  if (error) out.error = error;
   return Object.keys(out).length ? out : null;
 }
 
