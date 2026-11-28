@@ -57,3 +57,8 @@ console.log(`ka-link-lobby-smoke: ${n} passed`);
   assert.ok(/if \(locked && String\(\(p as any\)\?\.attributes\?\.\['plcc\.role'\] \|\| ''\) === 'moderator'\) continue;/.test(src2), 'joined moderators keep their mic when mics are locked');
   console.log('  OK: joined moderators keep their mic when mics are locked');
 }
+{
+  const core = (await import('node:fs')).readFileSync(new URL('../api/_utils/core.ts', import.meta.url), 'utf8');
+  assert.ok(/stageAction === 'allow-mic'\) \{\s*await sendHuddleConductNotice\(lk, cid, targetIdentity, \{ t: 'ask-unmute' \}\)/.test(core), 'Let them speak shows the Unmute prompt on their screen');
+  console.log('  OK: Let them speak shows the Unmute prompt on their screen');
+}

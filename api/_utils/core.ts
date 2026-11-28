@@ -7836,6 +7836,11 @@ const handleCommunity = async (req: any, res: any) => {
                         if (!r.participantFound) {
                             return res.status(404).json({ ok: false, error: 'That person is not in the Ka Link' });
                         }
+                        // Nov 28: nobody can switch on someone else's mic, so tell them on their screen
+                        // ("A moderator asked you to unmute" with an Unmute button).
+                        if (stageAction === 'allow-mic') {
+                            await sendHuddleConductNotice(lk, cid, targetIdentity, { t: 'ask-unmute' }).catch(() => false);
+                        }
                     } else if (stageAction === 'reader-add' || stageAction === 'reader-remove') {
                         const err = await saveStage(stageAction);
                         if (err) return res.status(400).json({ ok: false, error: err });
