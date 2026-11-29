@@ -141,6 +141,7 @@ import {
     filterEligibleMentionIds,
     isBroadChatAdmin,
     isClientVaultAiSpoofAttempt,
+    isRestrictedMinistryChannel,
     listAccessibleChannels,
     listAuthorizedMinistryIds,
     listMentionCandidatesForChannel,
@@ -6637,6 +6638,9 @@ const handleCommunity = async (req: any, res: any) => {
                 if (typeof req.body?.name === 'string') {
                     const name = req.body.name.trim().slice(0, 80);
                     if (!name) return res.status(400).json({ ok: false, error: 'The group needs a name.' });
+                    if (isRestrictedMinistryChannel({ ...gate.channel, name }) !== isRestrictedMinistryChannel(gate.channel)) {
+                        return res.status(400).json({ ok: false, error: 'The name cannot move a channel between Ministries and Prayer Gatherings.' });
+                    }
                     patch.name = name;
                 }
                 if (typeof req.body?.description === 'string') patch.description = req.body.description.trim().slice(0, 300) || null;

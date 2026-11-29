@@ -6,6 +6,8 @@
  * Phase 2A invariants preserved: never trust client user_id; leadership never open.
  */
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { guestGatheringKey } from './kaLinkGatherings.js';
+import { fetchPlccRights } from './plccRights.js';
 import { courtesyName } from '../../lib/courtesyName.js';
 
 /** Roles allowed to create Community channels (Phase 3A — not broadened). */
@@ -80,12 +82,25 @@ export function normalizeVisibility(channel: ChatChannelRow | null | undefined):
   return 'open';
 }
 
+const MINISTRY_ACCESS_ROLES = new Set(['APOSTLE', 'PASTOR', 'SUPER_ADMIN', 'ADMIN', 'ADMIN_STAFF']);
+
+export function isRestrictedMinistryChannel(channel: ChatChannelRow): boolean {
+  const name = String(channel.name || '');
+  return !isDmChannel(channel) && !name.startsWith('DM_') &&
+    !guestGatheringKey(name) && !/intercess/i.test(name);
+}
+
+function hasMinistryAccess(role?: string | null, membershipRole?: string | null, standingModerator = false): boolean {
+  return MINISTRY_ACCESS_ROLES.has(String(role || '').trim().toUpperCase()) ||
+    standingModerator || String(membershipRole || '').toLowerCase() === 'moderator';
+}
+
 /** Membership-gated visibilities (Phase 3A private + existing restricted rooms). */
 const MEMBERSHIP_GATED_VIS = new Set(['private', 'ministry', 'dm', 'event']);
 
 /** Open / legacy public: any authenticated Vault user. Never private/leadership. */
 export function isOpenChannel(channel: ChatChannelRow | null | undefined): boolean {
-  if (!channel) return false;
+  if (!channel || isRestrictedMinistryChannel(channel)) return false;
   const vis = normalizeVisibility(channel);
   if (vis === 'open') return true;
   if (vis === 'private' || vis === 'leadership' || MEMBERSHIP_GATED_VIS.has(vis)) return false;
@@ -171,10 +186,16 @@ export function canAccessChannelSync(
   userId: string,
   opts?: {
     isMember?: boolean;
+    membershipRole?: string | null;
+    standingModerator?: boolean;
     userRole?: string | null;
   }
 ): boolean {
   if (!channel || !userId) return false;
+
+  if (isRestrictedMinistryChannel(channel)) {
+    return hasMinistryAccess(opts?.userRole, opts?.membershipRole, opts?.standingModerator);
+  }
 
   const vis = normalizeVisibility(channel);
   const type = String(channel.type || 'public').toLowerCase();
@@ -215,6 +236,17 @@ export async function canAccessChannel(
   opts?: { supabase?: SupabaseClient; userRole?: string | null }
 ): Promise<boolean> {
   if (!channel || !userId) return false;
+
+  if (isRestrictedMinistryChannel(channel)) {
+    if (hasMinistryAccess(opts?.userRole)) return true;
+    if (!opts?.supabase) return false;
+    const [rights, membership] = await Promise.all([
+      fetchPlccRights(opts.supabase, userId),
+      opts.supabase.from('chat_room_members').select('role')
+        .eq('channel_id', channel.id).eq('user_id', userId).maybeSingle(),
+    ]);
+    return hasMinistryAccess(opts.userRole, membership.data?.role, rights.kaLinkModerator);
+  }
 
   const vis = normalizeVisibility(channel);
   if (vis === 'open') return true;
@@ -265,11 +297,11 @@ export async function listAccessibleChannels(
 ): Promise<ChatChannelRow[]> {
   if (!userId) return [];
 
-  const { data: memberRows } = await supabase
-    .from('chat_room_members')
-    .select('channel_id')
-    .eq('user_id', userId);
-  const memberChannelIds = new Set((memberRows || []).map((r: any) => r.channel_id).filter(Boolean));
+  const [{ data: memberRows }, rights] = await Promise.all([
+    supabase.from('chat_room_members').select('channel_id, role').eq('user_id', userId),
+    hasMinistryAccess(userRole) ? null : fetchPlccRights(supabase, userId),
+  ]);
+  const memberships = new Map((memberRows || []).map((row) => [row.channel_id, row.role]));
 
   const { data: channels, error } = await supabase
     .from('chat_channels')
@@ -283,8 +315,10 @@ export async function listAccessibleChannels(
       return false;
     }
     const isMember =
-      memberChannelIds.has(c.id) || asParticipantIds(c.participants).includes(userId);
-    return canAccessChannelSync(c, userId, { isMember, userRole });
+      memberships.has(c.id) || asParticipantIds(c.participants).includes(userId);
+    return canAccessChannelSync(c, userId, {
+      isMember, userRole, membershipRole: memberships.get(c.id), standingModerator: rights?.kaLinkModerator,
+    });
   });
 }
 
@@ -566,6 +600,21 @@ export async function resolveMentionEligibleUserIds(
   channel: ChatChannelRow,
   excludeUserId: string
 ): Promise<'open' | string[]> {
+  if (isRestrictedMinistryChannel(channel)) {
+    const [users, moderators, standing] = await Promise.all([
+      supabase.from('users').select('id').in('role', [...MINISTRY_ACCESS_ROLES]),
+      supabase.from('chat_room_members').select('user_id').eq('channel_id', channel.id).eq('role', 'moderator'),
+      supabase.from('plcc_rights').select('user_id').eq('ka_link_moderator', true),
+    ]);
+    const ids = new Set([
+      ...(users.data || []).map((row) => row.id),
+      ...(moderators.data || []).map((row) => row.user_id),
+      ...(standing.data || []).map((row) => row.user_id),
+    ]);
+    ids.delete(excludeUserId);
+    return [...ids];
+  }
+
   if (isOpenChannel(channel) && !isDmChannel(channel)) {
     return 'open';
   }
@@ -762,6 +811,10 @@ export function canManageChannelMembersSync(
   if (!channel || !userId) return false;
   if (isManageMembersBlockedChannel(channel)) return false;
 
+  if (isRestrictedMinistryChannel(channel)) {
+    return hasMinistryAccess(opts?.userRole, opts?.membershipRole);
+  }
+
   const role = String(opts?.userRole || '').toUpperCase();
   if (isBroadChatAdmin(role)) return true;
 
@@ -791,6 +844,10 @@ export async function canManageChannelMembers(
 ): Promise<boolean> {
   if (!channel || !userId) return false;
   if (isManageMembersBlockedChannel(channel)) return false;
+
+  if (isRestrictedMinistryChannel(channel)) {
+    return canAccessChannel(channel, userId, { supabase, userRole });
+  }
 
   const role = String(userRole || '').toUpperCase();
   if (isBroadChatAdmin(role)) return true;

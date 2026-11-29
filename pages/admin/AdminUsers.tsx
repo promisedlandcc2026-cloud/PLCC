@@ -26,6 +26,7 @@ const ROLE_OPTIONS: { group: string; roles: { value: string; label: string }[] }
     roles: [
       { value: 'SUPER_ADMIN', label: 'Super Admin (Full)' },
       { value: 'PASTOR', label: 'Pastor' },
+      { value: 'APOSTLE', label: 'Apostle' },
       { value: 'FIRST_LADY', label: 'First Lady' },
       { value: 'ADMIN', label: 'Admin (back end)' },
       { value: 'ADMIN_STAFF', label: 'Admin Staff' },

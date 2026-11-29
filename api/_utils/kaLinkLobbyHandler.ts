@@ -4,7 +4,7 @@
  * Moderators (signed in): ka-link-lobby-invite, ka-link-lobby-list, ka-link-lobby-decide
  */
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { fetchChannel, normalizeVisibility } from './communityChatSecurity.js';
+import { fetchChannel, isRestrictedMinistryChannel, normalizeVisibility } from './communityChatSecurity.js';
 import { getLiveKitServerConfig, isVoiceRoomFull, listVoiceHuddleStatusesForChannels } from './livekitVoice.js';
 import { countDailyRoomParticipantsForChannels, getDailyApiKey } from './dailyVoice.js';
 import { mergeDailyIntoHuddleStatuses } from './huddleProvider.js';
@@ -44,11 +44,6 @@ function missingTable(error: any): boolean {
   return error?.code === '42P01' || error?.code === 'PGRST205' || /ka_link_lobby/.test(msg) && /does not exist|schema cache/.test(msg);
 }
 
-async function roomName(supabase: SupabaseClient, channelId: string): Promise<string> {
-  const channel = await fetchChannel(supabase, channelId);
-  return String((channel as any)?.name || 'PLCC prayer room').slice(0, 80);
-}
-
 export async function handleLobbyGuest(req: any, res: any, supabase: SupabaseClient, chatType: string) {
   res.setHeader?.('Cache-Control', 'no-store');
   if (req.method !== 'POST') return res.status(405).json({ ok: false, error: 'Only POST is supported.' });
@@ -76,7 +71,7 @@ export async function handleLobbyGuest(req: any, res: any, supabase: SupabaseCli
       });
     }
     const channel = await fetchChannel(supabase, parsed.channelId);
-    if (!channel || normalizeVisibility(channel) === 'dm' ||
+    if (!channel || isRestrictedMinistryChannel(channel) || normalizeVisibility(channel) === 'dm' ||
         (usingGuestLobby && (normalizeVisibility(channel) !== 'open' || !guestGatheringKey(channel.name)))) {
       return res.status(404).json({ ok: false, error: 'This prayer room was not found.' });
     }
@@ -139,6 +134,9 @@ export async function handleLobbyGuest(req: any, res: any, supabase: SupabaseCli
   if (row.status === 'listening') return res.status(200).json({ ok: true, status: 'left' });
   if (row.status !== 'admitted') return res.status(200).json({ ok: true, status: row.status });
 
+  const channel = await fetchChannel(supabase, row.channel_id);
+  if (!channel || isRestrictedMinistryChannel(channel)) return res.status(200).json({ ok: true, status: 'left' });
+
   const lk = getLiveKitServerConfig();
   if (!lk) return res.status(503).json({ ok: false, error: 'The prayer room is not available right now.' });
   const pass = await mintGuestToken(lk, row.channel_id, row.id, row.name);
@@ -149,7 +147,7 @@ export async function handleLobbyGuest(req: any, res: any, supabase: SupabaseCli
     status: 'admitted',
     token: pass.token,
     url: pass.url,
-    roomName: await roomName(supabase, row.channel_id),
+    roomName: String(channel.name || 'PLCC prayer room').slice(0, 80),
     identity: pass.identity,
     expiresIn: pass.expiresIn,
   });
@@ -171,6 +169,10 @@ export async function handleLobbyModerator(
   if (gate.ok === false) return res.status(gate.status).json({ ok: false, error: gate.error });
 
   if (chatType === 'ka-link-lobby-invite') {
+    const channel = await fetchChannel(supabase, channelId);
+    if (!channel || isRestrictedMinistryChannel(channel)) {
+      return res.status(403).json({ ok: false, error: 'Guest invitations are for prayer gatherings.' });
+    }
     const secret = lobbySecret();
     if (!secret) return res.status(503).json({ ok: false, error: 'The Ka Link lobby is not configured yet.' });
     const { invite, expiresAt } = signLobbyInvite(secret, channelId);

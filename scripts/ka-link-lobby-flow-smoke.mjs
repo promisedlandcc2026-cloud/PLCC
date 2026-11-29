@@ -10,7 +10,7 @@ const CH = '3f2a1c4e-0000-4000-8000-00000000abcd';
 const MOD = '9ef7b400-7092-40a0-8ad2-d1dabfac2e81';
 const MG = '3f2a1c4e-0000-4000-8000-0000000000aa';
 const SECRET_ROOM = '3f2a1c4e-0000-4000-8000-0000000000bb';
-const tables = { chat_channels: [{ id: CH, name: 'Main Prayer Room', visibility: 'public' }, { id: MG, name: 'Morning Glory', visibility: 'open' }, { id: SECRET_ROOM, name: 'Leaders', visibility: 'leadership' }], ka_link_lobby: [] };
+const tables = { chat_channels: [{ id: CH, name: 'Upper Room', visibility: 'private' }, { id: MG, name: 'Morning Glory', visibility: 'open' }, { id: SECRET_ROOM, name: 'Leaders', visibility: 'leadership' }], ka_link_lobby: [] };
 
 function q(table) {
   const st = { filters: [], op: 'select', patch: null, rows: null, head: false };
@@ -52,11 +52,14 @@ ok(r.code === 403, 'a member who is not a moderator cannot make invite links');
 r = await call(H.handleLobbyModerator, { method: 'POST', body: { channelId: CH } }, 'ka-link-lobby-invite', allowMod);
 ok(r.code === 200 && r.body.invite, 'moderator gets an invite');
 const invite = r.body.invite;
+r = await call(H.handleLobbyModerator, { method: 'POST', body: { channelId: SECRET_ROOM } }, 'ka-link-lobby-invite', allowMod);
+ok(r.code === 403 && !r.body.invite, 'moderator cannot issue a guest invitation for a restricted channel');
+
 
 r = await call(H.handleLobbyGuest, { method: 'POST', body: { channelId: CH, invite: invite + 'x', name: 'Mary K', phone: '0776410453' } }, 'ka-link-lobby-join');
 ok(r.code === 403, 'a broken invite is refused');
 r = await call(H.handleLobbyGuest, { method: 'POST', body: { channelId: CH, invite, name: 'Mary K', phone: '0776 410 453' } }, 'ka-link-lobby-join');
-ok(r.code === 201 && r.body.secret && r.body.roomName === 'Main Prayer Room', 'visitor asks to join');
+ok(r.code === 201 && r.body.secret && r.body.roomName === 'Upper Room', 'visitor asks to join');
 const ticket = r.body;
 ok(!JSON.stringify(tables.ka_link_lobby).includes(ticket.secret), 'secret not stored');
 

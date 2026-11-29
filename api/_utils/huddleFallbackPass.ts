@@ -45,7 +45,8 @@ function fromB64url(value: string): Buffer {
 }
 
 function signPayload(payload: string, secret: string): string {
-  return b64url(createHmac('sha256', secret).update(payload).digest());
+  // Saved passes issued before the Ministry ACL changed must be refreshed.
+  return b64url(createHmac('sha256', secret).update('ka-link-channel-access:v2:').update(payload).digest());
 }
 
 export function signHuddleFallbackPass(
