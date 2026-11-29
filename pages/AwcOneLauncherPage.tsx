@@ -5,7 +5,7 @@ import { Section } from '../types';
 import { BIBLE_URL, SANCTUM_URL, firstNameOf, shepherdAssistUrl, signedInAppUrl, takePendingApp, type AwcOneAppId } from '../lib/awcOne';
 import { PlccHelpCard } from '../components/awcone/PlccHelpCard';
 import { authedFetch } from '../lib/authedFetch';
-import { BookOpen, CalendarDays, Flag, Globe2, HandHeart, Headphones, Heart, HelpCircle, Home, ShieldAlert, UserPlus, Users } from 'lucide-react';
+import { BookOpen, CalendarDays, Flag, Globe2, HandHeart, Headphones, Heart, HelpCircle, Home, MessageCircle, ShieldAlert, UserPlus, Users } from 'lucide-react';
 import { Role } from '../types';
 import { openReport } from '../lib/report';
 import { ReportHost } from '../components/common/ReportModal';
@@ -66,24 +66,23 @@ const AwcOneLauncherPage: React.FC = () => {
       navigate('/dashboard');
       return;
     }
-    if (id === 'sanctum') {
-      // Moderator Control Room (served by PLCC Sanctum) opens in its own tab so PLCC ONE stays open.
-      // Sanctum has its own sign-in, so there's no handoff to wait for (and no popup blocker).
-      // (No 'noopener' flag: with it, window.open always returns null and we couldn't tell a block.)
-      const tab = window.open(SANCTUM_URL, '_blank');
-      if (tab) tab.opener = null;
-      else window.location.assign(SANCTUM_URL);
+    // Open during the tap, before awaiting the single-use sign-in handoff.
+    const tab = window.open(id === 'sanctum' ? SANCTUM_URL : 'about:blank', '_blank');
+    if (!tab) {
+      setNote('Allow pop-ups for PLCC ONE, then open the app again.');
       return;
     }
+    tab.opener = null;
+    if (id === 'sanctum') return;
     setBusyId(id);
     try {
       const url = await signedInAppUrl(id, isAuthenticated, nextPath);
-      window.location.assign(url);
-      // If the browser stays on this page (blocked or slow), don't spin forever.
-      window.setTimeout(() => setBusyId(null), 8000);
+      if (!tab.closed) tab.location.replace(url);
     } catch {
-      setBusyId(null);
+      tab.close();
       setNote('That app did not open. Please try again.');
+    } finally {
+      setBusyId(null);
     }
   };
 
@@ -192,6 +191,7 @@ const AwcOneLauncherPage: React.FC = () => {
     ...(can('/events/overview') ? [{ label: 'View Calendar', Icon: CalendarDays, run: () => go('/events/overview') }] : []),
     ...(can('/community/prayer-wall') ? [{ label: 'Prayer Wall', Icon: Heart, run: () => go('/community/prayer-wall') }] : []),
     ...(canAdmit || role === Role.SUPER_ADMIN ? [{ label: 'Admit new members', Icon: UserPlus, run: () => navigate('/admit-members') }] : []),
+    { label: 'Messages', Icon: MessageCircle, run: () => void open('chat', '/community/chat?tab=messages') },
     { label: 'Find a Group', Icon: Users, run: () => void open('connect') },
     { label: 'Get Support', Icon: Headphones, run: () => void openHelp() },
   ];
@@ -251,6 +251,10 @@ const AwcOneLauncherPage: React.FC = () => {
           ) : null}
           <PlccHelpCard onOpen={() => void openHelp()} busy={helpBusy} />
           <BibleFeature href={BIBLE_URL} />
+          <button type="button" onClick={() => void open('chat', '/bible?share=call')}
+            className="mt-2 min-h-11 rounded-full px-4 text-sm font-bold text-[#16422d] underline">
+            Open Bible and share to a live Ka Link
+          </button>
           <PlccQuickActions actions={quick} />
           <PlccHomeExtras enabled={isAuthenticated} />
         </main>

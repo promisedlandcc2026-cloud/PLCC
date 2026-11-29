@@ -4725,6 +4725,16 @@ const handleCommunity = async (req: any, res: any) => {
             return { ok: true as const, channel };
         };
 
+        const canModerateRoomChat = async (channel: any, includeLiveSession = false) => {
+            if (normalizeVisibility(channel) === 'dm') return false;
+            if (isBroadChatAdmin(authRole) || authRole === 'APOSTLE' || channel.created_by === authUserId || await isStandingKaLinkMod()) return true;
+            const { data: membership } = await supabaseAdmin.from('chat_room_members').select('role')
+                .eq('channel_id', channel.id).eq('user_id', authUserId).maybeSingle();
+            if (membership?.role === 'moderator') return true;
+            const lk = includeLiveSession ? getLiveKitServerConfig() : null;
+            return lk ? (await resolveVoiceCanModerate(lk, channel.id, authUserId, false)).canModerate : false;
+        };
+
         const resolveMessageChannelAccess = async (
             messageId: string
         ): Promise<
@@ -6233,12 +6243,56 @@ const handleCommunity = async (req: any, res: any) => {
                 waitUntil(broadcastChatEvent(channelIdForMsg, 'message', { id: messageId }));
                 return res.status(200).json({ ok: true, attachment: { ...att, signed_url: signedRead?.signedUrl || null } });
             }
+            if (chatType === 'huddle-chat') {
+                res.setHeader('Cache-Control', 'private, no-store');
+                const { action, channelId: cid, id: msgId, text, replyTo } = req.body || {};
+                if (typeof cid !== 'string' || !/^[a-f0-9-]{36}$/i.test(cid)) {
+                    return res.status(400).json({ ok: false, error: 'Choose a Ka Link room.' });
+                }
+                const gate = await assertChannelAccess(await fetchChannel(supabaseAdmin, cid));
+                if (gate.ok === false) return res.status(gate.status).json({ ok: false, error: gate.error });
+                if (normalizeVisibility(gate.channel) === 'dm') {
+                    return res.status(403).json({ ok: false, error: 'Choose a Ka Link group room.' });
+                }
+                const cutoff = new Date(Date.now() - 86400000).toISOString();
+                if (action === 'list') {
+                    const { data, error } = await supabaseAdmin.from('ka_link_call_chat')
+                        .select('id, user_id, sender_name, body, reply_to, created_at')
+                        .eq('channel_id', cid).gt('created_at', cutoff)
+                        .order('created_at', { ascending: false }).order('id', { ascending: false }).limit(200);
+                    if (error) throw error;
+                    return res.status(200).json({ ok: true, messages: (data || []).reverse() });
+                }
+                const validId = (value: unknown): value is string => typeof value === 'string' && /^[a-zA-Z0-9-]{1,80}$/.test(value);
+                if (!validId(msgId)) return res.status(400).json({ ok: false, error: 'Invalid message.' });
+                if (action === 'send') {
+                    const body = typeof text === 'string' ? text.trim() : '';
+                    if (!body || body.length > 4000) return res.status(400).json({ ok: false, error: 'Invalid message text.' });
+                    const { isMemberBlocked } = await import('./memberConduct.js');
+                    if (await isMemberBlocked(supabaseAdmin, authUserId)) return res.status(403).json({ ok: false, error: 'You cannot post right now.' });
+                    const { error } = await supabaseAdmin.from('ka_link_call_chat').insert({
+                        channel_id: cid, id: msgId, user_id: authUserId, sender_name: authDisplayName.slice(0, 80),
+                        body, reply_to: validId(replyTo) && replyTo !== msgId ? replyTo : null,
+                    });
+                    if (error && error.code !== '23505') throw error;
+                    return res.status(201).json({ ok: true });
+                }
+                if (action === 'delete') {
+                    if (!await canModerateRoomChat(gate.channel, true)) {
+                        return res.status(403).json({ ok: false, error: 'Only moderators can remove call messages.' });
+                    }
+                    const { error } = await supabaseAdmin.from('ka_link_call_chat').delete().eq('channel_id', cid).eq('id', msgId);
+                    if (error) throw error;
+                    return res.status(200).json({ ok: true });
+                }
+                return res.status(400).json({ ok: false, error: 'Invalid chat action.' });
+            }
             if (chatType === 'delete-message') {
                 const messageId = String(req.body?.messageId || req.body?.message_id || '').trim();
                 if (!messageId) return res.status(400).json({ ok: false, error: 'messageId is required' });
                 const gate = await resolveMessageChannelAccess(messageId);
                 if (gate.ok === false) return res.status(gate.status).json({ ok: false, error: gate.error });
-                if (gate.message.user_id !== authUserId && !CHAT_CHANNEL_CREATE_ROLES.has(authRole)) {
+                if (gate.message.user_id !== authUserId && !CHAT_CHANNEL_CREATE_ROLES.has(authRole) && !await canModerateRoomChat(gate.channel, true)) {
                     return res.status(403).json({ ok: false, error: 'Forbidden: cannot delete this message' });
                 }
                 const { data, error } = await supabaseAdmin
@@ -6731,6 +6785,7 @@ const handleCommunity = async (req: any, res: any) => {
                     // Room leaders pin; in a DM either person can.
                     canPin: perm.canStart,
                     canManage,
+                    canDeleteOthers: await canModerateRoomChat(gate.channel),
                     pinned: pinned.map((p) => ({
                         id: p.id,
                         content: p.content,
@@ -10582,7 +10637,7 @@ export default async function handler(req: any, res: any) {
 
         // Normalize subResource for Community
         if (resource === 'community') {
-            if (subResource === 'unread-count' || subResource === 'channels' || subResource === 'messages' || subResource === 'ai-message' || subResource === 'dm-channel' || subResource === 'mentors' || subResource === 'mention-candidates' || subResource === 'mark-read' || subResource === 'channel-members' || subResource === 'member-picker' || subResource === 'chat-ministries' || subResource === 'share-image' || subResource === 'voice-token' || subResource === 'voice-token-fallback' || subResource === 'voice-huddle-provider' || subResource === 'voice-daily-token' || subResource === 'voice-huddle-status' || subResource === 'voice-huddle-statuses' || subResource === 'voice-huddle-attendance' || subResource === 'voice-huddle-end' || subResource === 'voice-huddle-can-start' || subResource === 'attachment-upload-url' || subResource === 'room-info' || subResource === 'dm-list' || subResource === 'archives' || subResource === 'room-archive' || subResource === 'dm-delete' || subResource === 'dm-block' || subResource === 'dm-report' || subResource === 'report-message' || subResource === 'pin' || subResource === 'room-settings' || subResource === 'search' || subResource === 'edit-message' || subResource === 'ka-link-passes' || (subResource.startsWith('ka-link-lobby-') || subResource.startsWith('ka-link-guest-')) || subResource === 'room-mute' || subResource === 'attachment-confirm' || subResource === 'voice-hand-lower' || subResource === 'voice-participant-mute' || subResource === 'voice-mic-restore' || subResource === 'voice-huddle-mod' || subResource === 'voice-huddle-stage' || subResource === 'ka-link-team' || subResource === 'voice-recording' || subResource === 'ka-link-songs' || subResource === 'polls' || subResource === 'poll-create' || subResource === 'poll-vote' || subResource === 'poll-close' || subResource === 'cards' || subResource === 'card-options' || subResource === 'card-create' || subResource === 'card-going' || subResource === 'requests' || subResource === 'request-create' || subResource === 'request-update' || subResource === 'issue-report' || subResource === 'issues' || subResource === 'member-conduct' || subResource === 'dm-call') {
+            if (subResource === 'unread-count' || subResource === 'channels' || subResource === 'messages' || subResource === 'ai-message' || subResource === 'dm-channel' || subResource === 'mentors' || subResource === 'mention-candidates' || subResource === 'mark-read' || subResource === 'channel-members' || subResource === 'member-picker' || subResource === 'chat-ministries' || subResource === 'huddle-chat' || subResource === 'delete-message' || subResource === 'share-image' || subResource === 'voice-token' || subResource === 'voice-token-fallback' || subResource === 'voice-huddle-provider' || subResource === 'voice-daily-token' || subResource === 'voice-huddle-status' || subResource === 'voice-huddle-statuses' || subResource === 'voice-huddle-attendance' || subResource === 'voice-huddle-end' || subResource === 'voice-huddle-can-start' || subResource === 'attachment-upload-url' || subResource === 'room-info' || subResource === 'dm-list' || subResource === 'archives' || subResource === 'room-archive' || subResource === 'dm-delete' || subResource === 'dm-block' || subResource === 'dm-report' || subResource === 'report-message' || subResource === 'pin' || subResource === 'room-settings' || subResource === 'search' || subResource === 'edit-message' || subResource === 'ka-link-passes' || (subResource.startsWith('ka-link-lobby-') || subResource.startsWith('ka-link-guest-')) || subResource === 'room-mute' || subResource === 'attachment-confirm' || subResource === 'voice-hand-lower' || subResource === 'voice-participant-mute' || subResource === 'voice-mic-restore' || subResource === 'voice-huddle-mod' || subResource === 'voice-huddle-stage' || subResource === 'ka-link-team' || subResource === 'voice-recording' || subResource === 'ka-link-songs' || subResource === 'polls' || subResource === 'poll-create' || subResource === 'poll-vote' || subResource === 'poll-close' || subResource === 'cards' || subResource === 'card-options' || subResource === 'card-create' || subResource === 'card-going' || subResource === 'requests' || subResource === 'request-create' || subResource === 'request-update' || subResource === 'issue-report' || subResource === 'issues' || subResource === 'member-conduct' || subResource === 'dm-call') {
                 req.query.chatType = subResource;
                 subResource = 'chat';
             }

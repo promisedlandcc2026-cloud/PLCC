@@ -1,3 +1,4 @@
+import { authedFetch } from '../../lib/authedFetch';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
@@ -124,21 +125,14 @@ import {
   type HuddleRoomRoles,
 } from '../../api/_utils/huddleModeration.js';
 import {
-  appendHuddleChatMessage,
-  buildHuddleChatWirePayload,
   canLocallyDismissHuddleChatMessage,
   clearHuddleChatUnread,
   copyDataPayloadBytes,
   createHuddleChatId,
-  encodeHuddleChatPayload,
   formatHuddleChatTime,
   HUDDLE_CHAT_DEFAULT_OPEN,
   HUDDLE_CHAT_MAX_LENGTH,
-  HUDDLE_CHAT_TOPIC,
-  hydrateHuddleChatMessage,
-  nextHuddleChatUnread,
   peekDataPacketType,
-  removeHuddleChatMessageLocal,
   routeHuddleDataPacket,
   shouldAutoScrollHuddleChat,
   validateHuddleChatText,
@@ -1011,7 +1005,6 @@ const VoiceHuddle: React.FC<VoiceHuddleProps> = ({
   const canModerateRef = useRef(false);
   const roomRolesRef = useRef<HuddleRoomRoles>(emptyHuddleRoomRoles());
   const channelCanModerateRef = useRef(false);
-  const ingestChatMessageRef = useRef<(msg: HuddleChatMessage) => void>(() => {});
   const ingestReactionRef = useRef<(rxn: HuddleReactionEvent) => void>(() => {});
   const reactionTimersRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
   const refreshRosterRef = useRef<(room: Room) => void>(() => {});
@@ -2229,20 +2222,7 @@ const VoiceHuddle: React.FC<VoiceHuddleProps> = ({
               topic: topic ?? null,
             });
 
-            if (routed.route === 'huddle_chat') {
-              huddleChatDebug('route huddle_chat', {
-                decodeOk: true,
-                senderIdentity: routed.message.senderIdentity,
-                isLocal: routed.message.isLocal,
-                id: routed.message.id,
-              });
-              // Ignore local echo if SFU ever delivers own publishes.
-              if (routed.message.senderIdentity === room.localParticipant.identity) {
-                return;
-              }
-              ingestChatMessageRef.current(routed.message);
-              return;
-            }
+            if (routed.route === 'huddle_chat') return;
 
             if (routed.route === 'huddle_reaction') {
               // Local publishes render after successful publishData.
@@ -3102,23 +3082,51 @@ const VoiceHuddle: React.FC<VoiceHuddleProps> = ({
     if (near) setChatNewBelow(false);
   }, []);
 
-  const ingestChatMessage = useCallback((msg: HuddleChatMessage) => {
-    setChatMessages((prev) => appendHuddleChatMessage(prev, msg));
-    setChatUnread((prev) =>
-      nextHuddleChatUnread({
-        chatOpen: chatOpenRef.current,
-        isLocalMessage: msg.isLocal,
-        prevUnread: prev,
-      })
-    );
-    if (!msg.isLocal && chatOpenRef.current && !chatPinnedRef.current) {
-      setChatNewBelow(true);
-    }
-  }, []);
+  const [chatRevision, setChatRevision] = useState(0);
+  const knownChatIds = useRef<Set<string> | null>(null);
+  const callChatRequest = useCallback(async (payload: Record<string, unknown>) => {
+    const response = await authedFetch('/api/vault?resource=community&subResource=huddle-chat', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ...payload, channelId }),
+    });
+    const data = await response.json();
+    if (!response.ok || !data.ok) throw new Error(data.error || 'Could not open call chat.');
+    return data.messages as Array<{id: string; user_id: string; sender_name: string; body: string; created_at: string}> | undefined;
+  }, [channelId]);
 
+  useEffect(() => { knownChatIds.current = null; }, [channelId, isOpen]);
   useEffect(() => {
-    ingestChatMessageRef.current = ingestChatMessage;
-  }, [ingestChatMessage]);
+    if (!isOpen || conn !== 'connected') return;
+    let active = true;
+    let timer: number | undefined;
+    const load = async () => {
+      try {
+        const rows = await callChatRequest({ action: 'list' }) || [];
+        if (!active) return;
+        const local = roomRef.current?.localParticipant.identity || dailyCallRef.current?.participants()?.local?.user_id;
+        const previous = knownChatIds.current;
+        const unread = previous ? rows.filter((row) => row.user_id !== local && !previous.has(row.id)).length : 0;
+        if (unread && !chatOpenRef.current) setChatUnread((count) => count + unread);
+        if (unread && chatOpenRef.current && !chatPinnedRef.current) setChatNewBelow(true);
+        knownChatIds.current = new Set(rows.map(({ id }) => id));
+        setChatMessages(rows.map((row) => ({
+          id: row.id, text: row.body, sentAt: Date.parse(row.created_at),
+          senderIdentity: row.user_id, senderName: row.sender_name, isLocal: row.user_id === local,
+          showModeratorBadge: row.user_id === local && canModerateRef.current,
+        })));
+      } catch {
+        if (active) setChatMessages((items) => items.filter(({ sentAt }) => sentAt > Date.now() - 86400000));
+      } finally {
+        if (active) timer = window.setTimeout(load, 4000);
+      }
+    };
+    void load();
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
+  }, [isOpen, conn, callChatRequest, chatRevision]);
 
   const sendHuddleReaction = useCallback(
     async (key: HuddleReactionKey) => {
@@ -3197,70 +3205,39 @@ const VoiceHuddle: React.FC<VoiceHuddleProps> = ({
   }, [chatMessages, chatOpen, chatPinnedToBottom]);
 
   const sendHuddleChat = useCallback(async () => {
-    const room = roomRef.current;
-    if (!room || (conn !== 'connected' && conn !== 'reconnecting')) return;
-    if (chatBusy) return;
+    if (conn !== 'connected' || chatBusy) return;
     const checked = validateHuddleChatText(chatDraft);
     if (!checked.ok) {
-      setChatSendError(
-        checked.reason === 'too_long'
-          ? `Messages must be ${HUDDLE_CHAT_MAX_LENGTH} characters or fewer.`
-          : 'Message cannot be empty.'
-      );
+      setChatSendError(checked.reason === 'too_long'
+        ? `Messages must be ${HUDDLE_CHAT_MAX_LENGTH} characters or fewer.`
+        : 'Message cannot be empty.');
       return;
     }
-    const payload = buildHuddleChatWirePayload({
-      id: createHuddleChatId(),
-      text: checked.text,
-      sentAt: Date.now(),
-    });
-    if (!payload) return;
     setChatBusy(true);
     setChatSendError(null);
     try {
-      const encoded = encodeHuddleChatPayload(payload);
-      const data = new Uint8Array(encoded.byteLength);
-      data.set(encoded);
-      // livekit-client 2.22.3: publishData(data, { reliable, topic, destinationIdentities })
-      await room.localParticipant.publishData(data, {
-        reliable: true,
-        topic: HUDDLE_CHAT_TOPIC,
-      });
-      huddleChatDebug('publishData ok', {
-        byteLength: data.byteLength,
-        topic: HUDDLE_CHAT_TOPIC,
-        id: payload.id,
-      });
-      const localMsg = hydrateHuddleChatMessage({
-        payload,
-        senderIdentity: room.localParticipant.identity,
-        senderName: room.localParticipant.name || 'You',
-        localIdentity: room.localParticipant.identity,
-        localCanModerate: canModerateRef.current,
-      });
-      if (localMsg) ingestChatMessage(localMsg);
+      await callChatRequest({ action: 'send', id: createHuddleChatId(), text: checked.text });
       setChatDraft('');
       setChatPinnedToBottom(true);
       chatPinnedRef.current = true;
       setChatNewBelow(false);
-    } catch (e) {
-      huddleChatDebug('publishData failed', String((e as Error)?.message || e));
-      setChatSendError("Couldn't send message. You're still in the Ka Link.");
-      void e;
+      setChatRevision((revision) => revision + 1);
+    } catch (err) {
+      setChatSendError(err instanceof Error ? err.message : 'Could not send the message.');
     } finally {
       setChatBusy(false);
     }
-  }, [chatBusy, chatDraft, conn, ingestChatMessage]);
+  }, [chatBusy, chatDraft, conn, callChatRequest]);
 
-  const dismissChatMessageLocal = useCallback(
-    (messageId: string) => {
-      if (!canLocallyDismissHuddleChatMessage({ localCanModerate: canModerateRef.current })) {
-        return;
-      }
-      setChatMessages((prev) => removeHuddleChatMessageLocal(prev, messageId));
-    },
-    []
-  );
+  const deleteChatMessage = async (id: string) => {
+    try {
+      await callChatRequest({ action: 'delete', id });
+      setChatMessages((items) => items.filter((item) => item.id !== id));
+      setChatRevision((revision) => revision + 1);
+    } catch {
+      setChatSendError('Could not remove the message.');
+    }
+  };
 
   useEffect(() => {
     mountedRef.current = true;
@@ -4609,15 +4586,15 @@ const VoiceHuddle: React.FC<VoiceHuddleProps> = ({
                         {canLocallyDismissHuddleChatMessage({ localCanModerate: canModerate }) ? (
                           <button
                             type="button"
-                            onClick={() => dismissChatMessageLocal(m.id)}
+                            onClick={() => void deleteChatMessage(m.id)}
                             className={`mt-1 text-[9px] font-black uppercase tracking-widest focus:outline-none focus-visible:ring-2 focus-visible:ring-gold rounded ${
                               focusActive
                                 ? 'text-white/35 hover:text-red-400'
                                 : 'text-gray-400 hover:text-red-600'
                             }`}
-                            aria-label="Hide message from your view"
+                            aria-label="Remove message for everyone"
                           >
-                            Hide for me
+                            Remove
                           </button>
                         ) : null}
                       </div>
