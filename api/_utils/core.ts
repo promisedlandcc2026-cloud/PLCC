@@ -6254,13 +6254,19 @@ const handleCommunity = async (req: any, res: any) => {
                 if (normalizeVisibility(gate.channel) === 'dm') {
                     return res.status(403).json({ ok: false, error: 'Choose a Ka Link group room.' });
                 }
+                const callChatError = (error: { code?: string }) => {
+                    if (error.code === '42P01' || error.code === 'PGRST205') {
+                        return res.status(503).json({ ok: false, code: 'call_chat_setup', error: 'Saved call chat is being set up.' });
+                    }
+                    throw error;
+                };
                 const cutoff = new Date(Date.now() - 86400000).toISOString();
                 if (action === 'list') {
                     const { data, error } = await supabaseAdmin.from('ka_link_call_chat')
                         .select('id, user_id, sender_name, body, reply_to, created_at')
                         .eq('channel_id', cid).gt('created_at', cutoff)
                         .order('created_at', { ascending: false }).order('id', { ascending: false }).limit(200);
-                    if (error) throw error;
+                    if (error) return callChatError(error);
                     return res.status(200).json({ ok: true, messages: (data || []).reverse() });
                 }
                 const validId = (value: unknown): value is string => typeof value === 'string' && /^[a-zA-Z0-9-]{1,80}$/.test(value);
@@ -6274,7 +6280,7 @@ const handleCommunity = async (req: any, res: any) => {
                         channel_id: cid, id: msgId, user_id: authUserId, sender_name: authDisplayName.slice(0, 80),
                         body, reply_to: validId(replyTo) && replyTo !== msgId ? replyTo : null,
                     });
-                    if (error && error.code !== '23505') throw error;
+                    if (error && error.code !== '23505') return callChatError(error);
                     return res.status(201).json({ ok: true });
                 }
                 if (action === 'delete') {
@@ -6282,7 +6288,7 @@ const handleCommunity = async (req: any, res: any) => {
                         return res.status(403).json({ ok: false, error: 'Only moderators can remove call messages.' });
                     }
                     const { error } = await supabaseAdmin.from('ka_link_call_chat').delete().eq('channel_id', cid).eq('id', msgId);
-                    if (error) throw error;
+                    if (error) return callChatError(error);
                     return res.status(200).json({ ok: true });
                 }
                 return res.status(400).json({ ok: false, error: 'Invalid chat action.' });

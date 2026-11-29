@@ -125,6 +125,13 @@ import {
   type HuddleRoomRoles,
 } from '../../api/_utils/huddleModeration.js';
 import {
+  appendHuddleChatMessage,
+  buildHuddleChatWirePayload,
+  encodeHuddleChatPayload,
+  HUDDLE_CHAT_TOPIC,
+  hydrateHuddleChatMessage,
+  nextHuddleChatUnread,
+  removeHuddleChatMessageLocal,
   canLocallyDismissHuddleChatMessage,
   clearHuddleChatUnread,
   copyDataPayloadBytes,
@@ -964,6 +971,8 @@ const VoiceHuddle: React.FC<VoiceHuddleProps> = ({
   const [presentationFocus, setPresentationFocus] = useState<PresentationFocusMode>('off');
   const [railCollapsed, setRailCollapsed] = useState(false);
   const [chatOpen, setChatOpen] = useState(HUDDLE_CHAT_DEFAULT_OPEN);
+  const savedChatReadyRef = useRef(false);
+  const [savedChatReady, setSavedChatReady] = useState(false);
   const [chatMessages, setChatMessages] = useState<HuddleChatMessage[]>([]);
   const [chatDraft, setChatDraft] = useState('');
   const [chatUnread, setChatUnread] = useState(0);
@@ -2222,7 +2231,21 @@ const VoiceHuddle: React.FC<VoiceHuddleProps> = ({
               topic: topic ?? null,
             });
 
-            if (routed.route === 'huddle_chat') return;
+            if (routed.route === 'huddle_chat') {
+              if (savedChatReadyRef.current) return;
+              huddleChatDebug('route huddle_chat', {
+                decodeOk: true,
+                senderIdentity: routed.message.senderIdentity,
+                isLocal: routed.message.isLocal,
+                id: routed.message.id,
+              });
+              // Ignore local echo if SFU ever delivers own publishes.
+              if (routed.message.senderIdentity === room.localParticipant.identity) {
+                return;
+              }
+              ingestChatMessageRef.current(routed.message);
+              return;
+            }
 
             if (routed.route === 'huddle_reaction') {
               // Local publishes render after successful publishData.
@@ -3082,6 +3105,25 @@ const VoiceHuddle: React.FC<VoiceHuddleProps> = ({
     if (near) setChatNewBelow(false);
   }, []);
 
+  const ingestChatMessageRef = useRef<(msg: HuddleChatMessage) => void>(() => {});
+  const ingestChatMessage = useCallback((msg: HuddleChatMessage) => {
+    setChatMessages((prev) => appendHuddleChatMessage(prev, msg));
+    setChatUnread((prev) =>
+      nextHuddleChatUnread({
+        chatOpen: chatOpenRef.current,
+        isLocalMessage: msg.isLocal,
+        prevUnread: prev,
+      })
+    );
+    if (!msg.isLocal && chatOpenRef.current && !chatPinnedRef.current) {
+      setChatNewBelow(true);
+    }
+  }, []);
+
+  useEffect(() => {
+    ingestChatMessageRef.current = ingestChatMessage;
+  }, [ingestChatMessage]);
+
   const [chatRevision, setChatRevision] = useState(0);
   const knownChatIds = useRef<Set<string> | null>(null);
   const callChatRequest = useCallback(async (payload: Record<string, unknown>) => {
@@ -3091,11 +3133,15 @@ const VoiceHuddle: React.FC<VoiceHuddleProps> = ({
       body: JSON.stringify({ ...payload, channelId }),
     });
     const data = await response.json();
-    if (!response.ok || !data.ok) throw new Error(data.error || 'Could not open call chat.');
+    if (!response.ok || !data.ok) throw Object.assign(new Error(data.error || 'Could not open call chat.'), { code: data.code });
     return data.messages as Array<{id: string; user_id: string; sender_name: string; body: string; created_at: string}> | undefined;
   }, [channelId]);
 
-  useEffect(() => { knownChatIds.current = null; }, [channelId, isOpen]);
+  useEffect(() => {
+    knownChatIds.current = null;
+    savedChatReadyRef.current = false;
+    setSavedChatReady(false);
+  }, [channelId, isOpen]);
   useEffect(() => {
     if (!isOpen || conn !== 'connected') return;
     let active = true;
@@ -3104,6 +3150,8 @@ const VoiceHuddle: React.FC<VoiceHuddleProps> = ({
       try {
         const rows = await callChatRequest({ action: 'list' }) || [];
         if (!active) return;
+        savedChatReadyRef.current = true;
+        setSavedChatReady(true);
         const local = roomRef.current?.localParticipant.identity || dailyCallRef.current?.participants()?.local?.user_id;
         const previous = knownChatIds.current;
         const unread = previous ? rows.filter((row) => row.user_id !== local && !previous.has(row.id)).length : 0;
@@ -3216,7 +3264,22 @@ const VoiceHuddle: React.FC<VoiceHuddleProps> = ({
     setChatBusy(true);
     setChatSendError(null);
     try {
-      await callChatRequest({ action: 'send', id: createHuddleChatId(), text: checked.text });
+      const id = createHuddleChatId();
+      try {
+        await callChatRequest({ action: 'send', id, text: checked.text });
+      } catch (err) {
+        const local = roomRef.current?.localParticipant;
+        if (!local || (err as { code?: string })?.code !== 'call_chat_setup') throw err;
+        const payload = buildHuddleChatWirePayload({ id, text: checked.text, sentAt: Date.now() });
+        if (!payload) throw err;
+        const data = new Uint8Array(encodeHuddleChatPayload(payload));
+        await local.publishData(data, { reliable: true, topic: HUDDLE_CHAT_TOPIC });
+        const message = hydrateHuddleChatMessage({
+          payload, senderIdentity: local.identity, senderName: local.name || 'You',
+          localIdentity: local.identity, localCanModerate: canModerateRef.current,
+        });
+        if (message) ingestChatMessage(message);
+      }
       setChatDraft('');
       setChatPinnedToBottom(true);
       chatPinnedRef.current = true;
@@ -3227,9 +3290,13 @@ const VoiceHuddle: React.FC<VoiceHuddleProps> = ({
     } finally {
       setChatBusy(false);
     }
-  }, [chatBusy, chatDraft, conn, callChatRequest]);
+  }, [chatBusy, chatDraft, conn, callChatRequest, ingestChatMessage]);
 
   const deleteChatMessage = async (id: string) => {
+    if (!savedChatReady) {
+      setChatMessages((items) => removeHuddleChatMessageLocal(items, id));
+      return;
+    }
     try {
       await callChatRequest({ action: 'delete', id });
       setChatMessages((items) => items.filter((item) => item.id !== id));
@@ -4592,9 +4659,9 @@ const VoiceHuddle: React.FC<VoiceHuddleProps> = ({
                                 ? 'text-white/35 hover:text-red-400'
                                 : 'text-gray-400 hover:text-red-600'
                             }`}
-                            aria-label="Remove message for everyone"
+                            aria-label={savedChatReady ? "Remove message for everyone" : "Hide message from your view"}
                           >
-                            Remove
+                            {savedChatReady ? "Remove" : "Hide for me"}
                           </button>
                         ) : null}
                       </div>
