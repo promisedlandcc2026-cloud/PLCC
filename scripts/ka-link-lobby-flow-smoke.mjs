@@ -8,7 +8,9 @@ const H = m.handleLobbyGuest ? m : m.default;
 
 const CH = '3f2a1c4e-0000-4000-8000-00000000abcd';
 const MOD = '9ef7b400-7092-40a0-8ad2-d1dabfac2e81';
-const tables = { chat_channels: [{ id: CH, name: 'Main Prayer Room', visibility: 'public' }], ka_link_lobby: [] };
+const MG = '3f2a1c4e-0000-4000-8000-0000000000aa';
+const SECRET_ROOM = '3f2a1c4e-0000-4000-8000-0000000000bb';
+const tables = { chat_channels: [{ id: CH, name: 'Main Prayer Room', visibility: 'public' }, { id: MG, name: 'Morning Glory', visibility: 'open' }, { id: SECRET_ROOM, name: 'Leaders', visibility: 'leadership' }], ka_link_lobby: [] };
 
 function q(table) {
   const st = { filters: [], op: 'select', patch: null, rows: null, head: false };
@@ -19,6 +21,7 @@ function q(table) {
     update(p) { st.op = 'update'; st.patch = p; return api; },
     eq(k, v) { st.filters.push((r) => r[k] === v); return api; },
     gte(k, v) { st.filters.push((r) => String(r[k]) >= v); return api; },
+    in(k, vs) { st.filters.push((r) => vs.includes(r[k])); return api; },
     order() { return api; },
     limit() { return api; },
     maybeSingle() { return Promise.resolve({ data: rows()[0] || null, error: null }); },
@@ -84,4 +87,28 @@ r = await call(H.handleLobbyGuest, { method: 'POST', body: { requestId: ticket.r
 ok(r.body.status === 'left' && !r.body.token, 'after leaving (or being removed) the old place cannot rejoin');
 r = await call(H.handleLobbyModerator, { method: 'POST', body: { channelId: CH } }, 'ka-link-lobby-list', allowMod);
 ok(r.body.waiting.length === 0, 'lobby empty again');
+
+// ---- Guest Lobby: permanent link, listen at once ----
+r = await call(H.handleLobbyMember, { method: 'POST', body: {} });
+ok(r.code === 200 && r.body.guestCode, 'any member gets the guest link');
+const code = r.body.guestCode;
+r = await call(H.handleLobbyGuest, { method: 'POST', body: { guestCode: 'nope'.padEnd(24, 'x') } }, 'ka-link-guest-rooms');
+ok(r.code === 403, 'a made-up guest link is refused');
+r = await call(H.handleLobbyGuest, { method: 'POST', body: { guestCode: code } }, 'ka-link-guest-rooms');
+ok(r.code === 200 && r.body.rooms.map((x) => x.name).join() === 'Morning Glory', 'guests only see prayer gatherings (not leadership or other rooms)');
+r = await call(H.handleLobbyGuest, { method: 'POST', body: { guestCode: code, channelId: SECRET_ROOM, name: 'Paul', phone: '0700000000' } }, 'ka-link-lobby-join');
+ok(r.code === 404, 'the guest link cannot open a leadership room');
+r = await call(H.handleLobbyGuest, { method: 'POST', body: { guestCode: code, channelId: CH, name: 'Paul', phone: '0700000000' } }, 'ka-link-lobby-join');
+ok(r.code === 404, 'nor a room that is not a prayer gathering');
+r = await call(H.handleLobbyGuest, { method: 'POST', body: { guestCode: code, channelId: MG, name: 'Paul O', phone: '0700 000 000' } }, 'ka-link-lobby-join');
+ok(r.code === 201 && r.body.roomName === 'Morning Glory', 'guest joins Morning Glory');
+const g = r.body;
+r = await call(H.handleLobbyGuest, { method: 'POST', body: { requestId: g.requestId, secret: g.secret } }, 'ka-link-lobby-status');
+const gc = JSON.parse(Buffer.from(r.body.token.split('.')[1], 'base64url').toString());
+ok(r.body.status === 'admitted' && gc.video.canPublish === false && gc.name === 'Paul O (Visitor)', 'listens straight away, no mic until a greeter lets them speak');
+r = await call(H.handleLobbyModerator, { method: 'POST', body: { channelId: MG } }, 'ka-link-lobby-list', allowMod);
+ok(r.body.waiting.length === 0 && r.body.guests.length === 1 && r.body.guests[0].phone === '0700000000' && r.body.guests[0].identity.startsWith('guest-'), 'greeters see the guest’s name and phone');
+await H.closeGuestLobbyPlace(supabase, MG, r.body.guests[0].identity);
+r = await call(H.handleLobbyGuest, { method: 'POST', body: { requestId: g.requestId, secret: g.secret } }, 'ka-link-lobby-status');
+ok(r.body.status === 'left' && !r.body.token, 'removed guests cannot come back on the same place');
 console.log(`ka-link-lobby-flow-smoke: ${n} passed`);

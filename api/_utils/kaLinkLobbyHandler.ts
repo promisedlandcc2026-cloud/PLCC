@@ -3,15 +3,21 @@
  * Visitors (no sign-in):  ka-link-lobby-join, ka-link-lobby-status, ka-link-lobby-leave
  * Moderators (signed in): ka-link-lobby-invite, ka-link-lobby-list, ka-link-lobby-decide
  */
+import { randomUUID } from 'node:crypto';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { fetchChannel, normalizeVisibility } from './communityChatSecurity.js';
-import { getLiveKitServerConfig, isVoiceRoomFull } from './livekitVoice.js';
+import { getLiveKitServerConfig, isVoiceRoomFull, listVoiceHuddleStatusesForChannels } from './livekitVoice.js';
+import { countDailyRoomParticipantsForChannels, getDailyApiKey } from './dailyVoice.js';
+import { mergeDailyIntoHuddleStatuses } from './huddleProvider.js';
 import {
   LOBBY_MAX_WAITING,
   LOBBY_SEEN_WRITE_MS,
   activeWaiting,
   hashLobbySecret,
+  guestGatheringKey,
   guestIdentityFor,
+  guestLobbyCode,
+  guestLobbyCodeValid,
   lobbyEntryView,
   lobbySecretMatches,
   mintGuestToken,
@@ -21,7 +27,9 @@ import {
   verifyLobbyInvite,
 } from './kaLinkLobby.js';
 
-export const LOBBY_GUEST_TYPES = new Set(['ka-link-lobby-join', 'ka-link-lobby-status', 'ka-link-lobby-leave']);
+export const LOBBY_GUEST_TYPES = new Set(['ka-link-lobby-join', 'ka-link-lobby-status', 'ka-link-lobby-leave', 'ka-link-guest-rooms']);
+/** Any signed-in member: the church's permanent Guest Lobby link. */
+export const LOBBY_MEMBER_TYPES = new Set(['ka-link-guest-link']);
 export const LOBBY_MODERATOR_TYPES = new Set(['ka-link-lobby-invite', 'ka-link-lobby-list', 'ka-link-lobby-decide']);
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -46,6 +54,44 @@ export async function handleLobbyGuest(req: any, res: any, supabase: SupabaseCli
   res.setHeader?.('Cache-Control', 'no-store');
   if (req.method !== 'POST') return res.status(405).json({ ok: false, error: 'Only POST is supported.' });
   const body = req.body || {};
+
+  if (chatType === 'ka-link-guest-rooms') {
+    if (!guestLobbyCodeValid(lobbySecret(), body.guestCode)) {
+      return res.status(403).json({ ok: false, code: 'guest_link_invalid', error: 'This guest link is no longer valid. Please ask for a new one.' });
+    }
+    return res.status(200).json({ ok: true, rooms: await guestRooms(supabase) });
+  }
+
+  if (chatType === 'ka-link-lobby-join' && body.guestCode && !body.invite) {
+    // Guest Lobby: listen straight away in an open prayer gathering; greeters let them speak.
+    const parsed = parseLobbyJoin(body);
+    if (parsed.ok === false) return res.status(400).json({ ok: false, error: parsed.error });
+    if (!guestLobbyCodeValid(lobbySecret(), parsed.guestCode)) {
+      return res.status(403).json({ ok: false, code: 'guest_link_invalid', error: 'This guest link is no longer valid. Please ask for a new one.' });
+    }
+    const channel = await fetchChannel(supabase, parsed.channelId);
+    if (!channel || normalizeVisibility(channel) !== 'open' || !guestGatheringKey((channel as any).name)) {
+      return res.status(404).json({ ok: false, error: 'That prayer gathering is not open to guests.' });
+    }
+    const id = randomUUID();
+    const secret = newLobbySecret();
+    const { error } = await supabase.from('ka_link_lobby').insert([
+      {
+        id,
+        channel_id: parsed.channelId,
+        name: parsed.name,
+        phone: parsed.phone,
+        status: 'listening',
+        secret_hash: hashLobbySecret(secret),
+        guest_identity: guestIdentityFor(id),
+      },
+    ]);
+    if (error) {
+      if (missingTable(error)) return res.status(503).json({ ok: false, error: NEEDS_SETUP });
+      throw error;
+    }
+    return res.status(201).json({ ok: true, requestId: id, secret, roomName: String((channel as any).name || 'PLCC prayer room').slice(0, 80) });
+  }
 
   if (chatType === 'ka-link-lobby-join') {
     const parsed = parseLobbyJoin(body);
@@ -104,7 +150,7 @@ export async function handleLobbyGuest(req: any, res: any, supabase: SupabaseCli
   }
 
   if (chatType === 'ka-link-lobby-leave') {
-    if (row.status === 'waiting' || row.status === 'admitted') {
+    if (row.status === 'waiting' || row.status === 'admitted' || row.status === 'listening') {
       await supabase.from('ka_link_lobby').update({ status: 'left' }).eq('id', row.id);
     }
     return res.status(200).json({ ok: true, status: 'left' });
@@ -117,7 +163,7 @@ export async function handleLobbyGuest(req: any, res: any, supabase: SupabaseCli
     }
     return res.status(200).json({ ok: true, status: 'waiting' });
   }
-  if (row.status !== 'admitted') return res.status(200).json({ ok: true, status: row.status });
+  if (row.status !== 'admitted' && row.status !== 'listening') return res.status(200).json({ ok: true, status: row.status });
 
   const lk = getLiveKitServerConfig();
   if (!lk) return res.status(503).json({ ok: false, error: 'The prayer room is not available right now.' });
@@ -170,7 +216,20 @@ export async function handleLobbyModerator(
       if (missingTable(error)) return res.status(200).json({ ok: true, waiting: [], needsSetup: true });
       throw error;
     }
-    return res.status(200).json({ ok: true, waiting: activeWaiting(data || []).map(lobbyEntryView) });
+    const { data: inside } = await supabase
+      .from('ka_link_lobby')
+      .select('id, name, phone, status, created_at, guest_identity')
+      .eq('channel_id', channelId)
+      .in('status', ['listening', 'admitted'])
+      .gte('created_at', new Date(Date.now() - 12 * 60 * 60 * 1000).toISOString())
+      .order('created_at', { ascending: true })
+      .limit(100);
+    return res.status(200).json({
+      ok: true,
+      waiting: activeWaiting(data || []).map(lobbyEntryView),
+      // Guests who came in (Guest Lobby or let in): name and phone for greeters.
+      guests: (inside || []).map((r: any) => ({ ...lobbyEntryView(r), identity: String(r.guest_identity || '') })),
+    });
   }
 
   // ka-link-lobby-decide
@@ -205,6 +264,36 @@ export async function closeGuestLobbyPlace(supabase: SupabaseClient, channelId: 
     .update({ status: 'left' })
     .eq('channel_id', channelId)
     .eq('guest_identity', identity)
-    .eq('status', 'admitted');
+    .in('status', ['admitted', 'listening']);
   if (error) console.warn('[ka-link-lobby] close place', error.message);
+}
+
+/** Open prayer gatherings guests may join, live ones first. */
+export async function guestRooms(supabase: SupabaseClient): Promise<Array<{ id: string; name: string; key: string; live: boolean; count: number }>> {
+  const { data } = await supabase.from('chat_channels').select('id, name, type, visibility').limit(500);
+  const open = (data || []).filter((c: any) => normalizeVisibility(c) === 'open' && guestGatheringKey(c.name));
+  const ids = open.map((c: any) => String(c.id));
+  if (!ids.length) return [];
+  const daily = await countDailyRoomParticipantsForChannels(getDailyApiKey(), ids).catch(() => ({} as Record<string, number>));
+  const lk = getLiveKitServerConfig();
+  const liveKit = lk ? await listVoiceHuddleStatusesForChannels(lk, ids).catch(() => ({})) : {};
+  const merged = mergeDailyIntoHuddleStatuses(liveKit, daily, ids) as any;
+  const count = (id: string) => Math.max(0, Number(merged[id]?.participantCount) || 0);
+  return open
+    .map((c: any) => ({
+      id: String(c.id),
+      name: String(c.name || '').trim().slice(0, 80),
+      key: guestGatheringKey(c.name) as string,
+      live: Boolean(merged[String(c.id)]?.active) && count(String(c.id)) > 0,
+      count: count(String(c.id)),
+    }))
+    .sort((a, b) => Number(b.live) - Number(a.live) || a.name.localeCompare(b.name));
+}
+
+/** Any signed-in member: the church's permanent Guest Lobby link code. */
+export async function handleLobbyMember(_req: any, res: any) {
+  res.setHeader?.('Cache-Control', 'no-store');
+  const code = guestLobbyCode(lobbySecret());
+  if (!code) return res.status(503).json({ ok: false, error: 'The Guest Lobby is not configured yet.' });
+  return res.status(200).json({ ok: true, guestCode: code });
 }

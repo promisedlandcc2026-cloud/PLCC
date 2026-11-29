@@ -23,7 +23,7 @@ export const LOBBY_SEEN_WRITE_MS = 30 * 1000;
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-export type LobbyStatus = 'waiting' | 'admitted' | 'denied' | 'left';
+export type LobbyStatus = 'waiting' | 'admitted' | 'listening' | 'denied' | 'left';
 
 export function isKaLinkGuestIdentity(identity: unknown): boolean {
   return typeof identity === 'string' && identity.startsWith(KA_LINK_GUEST_PREFIX);
@@ -72,20 +72,21 @@ export function lobbySecretMatches(secret: unknown, storedHash: unknown): boolea
 
 /** Name and phone a visitor typed → clean values, or a sentence to show them. */
 export function parseLobbyJoin(body: any):
-  | { ok: true; channelId: string; invite: string; name: string; phone: string }
+  | { ok: true; channelId: string; invite: string; guestCode: string; name: string; phone: string }
   | { ok: false; error: string } {
   const channelId = String(body?.channelId || '').trim();
   const invite = String(body?.invite || '').trim();
   const name = String(body?.name || '').replace(/[\u0000-\u001f<>]/g, '').replace(/\s+/g, ' ').trim();
   const phoneRaw = String(body?.phone || '').trim();
   const digits = phoneRaw.replace(/[^\d]/g, '');
-  if (!UUID_RE.test(channelId) || !invite) return { ok: false, error: 'This invite link is not complete. Ask for a new one.' };
+  const guestCode = String(body?.guestCode || '').trim().slice(0, 64);
+  if (!UUID_RE.test(channelId) || (!invite && !guestCode)) return { ok: false, error: 'This invite link is not complete. Ask for a new one.' };
   if (name.length < 2 || name.length > 60) return { ok: false, error: 'Please type your name.' };
   if (digits.length < 7 || digits.length > 15 || /[^\d\s()+.-]/.test(phoneRaw)) {
     return { ok: false, error: 'Please type your phone number (with the country code if you are outside Uganda).' };
   }
   const phone = (phoneRaw.startsWith('+') ? '+' : '') + digits;
-  return { ok: true, channelId, invite, name, phone };
+  return { ok: true, channelId, invite, guestCode, name, phone };
 }
 
 /** What a moderator sees for one waiting visitor. */
@@ -140,13 +141,42 @@ export async function mintGuestToken(
   return { token: await at.toJwt(), url: config.url, roomName: plan.roomName, expiresIn: plan.ttlSeconds, identity };
 }
 
+/**
+ * Guest Lobby (Nov 28 evening): one permanent link for the whole church. Guests choose a
+ * live prayer gathering and listen at once; greeters let them speak. Change
+ * KA_LINK_GUEST_LINK_VERSION to retire every link already shared.
+ */
+export function guestLobbyCode(secret: string, version = String(process.env.KA_LINK_GUEST_LINK_VERSION || '1')): string {
+  if (!secret) return '';
+  return b64url(createHmac('sha256', secret).update(`ka-link-guest-lobby:v1:${version}`).digest()).slice(0, 24);
+}
+
+export function guestLobbyCodeValid(secret: string, code: unknown): boolean {
+  const want = guestLobbyCode(secret);
+  if (!want || typeof code !== 'string' || code.length !== want.length) return false;
+  return timingSafeEqual(Buffer.from(want), Buffer.from(code));
+}
+
+/** Prayer gatherings guests may join (Ka Link's Prayer tab names; not Intercessors). */
+export const GUEST_GATHERINGS: Array<{ key: string; names: string[] }> = [
+  { key: 'morning-glory', names: ['morning glory'] },
+  { key: 'lunch-hour', names: ['lunch hour', 'lunch hour prayer', 'lunchtime prayer'] },
+  { key: 'midnight-watch', names: ['midnight watch', 'midnight prayer'] },
+  { key: 'upper-room', names: ['upper room', 'the upper room'] },
+];
+
+export function guestGatheringKey(roomName: unknown): string | null {
+  const n = String(roomName || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+  return GUEST_GATHERINGS.find((g) => g.names.includes(n))?.key ?? null;
+}
+
 export const KA_LINK_LOBBY_SQL = `
 create table if not exists public.ka_link_lobby (
   id uuid primary key default gen_random_uuid(),
   channel_id uuid not null,
   name text not null,
   phone text not null,
-  status text not null default 'waiting' check (status in ('waiting','admitted','denied','left')),
+  status text not null default 'waiting' check (status in ('waiting','admitted','listening','denied','left')),
   secret_hash text not null,
   created_at timestamptz not null default now(),
   last_seen_at timestamptz not null default now(),
