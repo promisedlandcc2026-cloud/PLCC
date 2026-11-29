@@ -19,7 +19,7 @@ const OpenAwcChat: React.FC = () => {
   useEffect(() => {
     let cancelled = false;
     const channel = String(params.get('channel') || '').trim();
-    const room = channel && ID_RE.test(channel) ? `/community/chat/${channel}` : '/community/chat';
+    const room = channel && ID_RE.test(channel) ? `/community/chat/${channel}` : location.pathname.endsWith('/dm') ? '/community/chat?tab=messages' : '/community/chat';
     // Keep a huddle invite's one-tap Join card (?huddle=join) in Ka Link.
     const rawIntent = String(params.get('huddle') || '').trim();
     const intent = rawIntent === '1' ? 'join' : rawIntent; // Canaan invites use huddle=1
