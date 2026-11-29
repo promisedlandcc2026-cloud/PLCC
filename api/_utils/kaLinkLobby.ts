@@ -143,7 +143,7 @@ export async function mintGuestToken(
 
 /**
  * Guest Lobby (Nov 28 evening): one permanent link for the whole church. Guests choose a
- * live prayer gathering and listen at once; greeters let them speak. Change
+ * prayer gathering and wait for moderator admission. Change
  * KA_LINK_GUEST_LINK_VERSION to retire every link already shared.
  */
 export function guestLobbyCode(secret: string, version = String(process.env.KA_LINK_GUEST_LINK_VERSION || '1')): string {

@@ -88,7 +88,7 @@ ok(r.body.status === 'left' && !r.body.token, 'after leaving (or being removed) 
 r = await call(H.handleLobbyModerator, { method: 'POST', body: { channelId: CH } }, 'ka-link-lobby-list', allowMod);
 ok(r.body.waiting.length === 0, 'lobby empty again');
 
-// ---- Guest Lobby: permanent link, listen at once ----
+// ---- Guest Lobby: permanent link, moderator approval ----
 r = await call(H.handleLobbyMember, { method: 'POST', body: {} });
 ok(r.code === 200 && r.body.guestCode, 'any member gets the guest link');
 const code = r.body.guestCode;
@@ -101,11 +101,15 @@ ok(r.code === 404, 'the guest link cannot open a leadership room');
 r = await call(H.handleLobbyGuest, { method: 'POST', body: { guestCode: code, channelId: CH, name: 'Paul', phone: '0700000000' } }, 'ka-link-lobby-join');
 ok(r.code === 404, 'nor a room that is not a prayer gathering');
 r = await call(H.handleLobbyGuest, { method: 'POST', body: { guestCode: code, channelId: MG, name: 'Paul O', phone: '0700 000 000' } }, 'ka-link-lobby-join');
-ok(r.code === 201 && r.body.roomName === 'Morning Glory', 'guest joins Morning Glory');
+ok(r.code === 201 && r.body.roomName === 'Morning Glory', 'guest requests Morning Glory');
 const g = r.body;
 r = await call(H.handleLobbyGuest, { method: 'POST', body: { requestId: g.requestId, secret: g.secret } }, 'ka-link-lobby-status');
+ok(r.body.status === 'waiting' && !r.body.token, 'the permanent guest link does not bypass approval');
+r = await call(H.handleLobbyModerator, { method: 'POST', body: { channelId: MG, requestId: g.requestId, decision: 'admit' } }, 'ka-link-lobby-decide', allowMod);
+ok(r.code === 200 && r.body.entry.status === 'admitted', 'moderator admits the Guest Lobby visitor');
+r = await call(H.handleLobbyGuest, { method: 'POST', body: { requestId: g.requestId, secret: g.secret } }, 'ka-link-lobby-status');
 const gc = JSON.parse(Buffer.from(r.body.token.split('.')[1], 'base64url').toString());
-ok(r.body.status === 'admitted' && gc.video.canPublish === false && gc.name === 'Paul O (Visitor)', 'listens straight away, no mic until a greeter lets them speak');
+ok(r.body.status === 'admitted' && gc.video.canSubscribe === true && gc.video.canPublish === false && gc.name === 'Paul O (Visitor)', 'admitted guest can receive video with publishing disabled');
 r = await call(H.handleLobbyModerator, { method: 'POST', body: { channelId: MG } }, 'ka-link-lobby-list', allowMod);
 ok(r.body.waiting.length === 0 && r.body.guests.length === 1 && r.body.guests[0].phone === '0700000000' && r.body.guests[0].identity.startsWith('guest-'), 'greeters see the guest’s name and phone');
 await H.closeGuestLobbyPlace(supabase, MG, r.body.guests[0].identity);
