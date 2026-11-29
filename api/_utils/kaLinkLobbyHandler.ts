@@ -3,7 +3,6 @@
  * Visitors (no sign-in):  ka-link-lobby-join, ka-link-lobby-status, ka-link-lobby-leave
  * Moderators (signed in): ka-link-lobby-invite, ka-link-lobby-list, ka-link-lobby-decide
  */
-import { randomUUID } from 'node:crypto';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { fetchChannel, normalizeVisibility } from './communityChatSecurity.js';
 import { getLiveKitServerConfig, isVoiceRoomFull, listVoiceHuddleStatusesForChannels } from './livekitVoice.js';
@@ -62,50 +61,23 @@ export async function handleLobbyGuest(req: any, res: any, supabase: SupabaseCli
     return res.status(200).json({ ok: true, rooms: await guestRooms(supabase) });
   }
 
-  if (chatType === 'ka-link-lobby-join' && body.guestCode && !body.invite) {
-    // Guest Lobby: listen straight away in an open prayer gathering; greeters let them speak.
-    const parsed = parseLobbyJoin(body);
-    if (parsed.ok === false) return res.status(400).json({ ok: false, error: parsed.error });
-    if (!guestLobbyCodeValid(lobbySecret(), parsed.guestCode)) {
-      return res.status(403).json({ ok: false, code: 'guest_link_invalid', error: 'This guest link is no longer valid. Please ask for a new one.' });
-    }
-    const channel = await fetchChannel(supabase, parsed.channelId);
-    if (!channel || normalizeVisibility(channel) !== 'open' || !guestGatheringKey((channel as any).name)) {
-      return res.status(404).json({ ok: false, error: 'That prayer gathering is not open to guests.' });
-    }
-    const id = randomUUID();
-    const secret = newLobbySecret();
-    const { error } = await supabase.from('ka_link_lobby').insert([
-      {
-        id,
-        channel_id: parsed.channelId,
-        name: parsed.name,
-        phone: parsed.phone,
-        status: 'listening',
-        secret_hash: hashLobbySecret(secret),
-        guest_identity: guestIdentityFor(id),
-      },
-    ]);
-    if (error) {
-      if (missingTable(error)) return res.status(503).json({ ok: false, error: NEEDS_SETUP });
-      throw error;
-    }
-    return res.status(201).json({ ok: true, requestId: id, secret, roomName: String((channel as any).name || 'PLCC prayer room').slice(0, 80) });
-  }
-
   if (chatType === 'ka-link-lobby-join') {
     const parsed = parseLobbyJoin(body);
     if (parsed.ok === false) return res.status(400).json({ ok: false, error: parsed.error });
-    const check = verifyLobbyInvite(lobbySecret(), parsed.channelId, parsed.invite);
+    const usingGuestLobby = !parsed.invite;
+    const check = usingGuestLobby
+      ? (guestLobbyCodeValid(lobbySecret(), parsed.guestCode) ? 'ok' : 'invalid')
+      : verifyLobbyInvite(lobbySecret(), parsed.channelId, parsed.invite);
     if (check !== 'ok') {
       return res.status(403).json({
         ok: false,
-        code: check === 'expired' ? 'invite_expired' : 'invite_invalid',
+        code: usingGuestLobby ? 'guest_link_invalid' : check === 'expired' ? 'invite_expired' : 'invite_invalid',
         error: check === 'expired' ? 'This invite link has expired. Ask the person who sent it for a new one.' : 'This invite link is not valid. Ask for a new one.',
       });
     }
     const channel = await fetchChannel(supabase, parsed.channelId);
-    if (!channel || normalizeVisibility(channel) === 'dm') {
+    if (!channel || normalizeVisibility(channel) === 'dm' ||
+        (usingGuestLobby && (normalizeVisibility(channel) !== 'open' || !guestGatheringKey(channel.name)))) {
       return res.status(404).json({ ok: false, error: 'This prayer room was not found.' });
     }
     const { count, error: countError } = await supabase
@@ -163,7 +135,9 @@ export async function handleLobbyGuest(req: any, res: any, supabase: SupabaseCli
     }
     return res.status(200).json({ ok: true, status: 'waiting' });
   }
-  if (row.status !== 'admitted' && row.status !== 'listening') return res.status(200).json({ ok: true, status: row.status });
+  // Previously the permanent guest link auto-admitted visitors with this status.
+  if (row.status === 'listening') return res.status(200).json({ ok: true, status: 'left' });
+  if (row.status !== 'admitted') return res.status(200).json({ ok: true, status: row.status });
 
   const lk = getLiveKitServerConfig();
   if (!lk) return res.status(503).json({ ok: false, error: 'The prayer room is not available right now.' });
