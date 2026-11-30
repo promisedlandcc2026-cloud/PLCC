@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import MyPointsCard from '../../../components/points/MyPointsCard';
 import {
   Edit3,
@@ -34,6 +34,7 @@ import {
   HeartHandshake,
   Smile,
   Flag,
+  X,
   type LucideIcon,
 } from 'lucide-react';
 import { useChurch } from '../context/ChurchContext';
@@ -306,6 +307,7 @@ export const MemberProfileView: React.FC = () => {
     birthday: selectedMember.dateOfBirth,
     householdRole: selectedMember.householdRole,
   });
+  const profilePhotoDialog = useRef<HTMLDialogElement>(null);
   const isLockedForViewer = isChildProfileLockedForViewer(selectedMember);
   const isGuardianOfThisMember = isParentOrGuardianOf(currentUser.id, selectedMember.id);
 
@@ -836,6 +838,44 @@ export const MemberProfileView: React.FC = () => {
                   isOnline={selectedMember.isOnline}
                   className="ring-4 ring-white shadow-xl rounded-full bg-white"
                 />
+              )}
+              {ownProfile && selectedMember.avatarUrl && (
+                <>
+                  <button
+                    type="button"
+                    aria-label="View profile photo"
+                    aria-haspopup="dialog"
+                    className="absolute inset-0 rounded-full focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#a8802c]"
+                    onClick={() => profilePhotoDialog.current?.showModal()}
+                  />
+                  <dialog
+                    ref={profilePhotoDialog}
+                    aria-label="Profile photo"
+                    className="m-auto max-h-[90dvh] max-w-[calc(100%-2rem)] overflow-auto rounded-2xl border border-white/20 bg-[#10251c] p-0 text-white backdrop:bg-black/75"
+                    onClick={(event) => {
+                      if (event.target === event.currentTarget) event.currentTarget.close();
+                    }}
+                  >
+                    <div className="flex items-center justify-between gap-4 px-4 py-2">
+                      <p className="min-w-0 break-words text-sm font-semibold">{selectedMember.fullName}</p>
+                      <button
+                        type="button"
+                        aria-label="Close profile photo"
+                        className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-white/10"
+                        onClick={() => profilePhotoDialog.current?.close()}
+                      >
+                        <X size={20} aria-hidden />
+                      </button>
+                    </div>
+                    <img
+                      src={selectedMember.avatarUrl}
+                      alt={`${selectedMember.fullName}'s profile photo`}
+                      referrerPolicy="no-referrer"
+                      loading="lazy"
+                      className="mx-auto block max-h-[72dvh] max-w-full object-contain"
+                    />
+                  </dialog>
+                </>
               )}
               {canEdit && (
                 <button

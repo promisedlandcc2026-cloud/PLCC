@@ -40,9 +40,7 @@ import { PLCC_GOLD, PLCC_GREEN, PLCC_GREEN_DEEP, WORDMARK_IMG } from './PlccOneS
  * Phone/tablet: green top bar with a menu drawer and the same blocks stacked.
  */
 
-export const HERO_IMG = '/images/awc-one/plcc-one-hero.webp';
-/** Right-hand (globe + kente) part of the banner, for the phone banner with live text. */
-export const HERO_GLOBE_IMG = '/images/awc-one/plcc-one-hero-globe.webp';
+const HERO_IMG = '/images/awc-one/plcc-one-welcome-leadership.jpg';
 /** Canaan artwork without the baked-in button; the whole card is the link. */
 export const CANAAN_IMG = '/images/awc-one/canaan-card.webp';
 
@@ -476,66 +474,20 @@ export const PlccDesktopBar: React.FC<{
 
 /* ── Welcome banner ───────────────────────────────────────────────────── */
 
-const HERO_ALT = 'Welcome to PLCC ONE — Promised Land Christian Center. One family. Many nations. One purpose.';
-
-/**
- * Full-bleed banner.
- * ≥640px: the approved artwork edge to edge (cropped only at the bottom on very wide
- * screens, anchored left so the embedded text is never cut).
- * <640px: live text on the left with the globe artwork on the right, so the
- * welcome message stays readable instead of shrinking with the image.
- */
 export const PlccHero: React.FC = () => (
-  <section aria-label="Welcome to PLCC ONE" className="relative">
-    <div className="hidden sm:block relative w-full overflow-hidden bg-[#f3e6cc] aspect-[2169/689] lg:aspect-auto lg:h-[clamp(260px,calc((100vw-264px)/3.5),470px)]">
-      <img
-        src={HERO_IMG}
-        alt={HERO_ALT}
-        width={2169}
-        height={689}
-        fetchPriority="high"
-        decoding="async"
-        className="absolute inset-0 w-full h-full object-cover object-[0%_12%]"
-      />
-      <div aria-hidden className="absolute inset-x-0 bottom-0 h-16 bg-gradient-to-b from-transparent to-[#f6f1e6]" />
-    </div>
-
-    <div className="sm:hidden relative overflow-hidden h-[220px]" style={{ background: 'linear-gradient(120deg,#fbf3e2 0%,#f4dfb6 60%,#e9c98d 100%)' }}>
-      <img
-        src={HERO_GLOBE_IMG}
-        alt=""
-        width={1089}
-        height={689}
-        fetchPriority="high"
-        decoding="async"
-        className="absolute right-0 top-0 h-full w-auto max-w-none object-cover"
-        style={{ transform: 'translateX(28%)' }}
-      />
-      <div aria-hidden className="absolute inset-0" style={{ background: 'linear-gradient(90deg,#fbf3e2 0%,rgba(251,243,226,0.92) 48%,rgba(251,243,226,0) 78%)' }} />
-      <div className="relative z-10 h-full flex flex-col justify-center pl-5 pr-[30%]">
-        <h1 className="text-[#1d372c] text-[31px] leading-[1.02] font-bold tracking-[-0.01em]" style={serif}>
-          Welcome to
-          <br />
-          PLCC ONE
-        </h1>
-        <p className="mt-2 text-[10px] leading-[1.35] font-extrabold uppercase tracking-[0.18em]" style={{ color: '#a98a45' }}>
-          Promised Land
-          <br />
-          Christian Center
-        </p>
-        <p className="mt-1.5 text-[13.5px] leading-snug italic font-semibold text-[#1d372c]">
-          One family. Many nations.
-          <br />
-          One purpose.
-        </p>
-        <span aria-hidden className="mt-2.5 block w-12 h-[3px] rounded-full" style={{ background: PLCC_GOLD }} />
-      </div>
-      <div aria-hidden className="absolute inset-x-0 bottom-0 h-8 bg-gradient-to-b from-transparent to-[#f6f1e6]" />
-    </div>
+  <section className="bg-[#10251a]">
+    <h1 className="sr-only">Welcome to PLCC ONE</h1>
+    <img
+      src={HERO_IMG}
+      alt="Promised Land Christian Center. One family. Many nations. One purpose. Apostle Kennedy Hiire and Senior Pastor Grace Hiire."
+      width={1774}
+      height={887}
+      fetchPriority="high"
+      decoding="async"
+      className="mx-auto block h-auto w-full max-w-[1120px]"
+    />
   </section>
 );
-
-/* ── Featured cards ───────────────────────────────────────────────────── */
 
 /** The whole card is one link to Canaan (no nested controls). */
 export const CanaanFeature: React.FC<{ onOpen: () => void }> = ({ onOpen }) => (
