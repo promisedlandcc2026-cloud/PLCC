@@ -7516,7 +7516,6 @@ const handleCommunity = async (req: any, res: any) => {
                         .from('ka_link_recordings')
                         .select('id, channel_name, status, started_at, ended_at, duration_seconds, size_bytes, started_by, egress_id')
                         .eq('channel_id', cid)
-                        .neq('status', 'failed')
                         .order('started_at', { ascending: false })
                         .limit(50);
                     if (error) return tableError(error);
@@ -7535,6 +7534,7 @@ const handleCommunity = async (req: any, res: any) => {
                                             status: outcome.status,
                                             duration_seconds: outcome.durationSeconds,
                                             size_bytes: outcome.sizeBytes,
+                                            error: outcome.error,
                                             ...(outcome.status === 'ready' || outcome.status === 'failed' ? { ended_at: new Date().toISOString() } : {}),
                                         })
                                         .eq('id', r.id);
@@ -7551,18 +7551,16 @@ const handleCommunity = async (req: any, res: any) => {
                     return res.status(200).json({
                         ok: true,
                         configured: Boolean(storage),
-                        recordings: rows
-                            .filter((r) => r.status !== 'failed')
-                            .map((r) => ({
-                                id: r.id,
-                                channelName: r.channel_name,
-                                status: r.status,
-                                startedAt: r.started_at,
-                                endedAt: r.ended_at,
-                                durationSeconds: r.duration_seconds,
-                                sizeBytes: r.size_bytes,
-                                startedByName: names.get(String(r.started_by)) || null,
-                            })),
+                        recordings: rows.map((r) => ({
+                            id: r.id,
+                            channelName: r.channel_name,
+                            status: r.status,
+                            startedAt: r.started_at,
+                            endedAt: r.ended_at,
+                            durationSeconds: r.duration_seconds,
+                            sizeBytes: r.size_bytes,
+                            startedByName: names.get(String(r.started_by)) || null,
+                        })),
                     });
                 }
 
