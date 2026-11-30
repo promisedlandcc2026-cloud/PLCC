@@ -480,6 +480,14 @@ const DashboardPage: React.FC = () => {
       />
 
       <div className="w-full max-w-6xl mx-auto px-4 md:px-8 pt-5 md:pt-8 flex flex-col gap-6 md:gap-8">
+        <img
+          src="/images/awc-one/canaan-shepherds-desk.jpg"
+          alt="From the Shepherds’ Desk. Apostle Kennedy Hiire and Senior Pastor Grace Hiire."
+          width={1983}
+          height={793}
+          decoding="async"
+          className="block h-auto w-full rounded-2xl"
+        />
       {isBirthdayToday && (
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-2xl bg-burgundy px-4 py-3.5 sm:px-5">
           <div className="flex items-center gap-3 min-w-0">
