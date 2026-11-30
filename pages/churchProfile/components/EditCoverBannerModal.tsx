@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { X, Image as ImageIcon, Check, Sparkles, Upload, RefreshCw } from 'lucide-react';
+import { prepareFeedImageFile } from '../../../lib/feedImagePrepare';
 import { useChurch } from '../context/ChurchContext';
 import { SANCTUARY_BANNER } from '../data/initialData';
 
@@ -8,6 +9,7 @@ interface EditCoverBannerModalProps {
   onClose: () => void;
   memberId: string;
   currentCoverUrl?: string;
+  allowUpload?: boolean;
 }
 
 const PRESET_BANNERS = [
@@ -48,26 +50,45 @@ export const EditCoverBannerModal: React.FC<EditCoverBannerModalProps> = ({
   onClose,
   memberId,
   currentCoverUrl,
+  allowUpload = false,
 }) => {
   const { updateMemberCover } = useChurch();
 
   const [selectedUrl, setSelectedUrl] = useState<string>(currentCoverUrl || SANCTUARY_BANNER);
   const [customUrl, setCustomUrl] = useState('');
-  const [activeTab, setActiveTab] = useState<'presets' | 'custom'>('presets');
+  const [activeTab, setActiveTab] = useState<'presets' | 'custom' | 'upload'>('presets');
+  const [upload, setUpload] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const preview = activeTab === 'upload' ? upload || selectedUrl : activeTab === 'custom' ? customUrl.trim() || selectedUrl : selectedUrl;
 
   if (!isOpen) return null;
 
-  const handleApply = () => {
-    const finalUrl = activeTab === 'custom' && customUrl.trim() ? customUrl.trim() : selectedUrl;
-    updateMemberCover(memberId, finalUrl);
-    onClose();
+  const choosePhoto = async (file: File) => {
+    setBusy(true);
+    setError('');
+    setUpload('');
+    try {
+      const image = await prepareFeedImageFile(file, { maxEdge: 1200, maxOutputBytes: 450_000 });
+      setUpload(image.previewUrl);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not prepare this photo.');
+    } finally {
+      setBusy(false);
+    }
   };
 
-  const handleResetToDefault = () => {
-    setSelectedUrl(SANCTUARY_BANNER);
-    setCustomUrl('');
-    updateMemberCover(memberId, SANCTUARY_BANNER);
-    onClose();
+  const save = async (url: string) => {
+    setBusy(true);
+    setError('');
+    try {
+      await updateMemberCover(memberId, url);
+      onClose();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not save your cover.');
+    } finally {
+      setBusy(false);
+    }
   };
 
   return (
@@ -90,6 +111,7 @@ export const EditCoverBannerModal: React.FC<EditCoverBannerModalProps> = ({
           </div>
           <button
             onClick={onClose}
+            disabled={busy}
             className="p-1.5 text-stone-400 hover:text-stone-700 rounded-lg hover:bg-stone-100 transition-colors"
           >
             <X className="w-5 h-5" />
@@ -103,9 +125,9 @@ export const EditCoverBannerModal: React.FC<EditCoverBannerModalProps> = ({
             <label className="block text-xs font-semibold text-stone-700 mb-2">
               Banner Live Preview
             </label>
-            <div className="relative h-36 w-full rounded-xl overflow-hidden bg-stone-900 border border-stone-200 shadow-inner">
+            <div className="relative aspect-[3/1] w-full rounded-xl overflow-hidden bg-stone-900 border border-stone-200 shadow-inner">
               <img
-                src={activeTab === 'custom' && customUrl.trim() ? customUrl : selectedUrl}
+                src={preview}
                 alt="Banner Preview"
                 className="w-full h-full object-cover opacity-85"
                 referrerPolicy="no-referrer"
@@ -121,7 +143,7 @@ export const EditCoverBannerModal: React.FC<EditCoverBannerModalProps> = ({
           </div>
 
           {/* Tab buttons */}
-          <div className="flex items-center gap-2 border-b border-stone-200 pb-2">
+          <div className="flex flex-wrap items-center gap-2 border-b border-stone-200 pb-2">
             <button
               onClick={() => setActiveTab('presets')}
               className={`px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors flex items-center gap-1.5 ${
@@ -145,6 +167,13 @@ export const EditCoverBannerModal: React.FC<EditCoverBannerModalProps> = ({
               <Upload className="w-3.5 h-3.5" />
               <span>Custom Photo URL</span>
             </button>
+            {allowUpload ? (
+              <button type="button" disabled={busy} onClick={() => setActiveTab('upload')}
+                aria-pressed={activeTab === 'upload'}
+                className={`rounded-lg px-3 py-1.5 text-xs font-semibold ${activeTab === 'upload' ? 'bg-[#1d372c] text-white' : 'bg-stone-100 text-stone-600'}`}>
+                Upload Photo
+              </button>
+            ) : null}
           </div>
 
           {/* Presets Grid */}
@@ -183,6 +212,20 @@ export const EditCoverBannerModal: React.FC<EditCoverBannerModalProps> = ({
                 );
               })}
             </div>
+          ) : activeTab === 'upload' ? (
+            <label className="block space-y-2 text-sm font-semibold text-stone-700">
+              <span>Choose a cover photo</span>
+              <span className="block text-xs font-normal text-stone-600">
+                Recommended: 1200 × 400 pixels (3:1). JPG, PNG, or WebP. Keep important details near the center so they stay visible on phones.
+              </span>
+              <input type="file" accept="image/jpeg,image/png,image/webp" disabled={busy}
+                onChange={(event) => {
+                  const file = event.currentTarget.files?.[0];
+                  event.currentTarget.value = '';
+                  if (file) void choosePhoto(file);
+                }}
+                className="block w-full rounded-xl border border-stone-200 p-2 text-sm" />
+            </label>
           ) : (
             <div className="space-y-3">
               <div>
@@ -216,11 +259,13 @@ export const EditCoverBannerModal: React.FC<EditCoverBannerModalProps> = ({
           )}
         </div>
 
+        {error ? <p className="px-6 py-2 text-sm text-red-700" role="alert">{error}</p> : null}
         {/* Modal Footer */}
         <div className="px-6 py-4 border-t border-stone-100 flex items-center justify-between bg-stone-50/50">
           <button
             type="button"
-            onClick={handleResetToDefault}
+            disabled={busy}
+            onClick={() => void save(SANCTUARY_BANNER)}
             className="text-xs text-stone-500 hover:text-stone-800 flex items-center gap-1"
           >
             <RefreshCw className="w-3 h-3" />
@@ -231,17 +276,19 @@ export const EditCoverBannerModal: React.FC<EditCoverBannerModalProps> = ({
             <button
               type="button"
               onClick={onClose}
+            disabled={busy}
               className="px-4 py-2 text-xs font-semibold text-stone-600 hover:bg-stone-100 rounded-xl transition-colors"
             >
               Cancel
             </button>
             <button
               type="button"
-              onClick={handleApply}
+              disabled={busy || (activeTab === 'upload' && !upload) || (activeTab === 'custom' && !/^https:\/\//i.test(customUrl.trim()))}
+              onClick={() => void save(preview)}
               className="px-5 py-2 text-xs font-semibold text-white bg-[#1d372c] hover:bg-[#12231c] rounded-xl shadow-xs transition-colors flex items-center gap-1.5"
             >
               <Check className="w-3.5 h-3.5" />
-              <span>Apply Cover Banner</span>
+              <span>{busy ? 'Please wait…' : 'Apply Cover Banner'}</span>
             </button>
           </div>
         </div>

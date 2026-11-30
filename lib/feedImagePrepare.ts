@@ -72,7 +72,8 @@ function scaleDimensions(width: number, height: number, maxEdge: number): { widt
 
 async function canvasToPrepared(
   canvas: HTMLCanvasElement,
-  preferPng: boolean
+  preferPng: boolean,
+  maxOutputBytes: number
 ): Promise<PreparedFeedImage> {
   let outMime: 'image/jpeg' | 'image/png' | 'image/webp' = preferPng ? 'image/png' : 'image/jpeg';
   let quality = FEED_CLIENT_IMAGE_JPEG_QUALITY;
@@ -91,22 +92,22 @@ async function canvasToPrepared(
   if (preferPng) {
     encode('image/png');
     // If PNG is huge after resize, fall back to JPEG (transparency may be lost — acceptable for Feed).
-    if (bytes > FEED_CLIENT_IMAGE_MAX_OUTPUT_BYTES) {
+    if (bytes > maxOutputBytes) {
       encode('image/jpeg', quality);
-      while (bytes > FEED_CLIENT_IMAGE_MAX_OUTPUT_BYTES && quality > 0.5) {
+      while (bytes > maxOutputBytes && quality > 0.5) {
         quality = Math.max(0.5, quality - 0.08);
         encode('image/jpeg', quality);
       }
     }
   } else {
     encode('image/jpeg', quality);
-    while (bytes > FEED_CLIENT_IMAGE_MAX_OUTPUT_BYTES && quality > 0.5) {
+    while (bytes > maxOutputBytes && quality > 0.5) {
       quality = Math.max(0.5, quality - 0.08);
       encode('image/jpeg', quality);
     }
   }
 
-  if (bytes > FEED_CLIENT_IMAGE_MAX_OUTPUT_BYTES) rejectStillTooLarge();
+  if (bytes > maxOutputBytes) rejectStillTooLarge();
   if (bytes > FEED_CLIENT_IMAGE_MAX_SOURCE_BYTES) rejectSize();
 
   return {
@@ -125,7 +126,7 @@ async function canvasToPrepared(
  */
 export async function prepareFeedImageFile(
   file: File,
-  options?: { maxEdge?: number }
+  options?: { maxEdge?: number; maxOutputBytes?: number }
 ): Promise<PreparedFeedImage> {
   if (!file) rejectType();
   if (isHeicLikeFile(file)) rejectHeic();
@@ -171,7 +172,7 @@ export async function prepareFeedImageFile(
     ctx.drawImage(img, 0, 0, width, height);
   }
 
-  return canvasToPrepared(canvas, sourceIsPng);
+  return canvasToPrepared(canvas, sourceIsPng, options?.maxOutputBytes ?? FEED_CLIENT_IMAGE_MAX_OUTPUT_BYTES);
 }
 
 function readFileAsDataUrl(file: File): Promise<string> {

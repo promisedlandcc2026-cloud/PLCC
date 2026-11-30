@@ -2084,12 +2084,13 @@ export const MemberProfileView: React.FC = () => {
         memberId={selectedMember.id}
         milestone={editingMilestone}
       />
-      <EditCoverBannerModal
+      {isEditCoverOpen && <EditCoverBannerModal
         isOpen={isEditCoverOpen}
         onClose={() => setIsEditCoverOpen(false)}
         memberId={selectedMember.id}
         currentCoverUrl={selectedMember.coverUrl}
-      />
+        allowUpload={ownProfile}
+      />}
       {isChild && (
         <ParentChildLockModal
           isOpen={isChildLockModalOpen}
