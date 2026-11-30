@@ -1,3 +1,4 @@
+import { loadKaLinkProfileAvatars } from './kaLinkProfileAvatars.js';
 
 import { LOBBY_GUEST_TYPES, LOBBY_MEMBER_TYPES, LOBBY_MODERATOR_TYPES, closeGuestLobbyPlace, handleLobbyGuest, handleLobbyMember, handleLobbyModerator } from './kaLinkLobbyHandler.js';
 import { z } from 'zod';
@@ -6257,9 +6258,7 @@ const handleCommunity = async (req: any, res: any) => {
                 const identities = await listVoiceRoomParticipantIdentities(liveKit, cid).catch(() => []);
                 if (!identities.includes(authUserId)) return res.status(200).json({ ok: true, avatars: [] });
                 const members = identities.filter((id) => /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id));
-                const profiles = await enrichMessagesWithAvatars(supabaseAdmin, members.map((user_id) => ({ user_id })));
-                const avatars = profiles.filter((profile) => typeof profile.avatar_url === 'string')
-                    .map((profile) => ({ identity: profile.user_id, url: profile.avatar_url }));
+                const avatars = await loadKaLinkProfileAvatars(supabaseAdmin, members);
                 return res.status(200).json({ ok: true, avatars });
             }
             if (chatType === 'huddle-chat') {
