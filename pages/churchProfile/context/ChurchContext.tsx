@@ -196,7 +196,7 @@ interface ChurchContextType {
     householdRole: Member['householdRole']
   ) => Promise<{ ok: boolean; error?: string }>;
   updateMemberAvatar: (id: string, avatarDataUrl: string) => void;
-  updateMemberCover: (id: string, coverUrl: string) => void;
+  updateMemberCover: (id: string, coverUrl: string) => Promise<void>;
   toggleConnect: (targetMemberId: string) => void;
   toggleFollow: (targetMemberId: string) => void;
   sendDirectMessage: (receiverId: string, content: string) => void;
@@ -1486,22 +1486,28 @@ export const ChurchProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     });
   };
 
-  const updateMemberCover = (id: string, coverUrl: string) => {
-    if (!mayReviseMember(id)) return;
-    setMembers((prev) =>
-      prev.map((m) => (m.id === id ? { ...m, coverUrl } : m))
-    );
+  const updateMemberCover = async (id: string, coverUrl: string) => {
+    if (!mayReviseMember(id)) throw new Error('You cannot change this cover.');
+    let savedCover = coverUrl;
     if (id === currentUser.id || id === currentUserId) {
-      const cover = coverForSave(coverUrl);
+      if (!linkedChurchRecord) throw new Error('Link your church record before changing your cover.');
+      const res = await fetchAuthorized('/api/vault?resource=people&subResource=member-self', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ coverUrl: coverUrl === SANCTUARY_BANNER ? null : coverUrl }),
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !data?.ok) throw new Error(data?.error || 'Could not save your cover.');
+      savedCover = data.coverUrl || SANCTUARY_BANNER;
+      const cover = coverForSave(savedCover);
       writeMemberPresence(id, { coverUrl: cover });
       if (currentUserId !== id) writeMemberPresence(currentUserId, { coverUrl: cover });
-      void persistLinkedIdentity({ coverUrl: cover || '' });
     }
-    const updatedMember = members.find((m) => m.id === id);
+    setMembers((prev) => prev.map((m) => m.id === id ? { ...m, coverUrl: savedCover } : m));
     setPushToast({
       id: 'toast_cover_' + Date.now(),
       title: 'Cover Banner Updated',
-      body: `${updatedMember?.fullName || 'Member'} updated their profile cover banner.`,
+      body: 'The profile cover has been updated.',
       type: 'service_alert',
       timestamp: 'Just now',
       read: false,

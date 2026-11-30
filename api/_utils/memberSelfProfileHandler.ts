@@ -41,18 +41,18 @@ function avatarFileFromDataUrl(value: unknown): { bytes: Buffer; contentType: st
   };
 }
 
-async function storedAvatarUrl(supabase: any, userId: string, value: unknown): Promise<string | null> {
+async function storedProfileImageUrl(supabase: any, userId: string, value: unknown, slot: 'profile' | 'cover'): Promise<string | null> {
   const existing = httpsAvatarUrl(value);
   if (existing) return existing;
   const image = avatarFileFromDataUrl(value);
   if (!image) return null;
-  const path = `${userId}/profile.${image.ext}`;
+  const path = `${userId}/${slot}.${image.ext}`;
   const { error } = await supabase.storage.from('avatars').upload(path, image.bytes, {
     contentType: image.contentType,
     upsert: true,
   });
   if (error) {
-    console.error('[Vault API] member-self avatar:', error.message);
+    console.error('[Vault API] member-self profile image:', error.message);
     return null;
   }
   const { data } = supabase.storage.from('avatars').getPublicUrl(path);
@@ -191,6 +191,10 @@ async function loadProfile(supabase: any, userId: string, memberId: string) {
     await supabase.from('users').select('name, title, birthday, phone, avatar_url').eq('id', userId).maybeSingle(),
   ];
 
+  const cover = member && !Object.prototype.hasOwnProperty.call(member, 'cover_url')
+    ? (await supabase.from('members').select('cover_url').eq('id', memberId).maybeSingle()).data?.cover_url
+    : member?.cover_url;
+
   const firstName = String(member?.first_name || '').trim();
   const lastName = String(member?.last_name || '').trim();
   const preferredName = String(member?.preferred_name || '').trim();
@@ -231,8 +235,7 @@ async function loadProfile(supabase: any, userId: string, memberId: string) {
       member && Object.prototype.hasOwnProperty.call(member, 'fellowship_online')
         ? member.fellowship_online === true
         : null,
-    coverUrl:
-      member && Object.prototype.hasOwnProperty.call(member, 'cover_url') ? httpsCoverUrl(member?.cover_url) : null,
+    coverUrl: httpsCoverUrl(cover),
     ...(member && Object.prototype.hasOwnProperty.call(member, 'address_as')
       ? { addressAs: normalizeAddressAs(member.address_as) }
       : {}),
@@ -337,7 +340,7 @@ export async function handleMemberSelfProfile(
       memberPatch.avatar_url = null;
       userPatch.avatar_url = null;
     } else {
-      const stored = await storedAvatarUrl(supabase, user.id, incoming);
+      const stored = await storedProfileImageUrl(supabase, user.id, incoming, 'profile');
       if (!stored) {
         return res.status(400).json({ ok: false, error: 'Choose a photo the church profile can keep.' });
       }
@@ -383,9 +386,9 @@ export async function handleMemberSelfProfile(
     if (!raw) {
       memberPatch.cover_url = null;
     } else {
-      const cover = httpsCoverUrl(raw);
+      const cover = await storedProfileImageUrl(supabase, user.id, raw, 'cover');
       if (!cover) {
-        return res.status(400).json({ ok: false, error: 'Cover photos need an https link.' });
+        return res.status(400).json({ ok: false, error: 'Choose a JPG, PNG, or WebP cover photo, or provide an HTTPS image link.' });
       }
       memberPatch.cover_url = cover;
     }
@@ -485,12 +488,11 @@ export async function handleMemberSelfProfile(
         error = null;
       }
     }
-    if (
-      error &&
-      (memberPatch.fellowship_online !== undefined || memberPatch.cover_url !== undefined) &&
-      /fellowship_online|cover_url/i.test(String(error.message || ''))
-    ) {
-      const { fellowship_online: _online, cover_url: _cover, ...withoutPresence } = memberPatch;
+    if (error && memberPatch.cover_url !== undefined && /cover_url/i.test(String(error.message || ''))) {
+      return res.status(503).json({ ok: false, error: 'Profile cover storage has not been set up yet.' });
+    }
+    if (error && memberPatch.fellowship_online !== undefined && /fellowship_online/i.test(String(error.message || ''))) {
+      const { fellowship_online: _online, ...withoutPresence } = memberPatch;
       if (Object.keys(withoutPresence).length) {
         ({ error } = await supabase.from('members').update(withoutPresence).eq('id', memberId));
       } else {
