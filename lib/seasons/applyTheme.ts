@@ -65,7 +65,8 @@ export function writeSeasonPreview(preview: SeasonPreview | null): void {
 
 async function loadChurchSeasonalSettings(): Promise<SeasonalSettings> {
   try {
-    const headers = await getAuthHeaders().catch(() => ({}));
+    const headers = await getAuthHeaders();
+    if (!new Headers(headers).has('Authorization')) return DEFAULT_SEASONAL_SETTINGS;
     const res = await fetchWithTimeout('/api/vault?resource=settings&scope=system', { headers }, 8_000).catch(() => null);
     if (!res?.ok) return DEFAULT_SEASONAL_SETTINGS;
     const data = await res.json().catch(() => null);
