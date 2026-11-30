@@ -1,6 +1,6 @@
 /**
  * PLCC ONE — one sign-on handoff.
- * resource=sso   POST { target: 'connect' | 'chat' | 'shepherd' }   (Bearer token required)
+ * resource=sso   POST { target: 'connect' | 'chat' | 'shepherd' | 'vault' }   (Bearer token required)
  *
  * target 'shepherd' returns a signed single-use pass for Shepherd Assist (its own Supabase
  * project); see shepherdPass.ts. Phone-only members are included; pending accounts are not.
@@ -18,7 +18,7 @@
 import { getSupabaseAdmin, requireAuth } from './auth.js';
 import { signShepherdPass } from './shepherdPass.js';
 
-const TARGETS = new Set(['connect', 'chat', 'shepherd']);
+const TARGETS = new Set(['connect', 'chat', 'shepherd', 'vault']);
 const WINDOW_MS = 10 * 60 * 1000;
 const MAX_PER_WINDOW = 30;
 const recent = new Map<string, number[]>();

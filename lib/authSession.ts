@@ -172,6 +172,7 @@ export function isAuthLandingHash(hash: string = typeof window !== 'undefined' ?
   return (
     h.startsWith('#/login') ||
     h.startsWith('#/farewell') ||
+    h.startsWith('#/ka-link-workspace-auth') ||
     h.startsWith('#/help/')
   );
 }

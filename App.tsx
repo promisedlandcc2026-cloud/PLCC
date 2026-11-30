@@ -1,3 +1,4 @@
+import { KaLinkWorkspaceSignIn } from './components/awcone/KaLinkWorkspaceSignIn';
 import { ReturnToKaLink } from './components/awcone/ReturnToKaLink';
 import OfficeHome from './pages/pastorsOffice/OfficeHome';
 import React, { useState, useMemo, useEffect } from 'react';
@@ -630,6 +631,7 @@ const App: React.FC = () => {
         <UpdateBanner appName="PLCC Canaan" className="z-[200]" />
         <Routes>
           {/* Authentication & Public */}
+          <Route path="/ka-link-workspace-auth" element={<KaLinkWorkspaceSignIn />} />
           <Route path="/login" element={<LoginPortal />} />
           <Route path="/terms" element={<TermsPage />} />
           <Route path="/privacy" element={<PrivacyPage />} />

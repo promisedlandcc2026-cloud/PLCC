@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { useLocation, useSearchParams, Link } from 'react-router-dom';
 import { Loader2 } from 'lucide-react';
 import { useNav } from '../../lib/NavContext';
-import { signedInAppUrl } from '../../lib/awcOne';
+import { returnFromKaLinkWorkspace, signedInAppUrl } from '../../lib/awcOne';
 
 const ID_RE = /^[A-Za-z0-9_-]{1,80}$/;
 
@@ -17,6 +17,7 @@ const OpenAwcChat: React.FC = () => {
   const [slow, setSlow] = useState(false);
 
   useEffect(() => {
+    if (returnFromKaLinkWorkspace()) return;
     let cancelled = false;
     const channel = String(params.get('channel') || '').trim();
     const room = channel && ID_RE.test(channel) ? `/community/chat/${channel}` : location.pathname.endsWith('/dm') ? '/community/chat?tab=messages' : '/community/chat';
