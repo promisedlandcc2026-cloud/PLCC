@@ -40,7 +40,7 @@ import { PLCC_GOLD, PLCC_GREEN, PLCC_GREEN_DEEP, WORDMARK_IMG } from './PlccOneS
  * Phone/tablet: green top bar with a menu drawer and the same blocks stacked.
  */
 
-const HERO_IMG = '/images/awc-one/plcc-one-welcome-leadership.png';
+const HERO_IMG = '/images/awc-one/plcc-one-welcome-leadership-final.png';
 /** Canaan artwork without the baked-in button; the whole card is the link. */
 export const CANAAN_IMG = '/images/awc-one/canaan-card.webp';
 
@@ -479,9 +479,9 @@ export const PlccHero: React.FC = () => (
     <h1 className="sr-only">Welcome to PLCC ONE</h1>
     <img
       src={HERO_IMG}
-      alt="Promised Land Christian Center. One family. Many nations. One purpose. Apostle Kennedy Hiire and Senior Pastor Grace Hiire."
-      width={2172}
-      height={724}
+      alt="Promised Land Christian Center. One family. Many nations. One purpose. Apostle Kennedy Hiire and Senior Pastor Grace Love Hiire."
+      width={1536}
+      height={385}
       fetchPriority="high"
       decoding="async"
       className="mx-auto block h-auto w-full max-w-[1120px]"

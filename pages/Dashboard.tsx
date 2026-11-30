@@ -481,10 +481,10 @@ const DashboardPage: React.FC = () => {
 
       <div className="w-full max-w-6xl mx-auto px-4 md:px-8 pt-5 md:pt-8 flex flex-col gap-6 md:gap-8">
         <img
-          src="/images/awc-one/canaan-shepherds-desk.png"
-          alt="From the Shepherds’ Desk. Apostle Kennedy Hiire and Senior Pastor Grace Hiire."
-          width={1774}
-          height={887}
+          src="/images/awc-one/canaan-shepherds-desk-final.png"
+          alt="From the Shepherds’ Desk. Apostle Kennedy Hiire and Senior Pastor Grace Love Hiire."
+          width={1536}
+          height={372}
           decoding="async"
           className="block h-auto w-full rounded-2xl"
         />
