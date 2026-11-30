@@ -70,6 +70,10 @@
     ],
     "rewrites": [
         {
+            "source": "/ka-link-workspace",
+            "destination": "/"
+        },
+        {
             "source": "/api/servant-keeper",
             "destination": "/api/servant-keeper"
         },
