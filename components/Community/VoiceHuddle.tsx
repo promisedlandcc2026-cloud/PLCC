@@ -3147,6 +3147,7 @@ const VoiceHuddle: React.FC<VoiceHuddleProps> = ({
     let active = true;
     let timer: number | undefined;
     const load = async () => {
+      let nextPoll = 4000;
       try {
         const rows = await callChatRequest({ action: 'list' }) || [];
         if (!active) return;
@@ -3163,10 +3164,11 @@ const VoiceHuddle: React.FC<VoiceHuddleProps> = ({
           senderIdentity: row.user_id, senderName: row.sender_name, isLocal: row.user_id === local,
           showModeratorBadge: row.user_id === local && canModerateRef.current,
         })));
-      } catch {
+      } catch (error) {
+        if ((error as { code?: string })?.code === 'call_chat_setup') nextPoll = 60000;
         if (active) setChatMessages((items) => items.filter(({ sentAt }) => sentAt > Date.now() - 86400000));
       } finally {
-        if (active) timer = window.setTimeout(load, 4000);
+        if (active) timer = window.setTimeout(load, nextPoll);
       }
     };
     void load();
