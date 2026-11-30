@@ -57,7 +57,7 @@ const SidebarItem: React.FC<SidebarItemProps> = ({
     communityFeedUnread > 99 ? '99+' : String(communityFeedUnread);
 
   const linkClassName = `
-    flex items-center ${compact ? 'px-2.5 py-2 text-[13px] lg:py-1.5 lg:text-[13px]' : 'px-3 py-2.5 text-[14px] lg:px-3 lg:py-2 lg:text-[14px]'} font-semibold transition-all mb-0.5 rounded-xl relative
+    flex items-center min-h-11 lg:min-h-0 ${compact ? 'px-2.5 py-2 text-[13px] lg:py-1.5 lg:text-[13px]' : 'px-3 py-2.5 text-[14px] lg:px-3 lg:py-2 lg:text-[14px]'} font-semibold transition-all mb-0.5 rounded-xl relative
     ${isActive
       ? 'bg-[#1d372c]/5 text-[#1d372c] border-l-4 border-[#1d372c] lg:bg-[#294b36] lg:text-[#f5d987] lg:border-[#e1b955] font-bold'
       : 'text-gray-600 hover:text-burgundy hover:bg-gray-50 lg:text-[#f4f0e5] lg:hover:text-[#ffe2a0] lg:hover:bg-[#244632]'}
@@ -255,23 +255,6 @@ const Sidebar: React.FC = () => {
     [userRole, fundraiserAccess.allowed, prayerWatchAccess.allowed]
   );
 
-  // Regroup only already-authorized sidebar entries; role and per-user filters remain authoritative.
-  const mobileGroups = useMemo(() => {
-    const buckets: Record<string, SimpleNavLink[]> = { Overview: [], People: [], Gatherings: [], Communications: [], 'Ka Link': [], More: [] };
-    for (const group of visibleGroups) for (const item of group.items) {
-      const path = item.path || '';
-      if (path === '/family' || path === '/church-profile') continue; // account menu
-      let key = 'More';
-      if (path === '/dashboard') key = 'Overview';
-      else if (path === '/members' || path === '/households') key = 'People';
-      else if (group.id === 'attendance' || group.id === 'events') key = 'Gatherings';
-      else if (group.id === 'ka-link' || path === '/community/chat') key = 'Ka Link';
-      else if (path.startsWith('/communication/') || path === '/events/alerts' || path === '/community/daily-devotional') key = 'Communications';
-      buckets[key].push(item);
-    }
-    return Object.entries(buckets).filter(([, items]) => items.length);
-  }, [visibleGroups]);
-
   useEffect(() => {
     let alive = true;
     setHasPastoralOffice(false);
@@ -343,6 +326,7 @@ const Sidebar: React.FC = () => {
 
   const handleNavigate = (section?: Section) => {
     if (section) setActiveSection(section);
+    if (window.innerWidth < 1024) setIsSidebarOpen(false);
   };
 
   const isGroupOpen = (groupId: string, collapsible?: boolean) => {
@@ -376,15 +360,7 @@ const Sidebar: React.FC = () => {
 
       {hasPastoralOffice && <Link to="/pastors-office" onClick={() => { if (window.innerWidth < 1024) setIsSidebarOpen(false); }} className="mx-3 mt-3 rounded-lg bg-[#e8dfc4] px-3 py-2 text-sm font-semibold text-[#173527] hover:bg-[#e0c875] lg:bg-[#294b36] lg:text-[#f5d987] lg:hover:bg-[#355a42]">Pastor’s Office</Link>}
       <div className="flex-1 overflow-y-auto custom-scrollbar">
-        <nav aria-label="Canaan mobile navigation" className="lg:hidden p-4 space-y-2">
-          {mobileGroups.map(([label, items]) => (
-            <details key={label} open={pathInItems(location.pathname, location.search, items) || undefined} className="border-b border-[#ded4be] pb-2">
-              <summary className="cursor-pointer min-h-[48px] flex items-center justify-between font-serif text-xl font-bold text-[#143722]">{label}<ChevronDown size={18} /></summary>
-              <div className="space-y-1 pl-2">{items.map(item => <NestedNavItem key={item.path || item.label} item={item} unreadCount={unreadCount} communityFeedUnread={communityFeedUnread} onNavigate={handleNavigate} />)}</div>
-            </details>
-          ))}
-        </nav>
-        <nav className="hidden lg:block p-2.5 lg:p-2 space-y-3 lg:space-y-2.5">
+        <nav aria-label="Canaan navigation" className="p-3 space-y-3 lg:p-2 lg:space-y-2.5">
           {visibleGroups.map((group) => {
             const open = isGroupOpen(group.id, group.collapsible);
             const activeInGroup = pathInItems(location.pathname, location.search, group.items);
@@ -395,7 +371,7 @@ const Sidebar: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => toggleGroup(group.id)}
-                    className={`w-full flex items-center justify-between px-2.5 py-1.5 lg:py-1 mb-0.5 rounded-lg transition-colors ${
+                    className={`w-full flex min-h-11 lg:min-h-0 items-center justify-between px-2.5 py-1.5 lg:py-1 mb-0.5 rounded-lg transition-colors ${
                       activeInGroup ? 'text-[#1d372c] lg:text-[#f5d987]' : 'text-[#4b5563] hover:text-gray-600 lg:text-[#e5c574] lg:hover:text-[#ffe2a0]'
                     }`}
                     aria-expanded={open}
