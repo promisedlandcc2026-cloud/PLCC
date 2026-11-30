@@ -163,6 +163,7 @@ import {
     getLiveKitServerConfig,
     listVoiceHuddleStatusesForChannels,
     listVoiceRoomParticipantCount,
+    listVoiceRoomParticipantIdentities,
     microphoneRestoreIsSelf,
     mintLiveKitAccessToken,
     muteParticipantMicrophoneTracks,
@@ -6243,6 +6244,24 @@ const handleCommunity = async (req: any, res: any) => {
                 waitUntil(broadcastChatEvent(channelIdForMsg, 'message', { id: messageId }));
                 return res.status(200).json({ ok: true, attachment: { ...att, signed_url: signedRead?.signedUrl || null } });
             }
+            if (chatType === 'voice-huddle-avatars') {
+                res.setHeader('Cache-Control', 'private, no-store');
+                const cid = req.body?.channelId;
+                if (typeof cid !== 'string' || !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(cid)) {
+                    return res.status(400).json({ ok: false, error: 'A Ka Link room is required.' });
+                }
+                const gate = await assertChannelAccess(await fetchChannel(supabaseAdmin, cid));
+                if (gate.ok === false) return res.status(gate.status).json({ ok: false, error: gate.error });
+                const liveKit = getLiveKitServerConfig();
+                if (!liveKit) return res.status(200).json({ ok: true, avatars: [] });
+                const identities = await listVoiceRoomParticipantIdentities(liveKit, cid).catch(() => []);
+                if (!identities.includes(authUserId)) return res.status(200).json({ ok: true, avatars: [] });
+                const members = identities.filter((id) => /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id));
+                const profiles = await enrichMessagesWithAvatars(supabaseAdmin, members.map((user_id) => ({ user_id })));
+                const avatars = profiles.filter((profile) => typeof profile.avatar_url === 'string')
+                    .map((profile) => ({ identity: profile.user_id, url: profile.avatar_url }));
+                return res.status(200).json({ ok: true, avatars });
+            }
             if (chatType === 'huddle-chat') {
                 res.setHeader('Cache-Control', 'private, no-store');
                 const { action, channelId: cid, id: msgId, text, replyTo } = req.body || {};
@@ -10643,7 +10662,7 @@ export default async function handler(req: any, res: any) {
 
         // Normalize subResource for Community
         if (resource === 'community') {
-            if (subResource === 'unread-count' || subResource === 'channels' || subResource === 'messages' || subResource === 'ai-message' || subResource === 'dm-channel' || subResource === 'mentors' || subResource === 'mention-candidates' || subResource === 'mark-read' || subResource === 'channel-members' || subResource === 'member-picker' || subResource === 'chat-ministries' || subResource === 'huddle-chat' || subResource === 'delete-message' || subResource === 'share-image' || subResource === 'voice-token' || subResource === 'voice-token-fallback' || subResource === 'voice-huddle-provider' || subResource === 'voice-daily-token' || subResource === 'voice-huddle-status' || subResource === 'voice-huddle-statuses' || subResource === 'voice-huddle-attendance' || subResource === 'voice-huddle-end' || subResource === 'voice-huddle-can-start' || subResource === 'attachment-upload-url' || subResource === 'room-info' || subResource === 'dm-list' || subResource === 'archives' || subResource === 'room-archive' || subResource === 'dm-delete' || subResource === 'dm-block' || subResource === 'dm-report' || subResource === 'report-message' || subResource === 'pin' || subResource === 'room-settings' || subResource === 'search' || subResource === 'edit-message' || subResource === 'ka-link-passes' || (subResource.startsWith('ka-link-lobby-') || subResource.startsWith('ka-link-guest-')) || subResource === 'room-mute' || subResource === 'attachment-confirm' || subResource === 'voice-hand-lower' || subResource === 'voice-participant-mute' || subResource === 'voice-mic-restore' || subResource === 'voice-huddle-mod' || subResource === 'voice-huddle-stage' || subResource === 'ka-link-team' || subResource === 'voice-recording' || subResource === 'ka-link-songs' || subResource === 'polls' || subResource === 'poll-create' || subResource === 'poll-vote' || subResource === 'poll-close' || subResource === 'cards' || subResource === 'card-options' || subResource === 'card-create' || subResource === 'card-going' || subResource === 'requests' || subResource === 'request-create' || subResource === 'request-update' || subResource === 'issue-report' || subResource === 'issues' || subResource === 'member-conduct' || subResource === 'dm-call') {
+            if (subResource === 'unread-count' || subResource === 'channels' || subResource === 'messages' || subResource === 'ai-message' || subResource === 'dm-channel' || subResource === 'mentors' || subResource === 'mention-candidates' || subResource === 'mark-read' || subResource === 'channel-members' || subResource === 'member-picker' || subResource === 'chat-ministries' || subResource === 'huddle-chat' || subResource === 'voice-huddle-avatars' || subResource === 'delete-message' || subResource === 'share-image' || subResource === 'voice-token' || subResource === 'voice-token-fallback' || subResource === 'voice-huddle-provider' || subResource === 'voice-daily-token' || subResource === 'voice-huddle-status' || subResource === 'voice-huddle-statuses' || subResource === 'voice-huddle-attendance' || subResource === 'voice-huddle-end' || subResource === 'voice-huddle-can-start' || subResource === 'attachment-upload-url' || subResource === 'room-info' || subResource === 'dm-list' || subResource === 'archives' || subResource === 'room-archive' || subResource === 'dm-delete' || subResource === 'dm-block' || subResource === 'dm-report' || subResource === 'report-message' || subResource === 'pin' || subResource === 'room-settings' || subResource === 'search' || subResource === 'edit-message' || subResource === 'ka-link-passes' || (subResource.startsWith('ka-link-lobby-') || subResource.startsWith('ka-link-guest-')) || subResource === 'room-mute' || subResource === 'attachment-confirm' || subResource === 'voice-hand-lower' || subResource === 'voice-participant-mute' || subResource === 'voice-mic-restore' || subResource === 'voice-huddle-mod' || subResource === 'voice-huddle-stage' || subResource === 'ka-link-team' || subResource === 'voice-recording' || subResource === 'ka-link-songs' || subResource === 'polls' || subResource === 'poll-create' || subResource === 'poll-vote' || subResource === 'poll-close' || subResource === 'cards' || subResource === 'card-options' || subResource === 'card-create' || subResource === 'card-going' || subResource === 'requests' || subResource === 'request-create' || subResource === 'request-update' || subResource === 'issue-report' || subResource === 'issues' || subResource === 'member-conduct' || subResource === 'dm-call') {
                 req.query.chatType = subResource;
                 subResource = 'chat';
             }

@@ -210,6 +210,11 @@ export async function isVoiceRoomFull(
   }
 }
 
+export async function listVoiceRoomParticipantIdentities(config: LiveKitServerConfig, channelId: string): Promise<string[]> {
+  const participants = await roomServiceClient(config).listParticipants(voiceRoomNameForChannel(channelId));
+  return participants.map(({ identity }) => identity);
+}
+
 export async function listVoiceRoomParticipantCount(
   config: LiveKitServerConfig,
   channelId: string
