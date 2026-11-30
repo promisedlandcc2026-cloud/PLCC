@@ -1,3 +1,4 @@
+import { ReturnToKaLink } from './components/awcone/ReturnToKaLink';
 import OfficeHome from './pages/pastorsOffice/OfficeHome';
 import React, { useState, useMemo, useEffect } from 'react';
 import { HashRouter as Router, Routes, Route, Navigate, Link, useLocation } from 'react-router-dom';
@@ -624,6 +625,7 @@ const App: React.FC = () => {
     }}>
       <Router future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
         <TitleManager />
+        <ReturnToKaLink />
         {/* "A new version is ready — Update" after each fix or upgrade. */}
         <UpdateBanner appName="PLCC Canaan" className="z-[200]" />
         <Routes>
