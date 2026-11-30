@@ -6274,7 +6274,7 @@ const handleCommunity = async (req: any, res: any) => {
                 }
                 const callChatError = (error: { code?: string }) => {
                     if (error.code === '42P01' || error.code === 'PGRST205') {
-                        return res.status(503).json({ ok: false, code: 'call_chat_setup', error: 'Saved call chat is being set up.' });
+                        return res.status(action === 'list' ? 200 : 503).json({ ok: false, code: 'call_chat_setup', error: 'Saved call chat is being set up.' });
                     }
                     throw error;
                 };
