@@ -29,6 +29,13 @@ export const CONNECT_ORIGIN = trimSlash(env.VITE_CONNECT_ORIGIN || 'https://plcc
 export const SITE_ORIGIN = trimSlash(env.VITE_SITE_ORIGIN || 'https://sanctum-live-nine.vercel.app');
 export const BIBLE_URL = `${SITE_ORIGIN}/bible`;
 export const CHAT_ORIGIN = trimSlash(env.VITE_CHAT_ORIGIN || 'https://plcc-chat.vercel.app');
+
+/** Hand control back to the call that opened this Canaan workspace. */
+export function returnFromKaLinkWorkspace(): boolean {
+  if (window.location.pathname !== '/ka-link-workspace' || window.parent === window) return false;
+  window.parent.postMessage({ type: 'plcc-expand-ka-link' }, CHAT_ORIGIN);
+  return true;
+}
 /**
  * PLCC Sanctum = the Ka Link overflow room. Members are moved there automatically from Ka Link,
  * so only moderators get this tile: it opens the Room Schedule, where they open the overflow

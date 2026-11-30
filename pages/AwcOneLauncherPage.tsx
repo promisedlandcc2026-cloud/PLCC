@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useNav } from '../lib/NavContext';
 import { Section } from '../types';
-import { BIBLE_URL, SANCTUM_URL, firstNameOf, shepherdAssistUrl, signedInAppUrl, takePendingApp, type AwcOneAppId } from '../lib/awcOne';
+import { BIBLE_URL, SANCTUM_URL, returnFromKaLinkWorkspace, firstNameOf, shepherdAssistUrl, signedInAppUrl, takePendingApp, type AwcOneAppId } from '../lib/awcOne';
 import { PlccHelpCard } from '../components/awcone/PlccHelpCard';
 import { authedFetch } from '../lib/authedFetch';
 import { BookOpen, CalendarDays, Flag, Globe2, HandHeart, Headphones, Heart, HelpCircle, Home, MessageCircle, ShieldAlert, UserPlus, Users } from 'lucide-react';
@@ -61,6 +61,7 @@ const AwcOneLauncherPage: React.FC = () => {
   const open = async (id: AwcOneAppId, nextPath?: string) => {
     if (busyId) return;
     setNote('');
+    if (id === 'chat' && returnFromKaLinkWorkspace()) return;
     if (id === 'vault') {
       setActiveSection(Section.Dashboard);
       navigate('/dashboard');
