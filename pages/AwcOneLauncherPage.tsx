@@ -235,7 +235,7 @@ const AwcOneLauncherPage: React.FC = () => {
         <PlccDesktopBar name={displayName} items={searchItems} onSignOut={logout} />
         <PlccHero />
         <main className="relative z-10 flex-1 mx-auto w-full max-w-[1180px] 2xl:max-w-[1320px] px-4 sm:px-8 lg:px-10 pt-2 pb-8 lg:-mt-6 space-y-5">
-          <div className="grid gap-5 xl:grid-cols-[1.42fr_1fr] xl:items-stretch">
+          <div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1.42fr)_minmax(0,1fr)] xl:items-stretch">
             <div className="space-y-5">
               {isStaff && canCanaan ? (
                 <CanaanFeature onOpen={() => setActiveSection(Section.Dashboard)} />

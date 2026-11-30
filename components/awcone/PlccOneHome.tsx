@@ -600,7 +600,7 @@ export const PlccAppList: React.FC<{
   badges?: Partial<Record<AwcOneAppId, number>>;
 }> = ({ apps, onOpen, busyId, badges }) => (
   <nav aria-label="PLCC apps" className="h-full">
-    <ul className="h-full grid gap-4 auto-rows-fr md:grid-cols-2 xl:grid-cols-1">
+    <ul className="h-full grid grid-cols-1 gap-4 auto-rows-fr md:grid-cols-2 xl:grid-cols-1">
       {apps.map(({ id, name, tags, Icon, soon }) => {
         const busy = busyId === id;
         const badge = badges?.[id];
