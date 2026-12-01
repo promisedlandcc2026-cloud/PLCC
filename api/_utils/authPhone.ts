@@ -286,7 +286,12 @@ export const handleAuthPhone = async (req: any, res: any) => {
       }
 
       const providedEmail = String(body.email || '').trim().toLowerCase();
-      const email = providedEmail && providedEmail.includes('@') ? providedEmail : phoneEmailFor(e164);
+      if (providedEmail) {
+        const { signupEmailProblem } = await import('./signupVerification.js');
+        const problem = await signupEmailProblem(providedEmail);
+        if (problem) return res.status(400).json({ error: problem });
+      }
+      const email = providedEmail || phoneEmailFor(e164);
       const fullName = `${firstName} ${lastName}`.trim();
 
       const { data: existingPhone } = await supabaseAdmin

@@ -1,3 +1,4 @@
+import { signupEmailProblem, saveSignupVerification } from './signupVerification.js';
 import { loadKaLinkProfileAvatars } from './kaLinkProfileAvatars.js';
 
 import { LOBBY_GUEST_TYPES, LOBBY_MEMBER_TYPES, LOBBY_MODERATOR_TYPES, closeGuestLobbyPlace, handleLobbyGuest, handleLobbyMember, handleLobbyModerator } from './kaLinkLobbyHandler.js';
@@ -605,8 +606,21 @@ const handleAuthOtp = async (req: any, res: any) => {
         'Content-Type': 'application/json',
     };
 
+    const recordEmailProof = async (user: any) => {
+        const admin = getSupabaseAdmin();
+        if (!admin || !user?.id || String(user.email || '').toLowerCase() !== email) return;
+        try {
+            await saveSignupVerification(admin, user.id, 'email', email);
+        } catch (error: any) {
+            console.warn('[auth-otp] verification proof could not be saved:', error?.code);
+        }
+    };
+
     try {
-        if (action === 'send') {
+        if (action === 'send' || action === 'validate-signup-email') {
+            const problem = await signupEmailProblem(email);
+            if (problem) return res.status(400).json({ error: problem, code: 'validation_failed' });
+            if (action === 'validate-signup-email') return res.status(200).json({ ok: true });
             await confirmMemberEmailBeforeCode(email);
             const upstream = await fetch(`${supabaseUrl}/auth/v1/otp`, {
                 method: 'POST',
@@ -665,6 +679,7 @@ const handleAuthOtp = async (req: any, res: any) => {
                         const access_token = retryJson.access_token || retryJson.session?.access_token;
                         const refresh_token = retryJson.refresh_token || retryJson.session?.refresh_token;
                         const user = retryJson.user || retryJson.session?.user || null;
+                        await recordEmailProof(user);
                         return res.status(200).json({ ok: true, access_token, refresh_token, user, expires_in: retryJson.expires_in });
                     }
                 }
@@ -679,6 +694,7 @@ const handleAuthOtp = async (req: any, res: any) => {
             if (!access_token) {
                 return res.status(401).json({ error: 'That code is invalid or expired. Request a new code and try again.' });
             }
+            await recordEmailProof(user);
             return res.status(200).json({
                 ok: true,
                 access_token,
@@ -1027,7 +1043,6 @@ const handleUsers = async (req: any, res: any) => {
         if (safeUpdates.phone === '') safeUpdates.phone = null;
         if (safeUpdates.avatar_url === '') safeUpdates.avatar_url = null;
 
-        // Auto-approve public signups once onboarding completes (staff roles stay Super Admin-only)
         const incomingPrefs = (safeUpdates.notification_prefs ?? updates.notification_prefs) as any;
         const onboardingCompletedAt = incomingPrefs?.onboarding?.completedAt;
         if (onboardingCompletedAt) {
@@ -1037,16 +1052,6 @@ const handleUsers = async (req: any, res: any) => {
                 return res.status(400).json({ error: 'First and last name are required.' });
             }
         }
-        const existingRole = String(existingUser?.role || '').toUpperCase();
-        if (
-            onboardingCompletedAt &&
-            (!existingRole || existingRole === 'PENDING') &&
-            // Do not override an explicit Super Admin role assignment in the same PATCH
-            !(isSuperAdmin && updates.role !== undefined)
-        ) {
-            safeUpdates.role = 'MEMBER';
-        }
-
         let updatedUser;
         let error;
 
@@ -1074,8 +1079,8 @@ const handleUsers = async (req: any, res: any) => {
                 email: safeUpdates.email || 'pending@email.com',
                 password_hash: tempHash,
                 ...safeUpdates,
-                // Onboarding complete → MEMBER; otherwise stay PENDING until Staff & Roles / onboarding
-                role: (safeUpdates as any).role || (onboardingCompletedAt ? 'MEMBER' : 'PENDING'),
+                // Public signups remain pending until reviewed by Admissions.
+                role: (safeUpdates as any).role || 'PENDING',
             };
             
             // Link invited/staff email row onto this Auth UUID when needed, then save profile
@@ -4345,7 +4350,20 @@ const handleCommunity = async (req: any, res: any) => {
                 .order('created_at', { ascending: false })
                 .limit(300);
             if (error) return res.status(500).json({ ok: false, error: 'Could not load new sign-ups.' });
-            const people = (data || [])
+            const applicants = data || [];
+            const verificationByUser = new Map<string, { method: string; contact: string }[]>();
+            for (let offset = 0; offset < applicants.length; offset += 75) {
+                const { data: proofs, error: proofError } = await supabaseAdmin.from('signup_contact_verifications')
+                    .select('user_id, method, contact')
+                    .in('user_id', applicants.slice(offset, offset + 75).map((u: any) => u.id));
+                if (proofError) return res.status(503).json({ ok: false, error: 'Could not load contact verification. Try again shortly.' });
+                for (const proof of proofs || []) {
+                    const records = verificationByUser.get(proof.user_id) || [];
+                    records.push(proof);
+                    verificationByUser.set(proof.user_id, records);
+                }
+            }
+            const people = applicants
                 .filter((u: any) => {
                     const email = String(u.email || '').toLowerCase();
                     const name = String(u.name || '');
@@ -4360,6 +4378,11 @@ const handleCommunity = async (req: any, res: any) => {
                         id: u.id,
                         name: String(u.name || '').trim() || 'New member',
                         contact: phoneEmail ? (u.phone ? String(u.phone) : String(u.email).split('@')[0]) : (u.email || u.phone || ''),
+                        verification: (verificationByUser.get(u.id) || []).filter((proof) =>
+                            proof.method === 'email'
+                                ? proof.contact === String(u.email || '').trim().toLowerCase()
+                                : String(proof.contact).replace(/\D/g, '') === String(u.phone || '').replace(/\D/g, '')
+                        ).map((proof) => proof.method),
                         signedUpAt: u.created_at || null,
                         path,
                     };
@@ -4376,8 +4399,10 @@ const handleCommunity = async (req: any, res: any) => {
                 .eq('role', 'PENDING')
                 .select('id, name')
                 .maybeSingle();
+            if (error?.code === '23514' && /Verification needed/.test(error.message)) return res.status(409).json({ ok: false, error: 'This applicant needs to verify an email address or phone number before approval.' });
             if (error) return res.status(500).json({ ok: false, error: 'Could not admit this person. Please try again.' });
             if (!updated) return res.status(409).json({ ok: false, error: 'This person was already admitted or is no longer waiting.' });
+            forgetCachedAppUser(targetId);
             try {
                 const logAudit = await getAudit();
                 await logAudit({ action: 'New Member Admitted', details: { name: updated.name, by: authDisplayName }, resourceType: 'user', resourceId: targetId, severity: 'info', req });

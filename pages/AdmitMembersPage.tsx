@@ -8,7 +8,7 @@ import { authedFetch } from '../lib/authedFetch';
  * For Super Admins and anyone with the "Admit new members" right (Settings → Ka Link team).
  * The only thing this page can do is move a new sign-up from Pending to Member.
  */
-type Person = { id: string; name: string; contact: string; signedUpAt: string | null; path: 'new' | 'current' | null };
+type Person = { id: string; name: string; contact: string; signedUpAt: string | null; path: 'new' | 'current' | null; verification?: ('email' | 'phone')[] };
 
 const API = '/api/vault?resource=community&subResource=admissions';
 
@@ -73,7 +73,7 @@ const AdmitMembersPage: React.FC = () => {
         </button>
         <h1 className="mt-2 text-3xl font-semibold" style={{ fontFamily: 'Georgia, serif' }}>Admit new members</h1>
         <p className="mt-1 text-sm text-[#16251f]/70">
-          People who signed up and are waiting. Tap <b>Admit</b> to let them in as a member.
+          Review each signup. Applicants must verify their email or phone before you can admit them.
         </p>
 
         {admitted.length ? (
@@ -103,6 +103,9 @@ const AdmitMembersPage: React.FC = () => {
                     {p.contact}
                     {p.signedUpAt ? ` · signed up ${new Date(p.signedUpAt).toLocaleDateString()}` : ''}
                   </p>
+                  <p className="mt-1 text-xs font-semibold text-[#16251f]/75">
+                    {p.verification?.length ? p.verification.map((method) => method === 'email' ? 'Email verified' : 'Phone verified').join(' · ') : 'Verification needed'}
+                  </p>
                   {p.path ? (
                     <span className={`mt-1 inline-block rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide ${p.path === 'new' ? 'bg-sky-100 text-sky-800' : 'bg-emerald-100 text-emerald-800'}`}>
                       {p.path === 'new' ? 'New guest' : 'Current member'}
@@ -112,7 +115,7 @@ const AdmitMembersPage: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => void admit(p)}
-                  disabled={busyId !== null}
+                  disabled={busyId !== null || !p.verification?.length}
                   className="min-h-[44px] px-4 rounded-full bg-[#1f4a3a] text-white font-bold inline-flex items-center gap-2 disabled:opacity-60"
                   aria-label={`Admit ${p.name}`}
                 >

@@ -36,9 +36,17 @@ function fakeAdmin(db, authUsers) {
       limit() { return q; },
       insert(row) { op = 'insert'; payload = row; return q; },
       update(row) { op = 'update'; payload = row; return q; },
+      upsert(row) { op = 'upsert'; payload = row; return q; },
       then(resolve, reject) {
         try {
           const rows = (db[table] ||= []);
+          if (op === 'upsert') {
+            assert.equal(table, 'signup_contact_verifications');
+            const existing = rows.find((row) => row.user_id === payload.user_id && row.method === payload.method);
+            if (existing) Object.assign(existing, payload);
+            else rows.push({ ...payload });
+            return resolve({ error: null });
+          }
           if (op === 'insert') {
             if (table === 'users' && payload.verified_phone && rows.some((r) => r.verified_phone === payload.verified_phone)) {
               return resolve({ error: { message: 'duplicate verified_phone' } });
@@ -229,6 +237,9 @@ describe('text-code sign-in and sign-up', () => {
     // Next time it is a sign-in
     const again = await call({ action: 'request', purpose: 'signup', phone: '617-555-0199' });
     assert.equal(again.statusCode, 409);
+    assert.ok(db.signup_contact_verifications?.some((proof) =>
+      proof.method === 'phone' && proof.user_id === authUsers.at(-1).id
+    ));
   });
 
   it('sign-up refuses a number another account already lists', async () => {
