@@ -27,6 +27,9 @@ import HomeHowToVideos, { type HomeHowToVideo } from '../components/Dashboard/Ho
 import VaultNewsCard from '../components/Dashboard/VaultNewsCard';
 import SendAlertCard from '../components/Dashboard/SendAlertCard';
 import CelebrationsCard from '../components/Dashboard/CelebrationsCard';
+import HomeServeOpportunities from '../components/Dashboard/HomeServeOpportunities';
+import { hasPermission } from '../lib/permissions';
+import { Role } from '../types';
 import HomeLeaderboard from '../components/Dashboard/HomeLeaderboard';
 import WhatsNewCard from '../components/Dashboard/WhatsNewCard';
 import { type DailyInspiration } from '../components/Dashboard/DailyWordCard';
@@ -112,6 +115,7 @@ function toHomeGathering(event: HomeEventCard): HomeNextService {
 const DashboardPage: React.FC = () => {
   const navigate = useNavigate();
   const { isBirthdayToday, userName, userId, userRole } = useNav();
+  const canSeeServe = Boolean(userId && hasPermission(userRole as Role, undefined, '/events/serve'));
   const canSeeCelebrations = ['SUPER_ADMIN', 'PASTOR'].includes(String(userRole || '').toUpperCase());
   const [dismissalRevision, setDismissalRevision] = useState(0);
   const [archiveOpen, setArchiveOpen] = useState(false);
@@ -502,9 +506,14 @@ const DashboardPage: React.FC = () => {
         </div>
       )}
 
-      <div className={`grid grid-cols-1 gap-5 ${canSeeCelebrations ? 'lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]' : ''}`}>
+      <div className={`grid grid-cols-1 gap-5 ${canSeeCelebrations || canSeeServe ? 'lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]' : ''}`}>
         <div id="canaan-home-news" className="min-w-0 scroll-mt-6"><VaultNewsCard /></div>
-        {canSeeCelebrations ? <div className="min-w-0"><CelebrationsCard /></div> : null}
+        {(canSeeCelebrations || canSeeServe) && (
+          <div className="min-w-0 space-y-5">
+            {canSeeCelebrations && <CelebrationsCard />}
+            {canSeeServe && userId && <HomeServeOpportunities key={userId} userId={userId} />}
+          </div>
+        )}
       </div>
 
       <div id="canaan-home-alert" className="scroll-mt-6"><SendAlertCard /></div>
