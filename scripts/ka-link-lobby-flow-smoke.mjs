@@ -8,6 +8,12 @@ const H = m.handleLobbyGuest ? m : m.default;
 
 const CH = '3f2a1c4e-0000-4000-8000-00000000abcd';
 const MOD = '9ef7b400-7092-40a0-8ad2-d1dabfac2e81';
+process.env.KA_LINK_PRAYER_INVITER_IDS = [MOD,
+  '10000000-0000-4000-8000-000000000001',
+  '10000000-0000-4000-8000-000000000002',
+  '10000000-0000-4000-8000-000000000003',
+].join(',');
+const security = await import('../api/_utils/communityChatSecurity.ts');
 const MG = '3f2a1c4e-0000-4000-8000-0000000000aa';
 const SECRET_ROOM = '3f2a1c4e-0000-4000-8000-0000000000bb';
 const tables = { chat_channels: [{ id: CH, name: 'Upper Room', visibility: 'private' }, { id: MG, name: 'Morning Glory', visibility: 'open' }, { id: SECRET_ROOM, name: 'Leaders', visibility: 'leadership' }], ka_link_lobby: [] };
@@ -47,10 +53,18 @@ const allowMod = { authUserId: MOD, assertModerator: async () => ({ ok: true }) 
 const denyMod = { authUserId: MOD, assertModerator: async () => ({ ok: false, status: 403, error: 'Only Ka Link moderators can do that' }) };
 let n = 0; const ok = (c, msg) => { assert.ok(c, msg); n += 1; console.log('  OK:', msg); };
 
+ok(!security.canAccessChannelSync(tables.chat_channels[1], 'uninvited', { userRole: 'ADMIN' }), 'open legacy prayer channels require membership even for admins');
+ok(security.canAccessChannelSync(tables.chat_channels[1], 'invited', { isMember: true }), 'existing channel members retain access');
+ok(security.canAccessChannelSync(tables.chat_channels[1], MOD), 'designated host can open the room');
+
 let r = await call(H.handleLobbyModerator, { method: 'POST', body: { channelId: CH } }, 'ka-link-lobby-invite', denyMod);
 ok(r.code === 403, 'a member who is not a moderator cannot make invite links');
+r = await call(H.handleLobbyModerator, { method: 'POST', body: { channelId: CH } }, 'ka-link-lobby-invite', {
+  ...allowMod, authUserId: '20000000-0000-4000-8000-000000000001',
+});
+ok(r.code === 403 && !r.body.invite, 'a moderator outside the four designated accounts cannot invite');
 r = await call(H.handleLobbyModerator, { method: 'POST', body: { channelId: CH } }, 'ka-link-lobby-invite', allowMod);
-ok(r.code === 200 && r.body.invite, 'moderator gets an invite');
+ok(r.code === 200 && r.body.invite, 'designated host gets an invite');
 const invite = r.body.invite;
 r = await call(H.handleLobbyModerator, { method: 'POST', body: { channelId: SECRET_ROOM } }, 'ka-link-lobby-invite', allowMod);
 ok(r.code === 403 && !r.body.invite, 'moderator cannot issue a guest invitation for a restricted channel');
@@ -98,24 +112,15 @@ const code = r.body.guestCode;
 r = await call(H.handleLobbyGuest, { method: 'POST', body: { guestCode: 'nope'.padEnd(24, 'x') } }, 'ka-link-guest-rooms');
 ok(r.code === 403, 'a made-up guest link is refused');
 r = await call(H.handleLobbyGuest, { method: 'POST', body: { guestCode: code } }, 'ka-link-guest-rooms');
-ok(r.code === 200 && r.body.rooms.map((x) => x.name).join() === 'Morning Glory', 'guests only see prayer gatherings (not leadership or other rooms)');
+ok(r.code === 200 && r.body.rooms.length === 0, 'the permanent guest link lists no invite-only rooms');
 r = await call(H.handleLobbyGuest, { method: 'POST', body: { guestCode: code, channelId: SECRET_ROOM, name: 'Paul', phone: '0700000000' } }, 'ka-link-lobby-join');
 ok(r.code === 404, 'the guest link cannot open a leadership room');
 r = await call(H.handleLobbyGuest, { method: 'POST', body: { guestCode: code, channelId: CH, name: 'Paul', phone: '0700000000' } }, 'ka-link-lobby-join');
 ok(r.code === 404, 'nor a room that is not a prayer gathering');
 r = await call(H.handleLobbyGuest, { method: 'POST', body: { guestCode: code, channelId: MG, name: 'Paul O', phone: '0700 000 000' } }, 'ka-link-lobby-join');
-ok(r.code === 201 && r.body.roomName === 'Morning Glory', 'guest requests Morning Glory');
-const g = r.body;
-r = await call(H.handleLobbyGuest, { method: 'POST', body: { requestId: g.requestId, secret: g.secret } }, 'ka-link-lobby-status');
-ok(r.body.status === 'waiting' && !r.body.token, 'the permanent guest link does not bypass approval');
-r = await call(H.handleLobbyModerator, { method: 'POST', body: { channelId: MG, requestId: g.requestId, decision: 'admit' } }, 'ka-link-lobby-decide', allowMod);
-ok(r.code === 200 && r.body.entry.status === 'admitted', 'moderator admits the Guest Lobby visitor');
-r = await call(H.handleLobbyGuest, { method: 'POST', body: { requestId: g.requestId, secret: g.secret } }, 'ka-link-lobby-status');
-const gc = JSON.parse(Buffer.from(r.body.token.split('.')[1], 'base64url').toString());
-ok(r.body.status === 'admitted' && gc.video.canSubscribe === true && gc.video.canPublish === false && gc.name === 'Paul O (Visitor)', 'admitted guest can receive video with publishing disabled');
-r = await call(H.handleLobbyModerator, { method: 'POST', body: { channelId: MG } }, 'ka-link-lobby-list', allowMod);
-ok(r.body.waiting.length === 0 && r.body.guests.length === 1 && r.body.guests[0].phone === '0700000000' && r.body.guests[0].identity.startsWith('guest-'), 'greeters see the guest’s name and phone');
-await H.closeGuestLobbyPlace(supabase, MG, r.body.guests[0].identity);
-r = await call(H.handleLobbyGuest, { method: 'POST', body: { requestId: g.requestId, secret: g.secret } }, 'ka-link-lobby-status');
-ok(r.body.status === 'left' && !r.body.token, 'removed guests cannot come back on the same place');
+ok(r.code === 404, 'the permanent guest link cannot enter an invite-only prayer room');
+const { signLobbyInvite } = await import('../api/_utils/kaLinkLobby.ts');
+const oldInvite = signLobbyInvite(process.env.LIVEKIT_API_SECRET, MG).invite;
+r = await call(H.handleLobbyGuest, { method: 'POST', body: { invite: oldInvite, channelId: MG, name: 'Paul O', phone: '0700000000' } }, 'ka-link-lobby-join');
+ok(r.code === 403, 'a previously issued moderator link cannot open a prayer room');
 console.log(`ka-link-lobby-flow-smoke: ${n} passed`);

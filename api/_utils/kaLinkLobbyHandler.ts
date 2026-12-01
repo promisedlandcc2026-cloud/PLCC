@@ -5,6 +5,7 @@
  */
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { fetchChannel, isRestrictedMinistryChannel, normalizeVisibility } from './communityChatSecurity.js';
+import { isInviteOnlyPrayerChannel, isPrayerInviteHost } from './kaLinkGatherings.js';
 import { getLiveKitServerConfig, isVoiceRoomFull, listVoiceHuddleStatusesForChannels } from './livekitVoice.js';
 import { countDailyRoomParticipantsForChannels, getDailyApiKey } from './dailyVoice.js';
 import { mergeDailyIntoHuddleStatuses } from './huddleProvider.js';
@@ -39,6 +40,12 @@ function lobbySecret(): string {
   return String(process.env.KA_LINK_LOBBY_SECRET || lk?.apiSecret || '');
 }
 
+// Rotate the invite namespace for prayer rooms so old moderator-issued links expire at rollout.
+function inviteSecret(prayerRoom: boolean): string {
+  const secret = lobbySecret();
+  return secret && prayerRoom ? `ka-link-prayer-v2:${secret}` : secret;
+}
+
 function missingTable(error: any): boolean {
   const msg = String(error?.message || '');
   return error?.code === '42P01' || error?.code === 'PGRST205' || /ka_link_lobby/.test(msg) && /does not exist|schema cache/.test(msg);
@@ -60,9 +67,11 @@ export async function handleLobbyGuest(req: any, res: any, supabase: SupabaseCli
     const parsed = parseLobbyJoin(body);
     if (parsed.ok === false) return res.status(400).json({ ok: false, error: parsed.error });
     const usingGuestLobby = !parsed.invite;
+    const channel = await fetchChannel(supabase, parsed.channelId);
+    const prayerRoom = isInviteOnlyPrayerChannel(channel?.name);
     const check = usingGuestLobby
       ? (guestLobbyCodeValid(lobbySecret(), parsed.guestCode) ? 'ok' : 'invalid')
-      : verifyLobbyInvite(lobbySecret(), parsed.channelId, parsed.invite);
+      : verifyLobbyInvite(inviteSecret(prayerRoom), parsed.channelId, parsed.invite);
     if (check !== 'ok') {
       return res.status(403).json({
         ok: false,
@@ -70,7 +79,6 @@ export async function handleLobbyGuest(req: any, res: any, supabase: SupabaseCli
         error: check === 'expired' ? 'This invite link has expired. Ask the person who sent it for a new one.' : 'This invite link is not valid. Ask for a new one.',
       });
     }
-    const channel = await fetchChannel(supabase, parsed.channelId);
     if (!channel || isRestrictedMinistryChannel(channel) || normalizeVisibility(channel) === 'dm' ||
         (usingGuestLobby && (normalizeVisibility(channel) !== 'open' || !guestGatheringKey(channel.name)))) {
       return res.status(404).json({ ok: false, error: 'This prayer room was not found.' });
@@ -173,7 +181,11 @@ export async function handleLobbyModerator(
     if (!channel || isRestrictedMinistryChannel(channel)) {
       return res.status(403).json({ ok: false, error: 'Guest invitations are for prayer gatherings.' });
     }
-    const secret = lobbySecret();
+    const prayerRoom = isInviteOnlyPrayerChannel(channel.name);
+    if (prayerRoom && !isPrayerInviteHost(ctx.authUserId)) {
+      return res.status(403).json({ ok: false, error: 'Only designated prayer hosts can create invite links.' });
+    }
+    const secret = inviteSecret(prayerRoom);
     if (!secret) return res.status(503).json({ ok: false, error: 'The Ka Link lobby is not configured yet.' });
     const { invite, expiresAt } = signLobbyInvite(secret, channelId);
     return res.status(200).json({ ok: true, invite, expiresAt: new Date(expiresAt).toISOString() });
