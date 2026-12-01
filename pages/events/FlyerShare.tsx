@@ -47,11 +47,7 @@ function absoluteImageUrl(url: string): string {
   return u;
 }
 
-/** Quick picks for the destination box (it starts empty so pastes never merge). */
-const DESTINATION_PRESETS = [
-  { label: 'Tribes', url: 'https://plcc-connect.vercel.app/welcome' },
-  { label: 'Grand Family Celebration RSVP', url: '/#/events/86ac9498-ee56-4c6a-baae-079832b0ea73/rsvp' },
-];
+const TRIBES_DESTINATION_URL = 'https://plcc-connect.vercel.app/welcome';
 
 /**
  * WhatsApp skips link-preview images that are too big (roughly 300–600 KB),
@@ -195,7 +191,7 @@ const FlyerSharePage: React.FC = () => {
         return;
       }
       if (!destinationUrl.trim()) {
-        setFormError('Paste a destination link (RSVP or event page).');
+        setFormError('Enter a destination link for this flyer.');
         return;
       }
 
@@ -436,41 +432,51 @@ const FlyerSharePage: React.FC = () => {
               type="text"
               value={title}
               onChange={(e) => setTitle(e.target.value)}
-              placeholder="e.g. PLCC Grand Family Celebration 2026"
+              placeholder="e.g. Sunday Worship Service"
               className="w-full px-5 py-3.5 rounded-2xl bg-gray-50 border border-transparent focus:bg-white focus:border-gold outline-none font-bold text-[#0d1a14]"
             />
           </div>
 
           <div className="space-y-2">
-            <label className="text-[11px] font-bold text-gray-400 uppercase tracking-widest">
+            <label
+              htmlFor="flyer-destination-url"
+              className="text-[11px] font-bold text-gray-400 uppercase tracking-widest"
+            >
               Destination link
             </label>
             <input
+              id="flyer-destination-url"
               type="text"
+              inputMode="url"
+              autoCapitalize="none"
+              spellCheck={false}
+              aria-describedby="flyer-destination-help"
               value={destinationUrl}
               onChange={(e) => setDestinationUrl(e.target.value)}
-              placeholder="/#/events/…/rsvp or https://…"
+              placeholder="https://example.com/your-event"
               className="w-full px-5 py-3.5 rounded-2xl bg-gray-50 border border-transparent focus:bg-white focus:border-gold outline-none font-mono text-sm text-[#0d1a14]"
             />
-            <div className="flex flex-wrap gap-2">
-              {DESTINATION_PRESETS.map((p) => (
-                <button
-                  key={p.url}
-                  type="button"
-                  onClick={() => setDestinationUrl(p.url)}
-                  className={`px-3 py-1.5 rounded-full text-xs font-bold border transition-colors ${
-                    destinationUrl === p.url
-                      ? 'bg-burgundy text-gold border-burgundy'
-                      : 'border-gray-200 text-[#0d1a14] hover:border-gold'
-                  }`}
-                >
-                  {p.label}
-                </button>
-              ))}
-            </div>
-            <p className="text-xs text-gray-400">
-              Paste the link people should open after the flyer preview, or tap a quick pick.
+            <p id="flyer-destination-help" className="text-xs text-gray-500">
+              Paste a Canaan page link or any HTTPS link. This is where people go after seeing the flyer preview.
             </p>
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => setDestinationUrl(TRIBES_DESTINATION_URL)}
+                className="px-3 py-2 rounded-full text-xs font-bold border border-gray-200 text-[#0d1a14] hover:border-gold"
+              >
+                Use Tribes link
+              </button>
+              {destinationUrl && (
+                <button
+                  type="button"
+                  onClick={() => setDestinationUrl('')}
+                  className="px-3 py-2 rounded-full text-xs font-bold text-gray-500 hover:text-burgundy"
+                >
+                  Clear link
+                </button>
+              )}
+            </div>
           </div>
 
           <div className="space-y-2">
@@ -486,7 +492,7 @@ const FlyerSharePage: React.FC = () => {
               onChange={(e) => setShareMessage(e.target.value)}
               rows={6}
               maxLength={1500}
-              placeholder={'e.g. Good morning, PLCC Family! Today is the last day for our other platforms. Get Tribes here:'}
+              placeholder="e.g. Join us this Sunday. Everyone is welcome!"
               className="w-full px-5 py-3.5 rounded-2xl bg-gray-50 border border-transparent focus:bg-white focus:border-gold outline-none text-sm text-[#0d1a14] leading-relaxed"
             />
             <p className="text-xs text-gray-400">
