@@ -15,6 +15,7 @@ import {
   isPhoneNumber, normalisePhone,
   sanitizeAuthIdentifier,
   signUpWithPassword,
+  validateSignupEmail,
   signInWithPassword,
   signInWithPhonePassword,
   signUpWithPhone,
@@ -448,8 +449,8 @@ const LoginPortal: React.FC = () => {
     }
     const hasPhone = isPhoneNumber(regData.phone);
     const hasEmail = !!regData.email.trim();
-    if (!hasPhone && !hasEmail) {
-      setError('Enter a mobile number or an email address.');
+    if (!hasEmail) {
+      setError(SMS_SIGNIN_ENABLED ? 'Enter an email address or go back and verify your mobile number by text.' : 'Enter an email address so we can send a verification code.');
       return;
     }
     if (regData.password.trim().length < 6) {
@@ -459,6 +460,7 @@ const LoginPortal: React.FC = () => {
     setOtpLoading(true);
     setError('');
     try {
+      await validateSignupEmail(regData.email);
       if (hasPhone) {
         const session = await signUpWithPhone({
           phone: regData.phone,
@@ -468,7 +470,7 @@ const LoginPortal: React.FC = () => {
           email: hasEmail ? regData.email : undefined,
         });
         if (session?.user || session?.access_token) {
-          await handleAuthSuccess(session.user, session.access_token);
+          await dispatchOtp('email', regData.email);
           return;
         }
         throw new Error('Signup failed');
@@ -481,11 +483,8 @@ const LoginPortal: React.FC = () => {
         role: 'PENDING'
       });
       
-      if (data.user) {
-        handleAuthSuccess(data.user, data.session?.access_token);
-      } else {
-        setOtpLoading(false);
-      }
+      if (!data.user) throw new Error('Could not create your account.');
+      await dispatchOtp('email', regData.email);
     } catch (err: any) {
       setError(err.message || 'Signup failed');
       setOtpLoading(false);
@@ -1004,7 +1003,7 @@ const LoginPortal: React.FC = () => {
                       countryClassName="rounded-xl bg-white/5 border border-white/10 text-white"
                       inputClassName="w-full px-5 py-4 bg-white/5 border border-white/10 rounded-xl text-white outline-none focus:border-gold/30 font-bold text-sm"
                     />
-                    <p className="text-white/30 text-[10px] font-medium leading-relaxed ml-1">You can sign in with this number and a password. Email is optional.</p>
+                    <p className="text-white/30 text-[10px] font-medium leading-relaxed ml-1">You can sign in with this number and a password. Verify your email, or use a text code when available.</p>
                   </div>
                 </div>
                 <button 
@@ -1071,7 +1070,7 @@ const LoginPortal: React.FC = () => {
                 </div>
                 <div className="space-y-4">
                   <div className="space-y-2">
-                    <label className="text-[9px] font-black text-gold/60 uppercase tracking-widest ml-1">Email (optional if you added a phone)</label>
+                    <label className="text-[9px] font-black text-gold/60 uppercase tracking-widest ml-1">Email for your verification code</label>
                     <input 
                       type="email"
                       inputMode="email"

@@ -358,6 +358,10 @@ export async function verifyPhoneOtp(
 
 // ─── Password Auth ──────────────────────────────────────────────────────────
 
+export async function validateSignupEmail(email: string): Promise<void> {
+  await proxyAuthOtp({ action: 'validate-signup-email', email: normalizeAuthEmail(email) });
+}
+
 /** Create a new user with email, password, and metadata. */
 export async function signUpWithPassword(email: string, pass: string, metadata: any) {
   if (!supabaseAuth) throw new Error('Supabase client not initialized');

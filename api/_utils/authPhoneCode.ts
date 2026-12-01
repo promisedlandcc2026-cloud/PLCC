@@ -1,3 +1,4 @@
+import { saveSignupVerification, signupEmailProblem } from './signupVerification.js';
 /**
  * Sign in or sign up with a texted code — POST /api/vault?resource=auth-phone-code
  * Used by the Vault login page and (through its /api/auth-phone bridge) Tribes.
@@ -228,6 +229,7 @@ async function handleLinkAction(req: any, res: any, deps: PhoneCodeDeps, action:
         : 'Could not turn on text sign-in. Please try again.',
     });
   }
+  await saveSignupVerification(admin, userId, 'phone', e164).catch(() => console.warn('[phone-code] verification proof not saved'));
   return res.status(200).json({
     ok: true,
     enabled: true,
@@ -340,7 +342,10 @@ export async function handleAuthPhoneCode(req: any, res: any, deps: PhoneCodeDep
         const firstName = cleanName(body.first_name);
         const lastName = cleanName(body.last_name);
         if (!firstName || !lastName) return res.status(400).json({ error: 'Enter your first and last name.' });
-        account = await createPhoneAccount(admin, e164, firstName, lastName, String(body.email || '').trim().toLowerCase());
+        const email = String(body.email || '').trim().toLowerCase();
+        const problem = email ? await signupEmailProblem(email) : null;
+        if (problem) return res.status(400).json({ error: problem });
+        account = await createPhoneAccount(admin, e164, firstName, lastName, email);
       }
       if (!account) return res.status(401).json({ error: BAD_CODE });
 
@@ -349,6 +354,7 @@ export async function handleAuthPhoneCode(req: any, res: any, deps: PhoneCodeDep
         (r: any) => r?.error && console.warn('[phone-code] verified_phone not saved:', r.error.message),
         () => null
       );
+      await saveSignupVerification(admin, account.id, 'phone', e164).catch(() => console.warn('[phone-code] verification proof not saved'));
       const loginEmail = await deps.authEmail(account.id);
       if (!loginEmail) return res.status(401).json({ error: BAD_CODE });
       const session = await deps.mintSession(loginEmail);

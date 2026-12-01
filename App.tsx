@@ -203,7 +203,7 @@ const AuthBootScreen: React.FC = () => (
 );
 
 const ProtectedRoute: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const { isAuthenticated, authReady, userRole } = useNav();
+  const { isAuthenticated, authReady, userRole, logout } = useNav();
   const location = useLocation();
 
   if (!authReady) {
@@ -212,6 +212,21 @@ const ProtectedRoute: React.FC<{ children: React.ReactNode }> = ({ children }) =
 
   if (!isAuthenticated) {
     return <Navigate to="/login" state={{ from: location }} replace />;
+  }
+
+  if (userRole === Role.PENDING && location.pathname !== '/onboarding') {
+    return (
+      <main className="min-h-screen bg-[#f7f3ea] px-4 py-12 text-[#16251f]">
+        <section className="mx-auto max-w-md rounded-2xl border border-black/10 bg-white p-6">
+          <h1 className="text-2xl font-bold">Waiting for membership approval</h1>
+          <p className="mt-3 text-sm">If you haven’t verified your contact yet, sign out and sign in using an email or text code. The admissions team will review your signup after verification.</p>
+          <div className="mt-5 flex flex-wrap gap-3">
+            <button type="button" onClick={() => window.location.reload()} className="min-h-11 rounded-xl bg-[#1f4a3a] px-4 font-semibold text-white">Check approval</button>
+            <button type="button" onClick={logout} className="min-h-11 rounded-xl border border-black/15 px-4 font-semibold">Sign out</button>
+          </div>
+        </section>
+      </main>
+    );
   }
 
   // Path-level ACL (deep links cannot bypass Sidebar hiding)
