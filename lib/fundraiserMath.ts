@@ -215,6 +215,18 @@ export function dollarsToCents(input: string | number | null | undefined): numbe
   return Number.isFinite(v) ? Math.round(v * 100) : NaN;
 }
 
+export type GoalCurrency = 'UGX' | 'USD';
+
+/** Goals are saved in the same shilling units as the fundraiser ledger. */
+export function fundraiserGoalCents(amount: string, currency: GoalCurrency, rate: string): number | null {
+  if (!amount.trim()) return null;
+  const cents = dollarsToCents(amount);
+  if (currency === 'UGX') return cents;
+  const shillingsPerDollar = Number(rate);
+  if (!Number.isFinite(shillingsPerDollar) || shillingsPerDollar <= 0) return NaN;
+  return Math.round((cents / 100) * shillingsPerDollar) * 100;
+}
+
 export const FUNDRAISER_PAYMENT_METHODS: Array<{ value: string; label: string }> = [
   { value: 'cash', label: 'Cash' },
   { value: 'check', label: 'Check' },

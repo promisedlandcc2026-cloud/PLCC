@@ -194,11 +194,12 @@ const MEMBER_B = randomUUID();
   ok(list.body.people?.length === 2, 'who-has-access lists the two switch holders', list.body);
   ok((await call('ACCOUNTANT', 'GET', 'access-list')).statusCode === 403, 'switch holders cannot see or change who has access');
 
-  const created = await call('MEMBER', 'POST', 'create', { title: '2nd Floor Building Fund', goalAmountCents: 500000 });
+  const created = await call('MEMBER', 'POST', 'create', { title: '2nd Floor Building Fund', goalAmountCents: 1_000_000_000 });
   ok(created.statusCode === 201, 'a member with the switch starts the fundraiser', created.body);
+  ok(created.body.fundraiser.goal_amount_cents === 1_000_000_000, 'creates a UGX 10,000,000 goal');
   const F = created.body.fundraiser.id;
-  let up = await call('MEMBER', 'POST', 'update', { fundraiserId: F, goalAmountCents: 600000 });
-  ok(up.statusCode === 200 && up.body.fundraiser.goal_amount_cents === 600000, 'switch holder edits the goal');
+  let up = await call('MEMBER', 'POST', 'update', { fundraiserId: F, goalAmountCents: 1_100_000_000 });
+  ok(up.statusCode === 200 && up.body.fundraiser.goal_amount_cents === 1_100_000_000, 'switch holder edits the goal');
   up = await call('MEMBER', 'POST', 'update', { fundraiserId: F, titheFundId: 'fund-tithes', titheFundName: 'Tithes & Offerings' });
   ok(up.statusCode === 403, 'switch holder cannot link a Tithe fund (it shows donor names)');
   up = await call('MEMBER', 'POST', 'update', { fundraiserId: F, goalAmountCents: 500000 });
