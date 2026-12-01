@@ -484,7 +484,7 @@ export const PlccHero: React.FC = () => (
       height={385}
       fetchPriority="high"
       decoding="async"
-      className="mx-auto block h-auto w-full max-w-[1120px]"
+      className="block h-auto w-full"
     />
   </section>
 );
