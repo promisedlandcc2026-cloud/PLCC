@@ -20,6 +20,7 @@ import {
   parseApproveRejectAction,
   parseApproverUserIdsFromEnv,
   resolveCreateStatus,
+  weeklyEventDates,
 } from '../api/_utils/eventApprovalLogic.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -195,3 +196,9 @@ assert(/EVENT_APPROVER_USER_IDS/.test(notify), 'N: env override for approvers');
 assert(/eventApprovalDeepLink|pending=1/.test(logic), 'N: deep link helper');
 
 console.log('\nAll event approval smoke tests passed.');
+
+const wednesdays = weeklyEventDates('2026-12-09', '2026-12-31');
+assert(wednesdays.join(',') === '2026-12-09,2026-12-16,2026-12-23,2026-12-30', 'weekly events stay on Wednesday');
+assert(lockedDatesFromEvents(wednesdays.map((date) => ({ date, status: 'approved' }))).length === 4, 'each approved occurrence locks its date');
+assert(!weeklyEventDates('2026-02-30', '2026-03-30').length, 'invalid calendar dates rejected');
+assert(!weeklyEventDates('2026-12-09', '2028-12-09').length, 'weekly range is bounded');

@@ -4,8 +4,8 @@ import { loadKaLinkProfileAvatars } from './kaLinkProfileAvatars.js';
 
 import { LOBBY_GUEST_TYPES, LOBBY_MEMBER_TYPES, LOBBY_MODERATOR_TYPES, closeGuestLobbyPlace, handleLobbyGuest, handleLobbyMember, handleLobbyModerator } from './kaLinkLobbyHandler.js';
 import { z } from 'zod';
-import { easternOffset } from '../../lib/eventDate';
-import { randomInt } from 'node:crypto';
+import { buildStartsAtFromDateAndTime, easternOffset } from '../../lib/eventDate';
+import { createHash, randomInt } from 'node:crypto';
 import {
     getSupabaseAdmin,
     verifyAuth,
@@ -116,6 +116,7 @@ import {
     canSubmitEvents,
     filterEventsForViewer,
     isEventDateLocked,
+    weeklyEventDates,
     lockedDatesFromEvents,
     normalizeEventStatus,
     parseApproveRejectAction,
@@ -3612,6 +3613,68 @@ const handleEvents = async (req: any, res: any) => {
         if (status === 'approved') {
             insertPayload.approved_by = viewerId;
             insertPayload.approved_at = new Date().toISOString();
+        }
+
+        if (req.body?.repeatWeeklyThrough != null) {
+            if (!canBypassDateLock) {
+                return res.status(403).json({ ok: false, error: 'Only Super Admins can schedule weekly events.' });
+            }
+            if (payload.rsvp_enabled) {
+                return res.status(400).json({ ok: false, error: 'Schedule events with signups individually.' });
+            }
+            const dates = weeklyEventDates(dateYmd, String(req.body.repeatWeeklyThrough));
+            const name = String(payload.name || '').trim();
+            if (!dates.length || !name) {
+                return res.status(400).json({ ok: false, error: 'Enter a title and a repeat end date between one week and one year after the event.' });
+            }
+            const { data: existing, error: lookupError } = await supabaseAdmin.from('events')
+                .select('date, name, time, location').in('date', dates);
+            if (lookupError) throw lookupError;
+            const normalize = (value: unknown) => String(value ?? '').trim().toLowerCase();
+            const sameEvent = (date: string) => existing?.some((event) =>
+                event.date === date && normalize(event.name) === normalize(name) &&
+                normalize(event.time) === normalize(payload.time) &&
+                normalize(event.location) === normalize(payload.location));
+            const occupied = dates.find(sameEvent);
+            if (occupied) {
+                return res.status(409).json({ ok: false, error: `This event already exists on ${occupied}. Choose a different start or end date.` });
+            }
+
+            // The same occurrence gets the same ID even if two publish requests race.
+            const rows = dates.map((date) => {
+                const hex = createHash('sha256').update(JSON.stringify([
+                    'weekly-event', date, normalize(name), normalize(payload.time), normalize(payload.location),
+                ])).digest('hex');
+                const id = `${hex.slice(0, 8)}-${hex.slice(8, 12)}-8${hex.slice(13, 16)}-a${hex.slice(17, 20)}-${hex.slice(20, 32)}`;
+                return {
+                    id, name, date,
+                    location: payload.location,
+                    type: payload.type,
+                    time: payload.time,
+                    end_time: payload.end_time,
+                    starts_at: buildStartsAtFromDateAndTime(date, payload.time),
+                    image_url: payload.image_url,
+                    description: payload.description,
+                    department: insertPayload.department,
+                    status, submitted_by: viewerId,
+                    approved_by: insertPayload.approved_by,
+                    approved_at: insertPayload.approved_at,
+                };
+            });
+            const { error } = await supabaseAdmin.from('events').insert(rows);
+            if (error?.code === '23505') {
+                return res.status(409).json({ ok: false, error: 'An occurrence already exists. Refresh the calendar before trying again.' });
+            }
+            if (error) throw error;
+            await (await getAudit())({
+                action: 'Weekly Events Created',
+                details: { name, dates },
+                resourceType: 'event',
+                resourceId: rows[0].id,
+                severity: 'info',
+                req,
+            });
+            return res.status(201).json({ ok: true, occurrenceCount: rows.length });
         }
 
         const { row, warnings } = await saveEventRow('insert', insertPayload);
