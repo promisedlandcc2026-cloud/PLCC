@@ -80,7 +80,7 @@ export async function handleLobbyGuest(req: any, res: any, supabase: SupabaseCli
       });
     }
     if (!channel || isRestrictedMinistryChannel(channel) || normalizeVisibility(channel) === 'dm' ||
-        (usingGuestLobby && (normalizeVisibility(channel) !== 'open' || !guestGatheringKey(channel.name)))) {
+        (usingGuestLobby && (prayerRoom || normalizeVisibility(channel) !== 'open' || !guestGatheringKey(channel.name)))) {
       return res.status(404).json({ ok: false, error: 'This prayer room was not found.' });
     }
     const { count, error: countError } = await supabase
@@ -259,7 +259,7 @@ export async function closeGuestLobbyPlace(supabase: SupabaseClient, channelId: 
 /** Open prayer gatherings guests may join, live ones first. */
 export async function guestRooms(supabase: SupabaseClient): Promise<Array<{ id: string; name: string; key: string; live: boolean; count: number }>> {
   const { data } = await supabase.from('chat_channels').select('id, name, type, visibility').limit(500);
-  const open = (data || []).filter((c: any) => normalizeVisibility(c) === 'open' && guestGatheringKey(c.name));
+  const open = (data || []).filter((c: any) => !isInviteOnlyPrayerChannel(c.name) && normalizeVisibility(c) === 'open' && guestGatheringKey(c.name));
   const ids = open.map((c: any) => String(c.id));
   if (!ids.length) return [];
   const daily = await countDailyRoomParticipantsForChannels(getDailyApiKey(), ids).catch(() => ({} as Record<string, number>));

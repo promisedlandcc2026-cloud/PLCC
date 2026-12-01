@@ -48,7 +48,8 @@ const allowMod = { authUserId: MOD, authRole: 'SUPER_ADMIN', assertModerator: as
 const denyMod = { authUserId: MOD, assertModerator: async () => ({ ok: false, status: 403, error: 'Only Ka Link moderators can do that' }) };
 let n = 0; const ok = (c, msg) => { assert.ok(c, msg); n += 1; console.log('  OK:', msg); };
 
-ok(!security.canAccessChannelSync(tables.chat_channels[1], 'uninvited', { userRole: 'ADMIN' }), 'open legacy prayer channels require membership even for admins');
+ok(security.canAccessChannelSync(tables.chat_channels[0], 'uninvited', { userRole: 'MEMBER' }), 'signed-in members can open a prayer room stored as private');
+ok(!security.canAccessChannelSync(tables.chat_channels[0], '', { userRole: 'MEMBER' }), 'signed-out visitors cannot open prayer chat');
 ok(security.canAccessChannelSync(tables.chat_channels[1], 'invited', { isMember: true }), 'existing channel members retain access');
 for (const authRole of ['SUPER_ADMIN', 'PASTOR', 'APOSTLE']) {
   ok(security.canAccessChannelSync(tables.chat_channels[1], MOD, { userRole: authRole }), `${authRole} can open the room`);
@@ -122,7 +123,7 @@ ok(r.code === 404, 'the guest link cannot open a leadership room');
 r = await call(H.handleLobbyGuest, { method: 'POST', body: { guestCode: code, channelId: CH, name: 'Paul', phone: '0700000000' } }, 'ka-link-lobby-join');
 ok(r.code === 404, 'nor a room that is not a prayer gathering');
 r = await call(H.handleLobbyGuest, { method: 'POST', body: { guestCode: code, channelId: MG, name: 'Paul O', phone: '0700 000 000' } }, 'ka-link-lobby-join');
-ok(r.code === 404, 'the permanent guest link cannot enter an invite-only prayer room');
+ok(r.code === 404, 'the permanent guest link cannot enter a signed-in prayer room');
 const { signLobbyInvite } = await import('../api/_utils/kaLinkLobby.ts');
 const oldInvite = signLobbyInvite(process.env.LIVEKIT_API_SECRET, MG).invite;
 r = await call(H.handleLobbyGuest, { method: 'POST', body: { invite: oldInvite, channelId: MG, name: 'Paul O', phone: '0700000000' } }, 'ka-link-lobby-join');
