@@ -18,11 +18,8 @@ export function isInviteOnlyPrayerChannel(name: unknown): boolean {
   return !room.startsWith('DM_') && (guestGatheringKey(room) !== null || /intercess/i.test(room));
 }
 
-/** Exact Auth user IDs keep link creation independent of general staff roles. */
-export function isPrayerInviteHost(userId: string): boolean {
-  const ids = new Set((process.env.KA_LINK_PRAYER_INVITER_IDS || '')
-    .split(',').map((id) => id.trim().toLowerCase()).filter(Boolean));
-  return ids.size === 4 &&
-    [...ids].every((id) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(id)) &&
-    ids.has(userId.toLowerCase());
+const PRAYER_HOST_ROLES = new Set(['SUPER_ADMIN', 'PASTOR', 'APOSTLE']);
+/** Prayer hosting follows the authenticated account's leadership role. */
+export function isPrayerInviteHost(role: string | null | undefined): boolean {
+  return PRAYER_HOST_ROLES.has(String(role ?? '').trim().toUpperCase());
 }

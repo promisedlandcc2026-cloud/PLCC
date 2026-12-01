@@ -11,6 +11,7 @@
  * the old start rules apply, so nothing breaks before the team is set up.
  */
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { isInviteOnlyPrayerChannel, isPrayerInviteHost } from './kaLinkGatherings.js';
 
 /**
  * admin  = may start prayer-room Ka Links
@@ -144,6 +145,9 @@ export async function resolveKaLinkStart(opts: {
 }): Promise<{ canStart: boolean; teamRole: KaLinkTeamRole | null; prayerRoom: boolean }> {
   const prayerRoom = isKaLinkPrayerRoom(opts.channelName);
   const teamRole = await fetchKaLinkTeamRole(opts.supabase, opts.userId);
+  if (isInviteOnlyPrayerChannel(opts.channelName) && isPrayerInviteHost(opts.role)) {
+    return { canStart: true, teamRole, prayerRoom };
+  }
   if (!prayerRoom) return { canStart: opts.existingCanStart, teamRole, prayerRoom };
   const teamHasAdmins = await kaLinkTeamHasAdmins(opts.supabase);
   return {

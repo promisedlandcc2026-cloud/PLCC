@@ -8,11 +8,6 @@ const H = m.handleLobbyGuest ? m : m.default;
 
 const CH = '3f2a1c4e-0000-4000-8000-00000000abcd';
 const MOD = '9ef7b400-7092-40a0-8ad2-d1dabfac2e81';
-process.env.KA_LINK_PRAYER_INVITER_IDS = [MOD,
-  '10000000-0000-4000-8000-000000000001',
-  '10000000-0000-4000-8000-000000000002',
-  '10000000-0000-4000-8000-000000000003',
-].join(',');
 const security = await import('../api/_utils/communityChatSecurity.ts');
 const MG = '3f2a1c4e-0000-4000-8000-0000000000aa';
 const SECRET_ROOM = '3f2a1c4e-0000-4000-8000-0000000000bb';
@@ -49,22 +44,26 @@ function call(fn, ...args) {
     fn(args[0], res, supabase, ...args.slice(1));
   });
 }
-const allowMod = { authUserId: MOD, assertModerator: async () => ({ ok: true }) };
+const allowMod = { authUserId: MOD, authRole: 'SUPER_ADMIN', assertModerator: async () => ({ ok: true }) };
 const denyMod = { authUserId: MOD, assertModerator: async () => ({ ok: false, status: 403, error: 'Only Ka Link moderators can do that' }) };
 let n = 0; const ok = (c, msg) => { assert.ok(c, msg); n += 1; console.log('  OK:', msg); };
 
 ok(!security.canAccessChannelSync(tables.chat_channels[1], 'uninvited', { userRole: 'ADMIN' }), 'open legacy prayer channels require membership even for admins');
 ok(security.canAccessChannelSync(tables.chat_channels[1], 'invited', { isMember: true }), 'existing channel members retain access');
-ok(security.canAccessChannelSync(tables.chat_channels[1], MOD), 'designated host can open the room');
+for (const authRole of ['SUPER_ADMIN', 'PASTOR', 'APOSTLE']) {
+  ok(security.canAccessChannelSync(tables.chat_channels[1], MOD, { userRole: authRole }), `${authRole} can open the room`);
+  const result = await call(H.handleLobbyModerator, { method: 'POST', body: { channelId: CH } }, 'ka-link-lobby-invite', { ...allowMod, authRole });
+  ok(result.code === 200 && result.body.invite, `${authRole} can make a link`);
+}
 
 let r = await call(H.handleLobbyModerator, { method: 'POST', body: { channelId: CH } }, 'ka-link-lobby-invite', denyMod);
 ok(r.code === 403, 'a member who is not a moderator cannot make invite links');
 r = await call(H.handleLobbyModerator, { method: 'POST', body: { channelId: CH } }, 'ka-link-lobby-invite', {
-  ...allowMod, authUserId: '20000000-0000-4000-8000-000000000001',
+  ...allowMod, authRole: 'ADMIN',
 });
-ok(r.code === 403 && !r.body.invite, 'a moderator outside the four designated accounts cannot invite');
+ok(r.code === 403 && !r.body.invite, 'a Back End Admin who moderates cannot invite');
 r = await call(H.handleLobbyModerator, { method: 'POST', body: { channelId: CH } }, 'ka-link-lobby-invite', allowMod);
-ok(r.code === 200 && r.body.invite, 'designated host gets an invite');
+ok(r.code === 200 && r.body.invite, 'Super Admin gets an invite');
 const invite = r.body.invite;
 r = await call(H.handleLobbyModerator, { method: 'POST', body: { channelId: SECRET_ROOM } }, 'ka-link-lobby-invite', allowMod);
 ok(r.code === 403 && !r.body.invite, 'moderator cannot issue a guest invitation for a restricted channel');

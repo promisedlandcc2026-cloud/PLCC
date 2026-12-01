@@ -215,7 +215,7 @@ export function canAccessChannelSync(
 
   // Invite-only private: membership required (no role shortcut)
   if (vis === 'private') {
-    return isMember || (isInviteOnlyPrayerChannel(channel.name) && isPrayerInviteHost(userId));
+    return isMember || (isInviteOnlyPrayerChannel(channel.name) && isPrayerInviteHost(opts?.userRole));
   }
 
   if (
@@ -811,7 +811,7 @@ export function canManageChannelMembersSync(
 ): boolean {
   if (!channel || !userId) return false;
   if (isManageMembersBlockedChannel(channel)) return false;
-  if (isInviteOnlyPrayerChannel(channel.name) && isPrayerInviteHost(userId)) return true;
+  if (isInviteOnlyPrayerChannel(channel.name) && isPrayerInviteHost(opts?.userRole)) return true;
 
   if (isRestrictedMinistryChannel(channel)) {
     return hasMinistryAccess(opts?.userRole, opts?.membershipRole);
@@ -846,7 +846,7 @@ export async function canManageChannelMembers(
 ): Promise<boolean> {
   if (!channel || !userId) return false;
   if (isManageMembersBlockedChannel(channel)) return false;
-  if (isInviteOnlyPrayerChannel(channel.name) && isPrayerInviteHost(userId)) return true;
+  if (isInviteOnlyPrayerChannel(channel.name) && isPrayerInviteHost(userRole)) return true;
 
   if (isRestrictedMinistryChannel(channel)) {
     return canAccessChannel(channel, userId, { supabase, userRole });
