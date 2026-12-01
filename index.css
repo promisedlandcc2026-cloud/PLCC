@@ -274,3 +274,12 @@ html[data-season='dry'] {
   -ms-overflow-style: none;
   scrollbar-width: none;
 }
+
+@keyframes canaan-gathering-enter {
+  from { opacity: 0; transform: translateX(1rem); }
+  to { opacity: 1; transform: translateX(0); }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .canaan-gathering-slide { animation: canaan-gathering-enter 320ms ease-out; }
+}
