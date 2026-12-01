@@ -15,6 +15,30 @@ import {
   tokensMatch,
 } from '../_utils/rhemanotesIntegration.js';
 
+/** Keep the shared RhemaNotes library scoped to guides pushed to Canaan sermons. */
+async function linkedStudyGuideTokens(
+  supabase: NonNullable<ReturnType<typeof getSupabaseAdmin>>,
+  tokens: string[],
+): Promise<Set<string>> {
+  const urls = [...new Set(tokens)].filter((token) => /^[a-f0-9]{24}$/i.test(token)).flatMap((token) => [
+    `${rhemaNotesBaseUrl()}/share/${token}`,
+    `https://rhemanotes.biblefunland.com/share/${token}`,
+  ]);
+  const linked = new Set<string>();
+  // Batch the URL filter to keep the Supabase request size bounded.
+  for (let offset = 0; offset < urls.length; offset += 40) {
+    const { data, error } = await supabase
+      .from('sermons')
+      .select('rhemanotes_study_url')
+      .in('rhemanotes_study_url', urls.slice(offset, offset + 40));
+    if (error) throw error;
+    for (const row of data || []) {
+      linked.add(String(row.rhemanotes_study_url).split('/').pop() || '');
+    }
+  }
+  return linked;
+}
+
 async function loadIntegrations(supabase: NonNullable<ReturnType<typeof getSupabaseAdmin>>) {
   const { data, error } = await supabase
     .from('organization_settings')
@@ -63,9 +87,12 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     try {
       if (action === 'library') {
         const guides = await listRhemaStudyGuides();
-        return res.status(200).json({ ok: true, guides });
+        const linked = await linkedStudyGuideTokens(supabase, guides.map((guide) => guide.shareToken));
+        return res.status(200).json({ ok: true, guides: guides.filter((guide) => linked.has(guide.shareToken)) });
       }
-      const guide = await getRhemaStudyGuide(String(req.query.token || ''));
+      const token = String(req.query.token || '');
+      const linked = await linkedStudyGuideTokens(supabase, [token]);
+      const guide = linked.has(token) ? await getRhemaStudyGuide(token) : null;
       if (!guide) {
         return res.status(404).json({ ok: false, error: 'That study guide is not published.' });
       }

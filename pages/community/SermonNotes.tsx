@@ -190,7 +190,7 @@ const SermonNotesPage: React.FC = () => {
                   No study guides yet
                 </p>
                 <p className={`mt-2 text-[16px] ${MUTED}`}>
-                  When the pastor publishes a guide in RhemaNotes, it will appear here.
+                  Published RhemaNotes guides linked to a sermon in Canaan’s Sermon Manager appear here.
                 </p>
               </div>
             ) : sorted.length ? (
