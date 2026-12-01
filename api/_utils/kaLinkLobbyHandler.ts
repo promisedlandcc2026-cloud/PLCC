@@ -167,7 +167,7 @@ export async function handleLobbyModerator(
   res: any,
   supabase: SupabaseClient,
   chatType: string,
-  ctx: { authUserId: string; assertModerator: (channelId: string) => Promise<{ ok: true } | { ok: false; status: number; error: string }> }
+  ctx: { authUserId: string; authRole?: string | null; assertModerator: (channelId: string) => Promise<{ ok: true } | { ok: false; status: number; error: string }> }
 ) {
   res.setHeader?.('Cache-Control', 'no-store');
   const body = req.body || {};
@@ -182,7 +182,7 @@ export async function handleLobbyModerator(
       return res.status(403).json({ ok: false, error: 'Guest invitations are for prayer gatherings.' });
     }
     const prayerRoom = isInviteOnlyPrayerChannel(channel.name);
-    if (prayerRoom && !isPrayerInviteHost(ctx.authUserId)) {
+    if (prayerRoom && !isPrayerInviteHost(ctx.authRole, ctx.authUserId)) {
       return res.status(403).json({ ok: false, error: 'Only designated prayer hosts can create invite links.' });
     }
     const secret = inviteSecret(prayerRoom);
