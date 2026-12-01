@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { FileText, ChevronRight, Clock, AlertCircle, X } from 'lucide-react';
+import { Link, useNavigate } from 'react-router-dom';
+import { CalendarDays, FileText, ChevronRight, Clock, AlertCircle, X } from 'lucide-react';
 import { MeetingMinutes, Section } from '../../types';
 import { useNav } from '../../App';
 import {
@@ -8,7 +8,6 @@ import {
   dismissHomeItem,
   minutesDismissalKey,
 } from '../../lib/dashboardHomeDismissals';
-import HomeTeensZone from './HomeTeensZone';
 
 interface MeetingMinutesWidgetProps {
   userId: string | null;
@@ -91,9 +90,22 @@ const MeetingMinutesWidget: React.FC<MeetingMinutesWidgetProps> = ({
 
   if (loading) return null;
 
-  // Same Home slot: signatures when needed, teens zone when you're clear.
   if (visiblePending.length === 0) {
-    return <HomeTeensZone />;
+    return (
+      <Link
+        to="/events/overview"
+        className="flex items-center gap-4 rounded-[2rem] border border-burgundy/10 bg-white p-5 shadow-sm transition-colors hover:bg-gray-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-burgundy"
+      >
+        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-burgundy/5 text-burgundy">
+          <CalendarDays size={20} aria-hidden />
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block text-sm font-bold text-[#0d1a14]">Church Calendar</span>
+          <span className="mt-0.5 block text-sm text-gray-600">View upcoming services and events.</span>
+        </span>
+        <ChevronRight size={18} className="shrink-0 text-burgundy" aria-hidden />
+      </Link>
+    );
   }
 
   return (
