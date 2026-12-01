@@ -145,7 +145,7 @@ export async function resolveKaLinkStart(opts: {
 }): Promise<{ canStart: boolean; teamRole: KaLinkTeamRole | null; prayerRoom: boolean }> {
   const prayerRoom = isKaLinkPrayerRoom(opts.channelName);
   const teamRole = await fetchKaLinkTeamRole(opts.supabase, opts.userId);
-  if (isInviteOnlyPrayerChannel(opts.channelName) && isPrayerInviteHost(opts.role)) {
+  if (isInviteOnlyPrayerChannel(opts.channelName) && isPrayerInviteHost(opts.role, opts.userId)) {
     return { canStart: true, teamRole, prayerRoom };
   }
   if (!prayerRoom) return { canStart: opts.existingCanStart, teamRole, prayerRoom };

@@ -62,6 +62,11 @@ r = await call(H.handleLobbyModerator, { method: 'POST', body: { channelId: CH }
   ...allowMod, authRole: 'ADMIN',
 });
 ok(r.code === 403 && !r.body.invite, 'a Back End Admin who moderates cannot invite');
+process.env.KA_LINK_PRAYER_INVITER_IDS = MOD;
+ok(security.canAccessChannelSync(tables.chat_channels[1], MOD, { userRole: 'MEMBER' }), 'an explicitly designated Member can open the room');
+r = await call(H.handleLobbyModerator, { method: 'POST', body: { channelId: CH } }, 'ka-link-lobby-invite', { ...allowMod, authRole: 'MEMBER' });
+ok(r.code === 200 && r.body.invite, 'a single designated account can create a link');
+delete process.env.KA_LINK_PRAYER_INVITER_IDS;
 r = await call(H.handleLobbyModerator, { method: 'POST', body: { channelId: CH } }, 'ka-link-lobby-invite', allowMod);
 ok(r.code === 200 && r.body.invite, 'Super Admin gets an invite');
 const invite = r.body.invite;

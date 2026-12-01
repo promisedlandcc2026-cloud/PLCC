@@ -19,7 +19,11 @@ export function isInviteOnlyPrayerChannel(name: unknown): boolean {
 }
 
 const PRAYER_HOST_ROLES = new Set(['SUPER_ADMIN', 'PASTOR', 'APOSTLE']);
-/** Prayer hosting follows the authenticated account's leadership role. */
-export function isPrayerInviteHost(role: string | null | undefined): boolean {
-  return PRAYER_HOST_ROLES.has(String(role ?? '').trim().toUpperCase());
+/** Leadership roles and explicitly designated accounts can host prayer gatherings. */
+export function isPrayerInviteHost(role: string | null | undefined, userId: string): boolean {
+  if (PRAYER_HOST_ROLES.has(String(role ?? '').trim().toUpperCase())) return true;
+  const id = userId.trim().toLowerCase();
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(id)) return false;
+  return (process.env.KA_LINK_PRAYER_INVITER_IDS || '').split(',')
+    .some((configuredId) => configuredId.trim().toLowerCase() === id);
 }

@@ -182,7 +182,7 @@ export async function handleLobbyModerator(
       return res.status(403).json({ ok: false, error: 'Guest invitations are for prayer gatherings.' });
     }
     const prayerRoom = isInviteOnlyPrayerChannel(channel.name);
-    if (prayerRoom && !isPrayerInviteHost(ctx.authRole)) {
+    if (prayerRoom && !isPrayerInviteHost(ctx.authRole, ctx.authUserId)) {
       return res.status(403).json({ ok: false, error: 'Only designated prayer hosts can create invite links.' });
     }
     const secret = inviteSecret(prayerRoom);

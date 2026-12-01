@@ -4389,7 +4389,7 @@ const handleCommunity = async (req: any, res: any) => {
     const isStandingKaLinkMod = async () => (await myPlccRights()).kaLinkModerator;
     const isVoiceAdminForChannel = async (name: string | null | undefined) =>
         isBroadChatAdmin(authRole) ||
-        (isInviteOnlyPrayerChannel(name) && isPrayerInviteHost(authRole)) ||
+        (isInviteOnlyPrayerChannel(name) && isPrayerInviteHost(authRole, authUserId)) ||
         (await isStandingKaLinkMod());
     const authDisplayName =
         String(auth.user.name || '').trim() ||
@@ -5670,7 +5670,7 @@ const handleCommunity = async (req: any, res: any) => {
                 }
                 const name = String(req.body?.name || '').trim();
                 if (!name) return res.status(400).json({ ok: false, error: 'Channel name is required' });
-                if (isInviteOnlyPrayerChannel(name) && !isPrayerInviteHost(authRole)) {
+                if (isInviteOnlyPrayerChannel(name) && !isPrayerInviteHost(authRole, authUserId)) {
                     return res.status(403).json({ ok: false, error: 'Only designated prayer hosts can create a prayer channel.' });
                 }
 
@@ -5918,7 +5918,7 @@ const handleCommunity = async (req: any, res: any) => {
                 if (!cid) return res.status(400).json({ ok: false, error: 'channelId is required' });
                 const channel = await fetchChannel(supabaseAdmin, cid);
                 if (!channel) return res.status(404).json({ ok: false, error: 'Channel not found' });
-                if (isInviteOnlyPrayerChannel(channel.name) && !isPrayerInviteHost(authRole)) {
+                if (isInviteOnlyPrayerChannel(channel.name) && !isPrayerInviteHost(authRole, authUserId)) {
                     return res.status(403).json({ ok: false, error: 'Only designated prayer hosts can invite members to this channel.' });
                 }
                 const mayManage = await canManageChannelMembers(
@@ -6919,7 +6919,7 @@ const handleCommunity = async (req: any, res: any) => {
                     topic: chatRealtimeTopic(cid) || null,
                     // Room title for direct links (DMs show the other person, so no raw DM_ name).
                     name: normalizeVisibility(gate.channel) === 'dm' ? null : String(gate.channel.name || '') || null,
-                    canStart: perm.canStart || (isInviteOnlyPrayerChannel(gate.channel.name) && isPrayerInviteHost(authRole)),
+                    canStart: perm.canStart || (isInviteOnlyPrayerChannel(gate.channel.name) && isPrayerInviteHost(authRole, authUserId)),
                     muted: await isRoomMuted(supabaseAdmin, cid, authUserId),
                 });
             }
