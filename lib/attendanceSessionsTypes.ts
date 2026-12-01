@@ -12,6 +12,8 @@ export type AttendanceSessionType =
   | 'event'
   | 'serve'
   | 'bible_study'
+  | 'teens'
+  | 'adults'
   | 'kids'
   | 'other';
 

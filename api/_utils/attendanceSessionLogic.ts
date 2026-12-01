@@ -36,6 +36,8 @@ export const ATTENDANCE_SESSION_TYPES = new Set([
   'serve',
   'bible_study',
   'kids',
+  'teens',
+  'adults',
   'other',
 ]);
 
