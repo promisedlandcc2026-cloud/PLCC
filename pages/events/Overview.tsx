@@ -52,6 +52,7 @@ import {
 } from '../../api/_utils/fellowshipEventConfig';
 import { fellowshipRsvpStaffPath } from '../../lib/simpleNav';
 import { buildStartsAtFromDateAndTime, toEventYmd } from '../../lib/eventDate';
+import { weeklyEventDates } from '../../api/_utils/eventApprovalLogic';
 
 import { formatCurrency } from '../../utils/formatters';
 interface ChurchEvent {
@@ -210,6 +211,8 @@ const EventsOverview: React.FC = () => {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingEvent, setEditingEvent] = useState<{ day: number; event: ChurchEvent; index: number } | null>(null);
 
+  const [repeatWeekly, setRepeatWeekly] = useState(false);
+  const [repeatThrough, setRepeatThrough] = useState('');
   const [formData, setFormData] = useState<Partial<ChurchEvent>>(emptyForm);
   const [newGiftOption, setNewGiftOption] = useState('');
 
@@ -253,6 +256,11 @@ const EventsOverview: React.FC = () => {
       String(monthIndex + 1).padStart(2, '0'),
       String(day).padStart(2, '0'),
     ].join('-');
+
+  const weeklyDates = repeatWeekly && repeatThrough
+    ? weeklyEventDates(toYmd(currentDate.getFullYear(), currentDate.getMonth(), selectedDate), repeatThrough)
+    : [];
+  const knownConflicts = weeklyDates.filter((date) => lockedDates.includes(date));
 
   const isDayLocked = (day: number) => {
     const ymd = toYmd(currentDate.getFullYear(), currentDate.getMonth(), day);
@@ -493,6 +501,8 @@ const EventsOverview: React.FC = () => {
     setEditingEvent(null);
     setSelectedDate(day);
     setFormData({ ...emptyForm });
+    setRepeatWeekly(false);
+    setRepeatThrough('');
     setIsModalOpen(true);
   };
 
@@ -610,6 +620,11 @@ const EventsOverview: React.FC = () => {
       String(eventDate.getDate()).padStart(2, '0'),
     ].join('-');
 
+    const isWeekly = !editingEvent && repeatWeekly;
+    if (isWeekly && (!weeklyDates.length || formData.rsvpEnabled)) {
+      showToast(formData.rsvpEnabled ? 'Schedule events with signups individually.' : 'Choose a repeat end date between one week and one year after the event.', 'info');
+      return;
+    }
     setIsSaving(true);
     try {
       let imageUrl: string | null = null;
@@ -630,6 +645,7 @@ const EventsOverview: React.FC = () => {
       const timeLabel = formData.time || '10:00 AM';
       const eventBody = {
         id: editingEvent ? editingEvent.event.id : undefined,
+        ...(isWeekly ? { repeatWeeklyThrough: repeatThrough } : {}),
         name: formData.title.trim(),
         date: dateStr,
         time: timeLabel,
@@ -660,6 +676,14 @@ const EventsOverview: React.FC = () => {
         body: JSON.stringify(eventBody),
       });
       const data = await res.json();
+      if (data.ok && isWeekly) {
+        await fetchEvents();
+        setIsModalOpen(false);
+        setImagePickerOpen(false);
+        setSignupLinkBanner(null);
+        showToast(`${data.occurrenceCount} weekly events scheduled`);
+        return;
+      }
       if (data.ok) {
         const persistedImage = data.event?.image_url || imageUrl || '';
         const createdPending = !editingEvent && data.event?.status === 'pending';
@@ -1788,6 +1812,26 @@ const EventsOverview: React.FC = () => {
                     className="mt-1.5 w-full px-4 py-3.5 rounded-xl bg-gray-50 border border-transparent focus:bg-white focus:border-burgundy/20 outline-none font-medium text-[#0d1a14] resize-none"
                   />
                 </div>
+
+                {!editingEvent && canBypassDateLock && (
+                  <div className="space-y-3 rounded-xl border border-gray-200 p-4">
+                    <label className="flex items-center gap-2 text-sm font-semibold">
+                      <input type="checkbox" checked={repeatWeekly} onChange={(e) => setRepeatWeekly(e.target.checked)} />
+                      Repeat weekly
+                    </label>
+                    {repeatWeekly && (
+                      <label className="block text-sm font-semibold">
+                        Repeat through
+                        <input type="date" value={repeatThrough} onChange={(e) => setRepeatThrough(e.target.value)}
+                          className="mt-1 block w-full rounded-lg border border-gray-200 p-2" />
+                        <span className="mt-1 block text-xs font-normal text-gray-600">
+                          {weeklyDates.length ? `${weeklyDates.length} occurrences will reserve their dates.` : 'Choose an end date one week to one year after the first event.'}
+                          {knownConflicts.length > 0 && ` Already booked on the calendar shown: ${knownConflicts.join(', ')}.`}
+                        </span>
+                      </label>
+                    )}
+                  </div>
+                )}
 
                 <div className="rounded-2xl border border-burgundy/15 bg-burgundy/[0.03] p-4 space-y-3">
                   <label className="flex items-start gap-3 cursor-pointer">

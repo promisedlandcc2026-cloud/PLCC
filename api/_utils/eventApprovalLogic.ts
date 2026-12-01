@@ -208,3 +208,19 @@ export function eventApprovalDeepLink(baseUrl?: string | null): string {
   const root = (baseUrl || process.env.VITE_APP_URL || 'https://plcc-opal.vercel.app').replace(/\/$/, '');
   return `${root}/#/events/overview?pending=1`;
 }
+
+/** Inclusive, date-only weekly occurrences. Limit one request to a calendar year. */
+export function weeklyEventDates(start: string, through: string): string[] {
+  const dayMs = 24 * 60 * 60 * 1000;
+  const parse = (ymd: string) => {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(ymd)) return NaN;
+    const ms = Date.parse(`${ymd}T00:00:00Z`);
+    return Number.isFinite(ms) && new Date(ms).toISOString().slice(0, 10) === ymd ? ms : NaN;
+  };
+  const first = parse(start);
+  const last = parse(through);
+  const days = (last - first) / dayMs;
+  if (!Number.isFinite(days) || days < 7 || days > 366) return [];
+  return Array.from({ length: Math.floor(days / 7) + 1 }, (_, index) =>
+    new Date(first + index * 7 * dayMs).toISOString().slice(0, 10));
+}
