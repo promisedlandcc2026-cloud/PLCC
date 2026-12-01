@@ -73,7 +73,8 @@ export function asParticipantIds(participants: unknown): string[] {
 }
 
 export function normalizeVisibility(channel: ChatChannelRow | null | undefined): string {
-  if (channel && channel.visibility !== 'dm' && isInviteOnlyPrayerChannel(channel.name)) return 'private';
+  // Prayer tab rooms are open to every signed-in member, even if an older row says private.
+  if (channel && channel.visibility !== 'dm' && isInviteOnlyPrayerChannel(channel.name)) return 'open';
   const v = String(channel?.visibility || '').toLowerCase().trim();
   if (v) return v;
   const type = String(channel?.type || 'public').toLowerCase();
