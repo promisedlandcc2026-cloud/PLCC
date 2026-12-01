@@ -194,7 +194,6 @@ export const SIMPLE_NAV_GROUPS: SimpleNavGroup[] = [
       { label: 'Consent', path: '/admin/consent-management', icon: <Shield size={18} />, section: Section.Events },
       { label: 'Staff & Roles', path: '/admin/users', icon: <UserCog size={18} />, section: Section.More },
       { label: 'Reports & Insights', path: '/reports', icon: <BarChart3 size={18} />, section: Section.More },
-      { label: 'Servant Keeper', path: '/admin/servant-keeper', icon: <Archive size={18} />, section: Section.More },
     ],
   },
   {

@@ -347,9 +347,6 @@ const ContributionManagerPage: React.FC = () => {
             <Link to="/finance/counting" className="text-burgundy hover:underline">
               Counting Session
             </Link>
-            <Link to="/admin/servant-keeper" className="text-gray-500 hover:text-burgundy hover:underline">
-              SK Sync
-            </Link>
           </div>
         </div>
 

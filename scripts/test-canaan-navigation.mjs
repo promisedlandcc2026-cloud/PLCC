@@ -37,7 +37,7 @@ describe('Canaan navigation', () => {
   it('no More page: its tools are in the menu (Admin) or Settings tabs; old links go Home', () => {
     assert.ok(!/path: '\/more'/.test(nav));
     assert.match(nav, /label: 'Reports & Insights', path: '\/reports'/);
-    assert.match(nav, /label: 'Servant Keeper', path: '\/admin\/servant-keeper'/);
+    assert.doesNotMatch(nav, /Servant Keeper|servant-keeper/);
     const app = read('App.tsx');
     assert.match(app, /<Route path="\/more" element=\{<Navigate to="\/dashboard" replace \/>\} \/>/);
     assert.ok(!/MorePage/.test(app));

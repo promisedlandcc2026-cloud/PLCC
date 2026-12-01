@@ -27,7 +27,6 @@ export const CHURCH_DOC_CATALOG: Array<{ name: string; type: string; path: strin
   { name: 'Setting Up Follow-Up Workflows', type: 'Guide', path: '/docs/guides/HowTo_Follow_Up_Workflows.md' },
   { name: 'Building Custom Forms', type: 'Guide', path: '/docs/guides/HowTo_Create_Forms.md' },
   { name: 'Using Giving Insights', type: 'Guide', path: '/docs/guides/HowTo_Giving_Insights.md' },
-  { name: 'Servant Keeper 8 Integration', type: 'Guide', path: '/docs/guides/HowTo_Servant_Keeper_Integration.md' },
   { name: 'Child Injury & Incident Policy', type: 'Policy', path: '/docs/policies/POLICY_Child_Injury.md' },
   { name: 'Photography & Media Policy', type: 'Policy', path: '/docs/policies/POLICY_Photography_Media.md' },
 ];

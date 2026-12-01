@@ -8,7 +8,6 @@ export const ASK_ADMIN_PAGE_HINTS: Record<string, string> = {
   '/members': 'How do I enable Connect child cards for a parent?',
   '/finance/ledger': 'How do I record an offering in the ledger?',
   '/admin/users': 'How do I change someone’s role?',
-  '/admin/servant-keeper': 'How do I sync members from Servant Keeper?',
   '/reports': 'Which reports can I run, and how do I export one?',
   '/launcher': 'How do I open Ka Link or Tribes already signed in?',
   '/family': 'How do I turn on Connect child cards (Family Pass) for household kids?',
