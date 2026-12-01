@@ -24,7 +24,7 @@ import { getAuthHeaders, vaultFetch } from '../../lib/api';
 import { openReport } from '../../lib/report';
 import { useVaultPoll } from '../../lib/useVaultPoll';
 import { shouldAutoScrollHuddleChat } from '../../api/_utils/huddleChat.js';
-import VoiceHuddle from '../../components/Community/VoiceHuddle';
+import CallLauncher from '../../components/Community/CallLauncher';
 
 interface User {
   id: string;
@@ -656,7 +656,7 @@ const DirectAccessPage: React.FC = () => {
               </div>
             </form>
             {activeChannel?.id && (
-              <VoiceHuddle
+              <CallLauncher
                 isOpen={callOpen}
                 channelId={String(activeChannel.id)}
                 channelName={selectedUser.name}

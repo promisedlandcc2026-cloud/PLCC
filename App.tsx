@@ -28,6 +28,7 @@ import {
 } from './lib/localUiPreview';
 import RoleGate from './components/Auth/RoleGate';
 import AppShell from './components/Layout/AppShell';
+import GlobalCallHost from './components/Community/GlobalCallHost';
 import DashboardPage from './pages/Dashboard';
 import MembersPage from './pages/people/Members';
 import ChurchProfilePage from './pages/churchProfile/App';
@@ -643,6 +644,7 @@ const App: React.FC = () => {
         <ReturnToKaLink />
         {/* "A new version is ready — Update" after each fix or upgrade. */}
         <UpdateBanner appName="PLCC Canaan" className="z-[200]" />
+        <GlobalCallHost key={isAuthenticated ? userId : 'signed-out'}>
         <Routes>
           {/* Authentication & Public */}
           <Route path="/ka-link-workspace-auth" element={<KaLinkWorkspaceSignIn />} />
@@ -817,6 +819,7 @@ const App: React.FC = () => {
           {/* Catch-all route for error handling */}
           <Route path="*" element={<NotFoundPage />} />
         </Routes>
+        </GlobalCallHost>
       </Router>
     </NavContext.Provider>
   );

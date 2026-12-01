@@ -189,10 +189,7 @@ assert(!looksLikeLiveKitSecret(voiceUi), 'F: VoiceHuddle source does not embed s
 assert(/voice-token/.test(voiceUi), 'client requests server voice-token endpoint');
 assert(/voice-token-fallback/.test(voiceUi), 'client can open LiveKit from a saved pass');
 assert(!/mintLiveKitAccessToken/.test(voiceUi), 'F: client does not mint tokens locally');
-assert(
-  /import VoiceHuddle from ['\"].*Community\/VoiceHuddle['\"]/.test(chatPage),
-  'Community Chat imports VoiceHuddle'
-);
+assert(/<CallLauncher\b/.test(chatPage), 'Community Chat opens the shared call session');
 assert(
   !/import\s+LiveHuddle\s+from/.test(chatPage),
   'Community Chat does not import AI LiveHuddle'
