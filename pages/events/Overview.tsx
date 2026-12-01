@@ -213,6 +213,9 @@ const EventsOverview: React.FC = () => {
 
   const [repeatWeekly, setRepeatWeekly] = useState(false);
   const [repeatThrough, setRepeatThrough] = useState('');
+  const [repeatError, setRepeatError] = useState('');
+  const [saveError, setSaveError] = useState('');
+  const repeatDateRef = useRef<HTMLInputElement>(null);
   const [formData, setFormData] = useState<Partial<ChurchEvent>>(emptyForm);
   const [newGiftOption, setNewGiftOption] = useState('');
 
@@ -503,6 +506,8 @@ const EventsOverview: React.FC = () => {
     setFormData({ ...emptyForm });
     setRepeatWeekly(false);
     setRepeatThrough('');
+    setRepeatError('');
+    setSaveError('');
     setIsModalOpen(true);
   };
 
@@ -517,6 +522,7 @@ const EventsOverview: React.FC = () => {
     setSelectedDate(day);
     setEditingEvent({ day, event, index });
     setFormData({ ...event });
+    setSaveError('');
     setIsModalOpen(true);
   };
 
@@ -594,22 +600,24 @@ const EventsOverview: React.FC = () => {
   };
 
   const handleSaveEvent = async () => {
+    setSaveError('');
+    setRepeatError('');
     if (!formData.title?.trim()) {
-      showToast('Please enter an event title', 'info');
+      setSaveError('Please enter an event title');
       return;
     }
     if (editingEvent && !canEditListedEvent(editingEvent.event)) {
-      showToast('You do not have permission to edit this event', 'info');
+      setSaveError('You do not have permission to edit this event');
       return;
     }
     if (!editingEvent && !(canApproveEvents || canSubmitEvents)) {
-      showToast('You do not have permission to add events', 'info');
+      setSaveError('You do not have permission to add events');
       return;
     }
 
     const dayForSave = editingEvent ? editingEvent.day : selectedDate;
     if (!editingEvent && !canBypassDateLock && isDayLocked(dayForSave)) {
-      showToast('This day is locked — an approved event is already scheduled', 'info');
+      setSaveError('This day is locked — an approved event is already scheduled');
       return;
     }
 
@@ -621,8 +629,15 @@ const EventsOverview: React.FC = () => {
     ].join('-');
 
     const isWeekly = !editingEvent && repeatWeekly;
-    if (isWeekly && (!weeklyDates.length || formData.rsvpEnabled)) {
-      showToast(formData.rsvpEnabled ? 'Schedule events with signups individually.' : 'Choose a repeat end date between one week and one year after the event.', 'info');
+    if (isWeekly && !weeklyDates.length) {
+      setRepeatError(repeatThrough
+        ? 'Choose a date between one week and one year after the first event.'
+        : 'Choose the last date for this weekly schedule.');
+      repeatDateRef.current?.focus();
+      return;
+    }
+    if (isWeekly && formData.rsvpEnabled) {
+      setSaveError('Turn off event signups to publish a weekly schedule.');
       return;
     }
     setIsSaving(true);
@@ -631,13 +646,13 @@ const EventsOverview: React.FC = () => {
       try {
         imageUrl = await resolveImageForSave();
       } catch (imgErr: any) {
-        showToast(imgErr?.message || 'Image upload failed', 'info');
+        setSaveError(imgErr?.message || 'Image upload failed');
         setIsSaving(false);
         return;
       }
 
       if (formData.rsvpEnabled && formData.rsvpTemplate !== 'simple' && formData.rsvpTemplate !== 'fellowship') {
-        showToast('Choose a signup template: Simple or Fellowship meal', 'info');
+        setSaveError('Choose a signup template: Simple or Fellowship meal');
         setIsSaving(false);
         return;
       }
@@ -749,7 +764,7 @@ const EventsOverview: React.FC = () => {
       }
     } catch (err: any) {
       console.error('Save Error:', err);
-      showToast(err?.message || 'Failed to save event', 'info');
+      setSaveError(err?.message || 'Failed to save event');
     } finally {
       setIsSaving(false);
     }
@@ -1723,6 +1738,36 @@ const EventsOverview: React.FC = () => {
                   />
                 </div>
 
+                {!editingEvent && canBypassDateLock && (
+                  <div className="space-y-3 rounded-xl border border-gray-200 p-4">
+                    <label className="flex items-center gap-2 text-sm font-semibold">
+                      <input type="checkbox" checked={repeatWeekly} onChange={(e) => {
+                        setRepeatWeekly(e.target.checked);
+                        setRepeatError('');
+                        setSaveError('');
+                      }} />
+                      Repeat weekly
+                    </label>
+                    {repeatWeekly && (
+                      <label className="block text-sm font-semibold">
+                        Repeat through
+                        <input ref={repeatDateRef} type="date" value={repeatThrough}
+                          required aria-invalid={Boolean(repeatError)}
+                          aria-describedby={repeatError ? 'event-repeat-error' : 'event-repeat-help'}
+                          onChange={(e) => { setRepeatThrough(e.target.value); setRepeatError(''); }}
+                          className="mt-1 block w-full rounded-lg border border-gray-200 p-2" />
+                        {repeatError && (
+                          <span id="event-repeat-error" role="alert" className="mt-1 block text-sm font-medium text-red-700">{repeatError}</span>
+                        )}
+                        <span id="event-repeat-help" className="mt-1 block text-xs font-normal text-gray-600">
+                          {weeklyDates.length ? `${weeklyDates.length} occurrences will reserve their dates.` : 'Choose an end date one week to one year after the first event.'}
+                          {knownConflicts.length > 0 && ` Already booked on the calendar shown: ${knownConflicts.join(', ')}.`}
+                        </span>
+                      </label>
+                    )}
+                  </div>
+                )}
+
                 <div className="grid grid-cols-2 gap-3">
                   <div>
                     <label className="text-[10px] font-bold text-gray-400 uppercase tracking-wider ml-1 flex items-center gap-1">
@@ -1812,26 +1857,6 @@ const EventsOverview: React.FC = () => {
                     className="mt-1.5 w-full px-4 py-3.5 rounded-xl bg-gray-50 border border-transparent focus:bg-white focus:border-burgundy/20 outline-none font-medium text-[#0d1a14] resize-none"
                   />
                 </div>
-
-                {!editingEvent && canBypassDateLock && (
-                  <div className="space-y-3 rounded-xl border border-gray-200 p-4">
-                    <label className="flex items-center gap-2 text-sm font-semibold">
-                      <input type="checkbox" checked={repeatWeekly} onChange={(e) => setRepeatWeekly(e.target.checked)} />
-                      Repeat weekly
-                    </label>
-                    {repeatWeekly && (
-                      <label className="block text-sm font-semibold">
-                        Repeat through
-                        <input type="date" value={repeatThrough} onChange={(e) => setRepeatThrough(e.target.value)}
-                          className="mt-1 block w-full rounded-lg border border-gray-200 p-2" />
-                        <span className="mt-1 block text-xs font-normal text-gray-600">
-                          {weeklyDates.length ? `${weeklyDates.length} occurrences will reserve their dates.` : 'Choose an end date one week to one year after the first event.'}
-                          {knownConflicts.length > 0 && ` Already booked on the calendar shown: ${knownConflicts.join(', ')}.`}
-                        </span>
-                      </label>
-                    )}
-                  </div>
-                )}
 
                 <div className="rounded-2xl border border-burgundy/15 bg-burgundy/[0.03] p-4 space-y-3">
                   <label className="flex items-start gap-3 cursor-pointer">
@@ -2051,28 +2076,33 @@ const EventsOverview: React.FC = () => {
                   )}
                 </div>
 
-                <div className="flex flex-col-reverse sm:flex-row gap-2 pt-2 pb-1 sticky bottom-0 bg-white">
-                  <button
-                    type="button"
-                    onClick={() => setIsModalOpen(false)}
-                    className="sm:px-4 py-3.5 text-gray-400 font-bold text-sm hover:text-burgundy min-h-[44px]"
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="button"
-                    disabled={isSaving || isUploadingImage}
-                    onClick={() => handleSaveEvent()}
-                    className="flex-1 py-3.5 bg-burgundy text-gold font-bold text-sm rounded-xl disabled:opacity-50 min-h-[44px]"
-                  >
-                    {isSaving
-                      ? 'Saving…'
-                      : editingEvent
-                        ? 'Save'
-                        : canApproveEvents
-                          ? 'Publish'
-                          : 'Submit request'}
-                  </button>
+                <div className="sticky bottom-0 bg-white pt-2 pb-1">
+                  {saveError && (
+                    <p role="alert" className="mb-2 rounded-lg bg-red-50 p-3 text-sm font-medium text-red-700">{saveError}</p>
+                  )}
+                  <div className="flex flex-col-reverse gap-2 sm:flex-row">
+                    <button
+                      type="button"
+                      onClick={() => setIsModalOpen(false)}
+                      className="sm:px-4 py-3.5 text-gray-400 font-bold text-sm hover:text-burgundy min-h-[44px]"
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="button"
+                      disabled={isSaving || isUploadingImage}
+                      onClick={() => handleSaveEvent()}
+                      className="flex-1 py-3.5 bg-burgundy text-gold font-bold text-sm rounded-xl disabled:opacity-50 min-h-[44px]"
+                    >
+                      {isSaving
+                        ? 'Saving…'
+                        : editingEvent
+                          ? 'Save'
+                          : canApproveEvents
+                            ? (repeatWeekly ? 'Publish weekly events' : 'Publish')
+                            : 'Submit request'}
+                    </button>
+                  </div>
                 </div>
               </div>
             </div>
