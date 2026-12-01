@@ -95,25 +95,18 @@ function normalizeEvents(raw: any): HomeEventCard[] {
     .sort((a, b) => eventSortMs(a) - eventSortMs(b));
 }
 
-function pickNextService(events: HomeEventCard[]): HomeNextService | null {
-  if (!events.length) return null;
-  const scored = [...events].sort((a, b) => {
-    const score = (e: HomeEventCard & { type?: string }) => {
-      const t = `${e.title} ${e.type || ''}`.toLowerCase();
-      if (/sunday|worship|service/.test(t)) return 0;
-      return 1;
-    };
-    return score(a as any) - score(b as any);
-  });
-  const e = scored[0];
-  const dateYmd = eventCalendarYmd(e) || undefined;
-  const whenLabel = formatEventWhenLabel({
-    date: e.date,
-    start_time: e.start_time,
-    time: e.time,
-    includeWeekdayLong: true,
-  });
-  return { id: e.id, title: e.title, whenLabel, dateYmd };
+function toHomeGathering(event: HomeEventCard): HomeNextService {
+  return {
+    id: event.id,
+    title: event.title,
+    dateYmd: eventCalendarYmd(event) || undefined,
+    whenLabel: formatEventWhenLabel({
+      date: event.date,
+      start_time: event.start_time,
+      time: event.time,
+      includeWeekdayLong: true,
+    }),
+  };
 }
 
 const DashboardPage: React.FC = () => {
@@ -231,7 +224,7 @@ const DashboardPage: React.FC = () => {
     };
   }, [userId, accountFirst]);
 
-  const nextService = useMemo(() => pickNextService(upcomingEvents), [upcomingEvents]);
+  const gatherings = useMemo(() => upcomingEvents.map(toHomeGathering), [upcomingEvents]);
 
   useEffect(() => {
     let cancelled = false;
@@ -476,7 +469,7 @@ const DashboardPage: React.FC = () => {
         userName={heroName}
         verseText={inspiration?.text}
         verseReference={inspiration?.reference}
-        nextService={nextService}
+        gatherings={gatherings}
       />
 
       <div className="w-full max-w-6xl mx-auto px-4 md:px-8 pt-5 md:pt-8 flex flex-col gap-6 md:gap-8">
