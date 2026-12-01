@@ -12,6 +12,7 @@ export const ALL_APP_ROLES: Role[] = [
   Role.STAFF,
   Role.ADMIN_STAFF,
   Role.MEMBER,
+  Role.USHER,
   Role.YOUTH,
   Role.GUEST,
   Role.VOLUNTEER,
@@ -319,7 +320,9 @@ export const PATH_PERMISSIONS: Record<string, Role[]> = {
   '/imports': [Role.ADMIN, Role.PASTOR, Role.FINANCE],
 };
 
-export const hasPermission = (role: Role, section?: Section, path?: string): boolean => {
+// Usher is an assignment label with the same app access as Member.
+export const hasPermission = (assignedRole: Role, section?: Section, path?: string): boolean => {
+  const role = assignedRole === Role.USHER ? Role.MEMBER : assignedRole;
   // Accountant: Fundraisers only
   if (role === Role.ACCOUNTANT) {
     if (path) return pathAllowedForAccountant(path);
@@ -433,7 +436,8 @@ export const ACTION_PERMISSIONS: Record<Action, Role[]> = {
   'attendance.checkin': ATTENDANCE_CHECKIN_ROLES,
 };
 
-export const canPerform = (role: Role, action: Action): boolean => {
+export const canPerform = (assignedRole: Role, action: Action): boolean => {
+  const role = assignedRole === Role.USHER ? Role.MEMBER : assignedRole;
   if (role === Role.ADMIN || role === Role.SUPER_ADMIN || role === Role.PASTOR) return true;
   return ACTION_PERMISSIONS[action]?.includes(role) || false;
 };

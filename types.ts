@@ -14,6 +14,7 @@ export enum Role {
   FIRST_LADY = 'FIRST_LADY',
   WORSHIP_TEAM = 'WORSHIP_TEAM',
   SUNDAY_SCHOOL_TEACHER = 'SUNDAY_SCHOOL_TEACHER',
+  USHER = 'USHER',
   VOLUNTEER = 'VOLUNTEER',
   /** Shared kids-desk tablet — check-in / check-out only */
   KIOSK = 'KIOSK',

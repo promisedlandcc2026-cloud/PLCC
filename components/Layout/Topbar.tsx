@@ -35,6 +35,7 @@ const ROLE_LABELS: Record<string, string> = {
   ASST_SECRETARY: 'Assistant Secretary',
   MINISTRY_LEADER: 'Ministry Leader',
   SUNDAY_SCHOOL_TEACHER: 'Sunday School Teacher',
+  USHER: 'Usher',
   WORSHIP_TEAM: 'Worship Team',
   MEMBER: 'Member',
   GUEST: 'Guest',

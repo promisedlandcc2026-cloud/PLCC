@@ -39,7 +39,7 @@ const LEADER_ROLES = new Set<string>(['SUPER_ADMIN', 'PASTOR', 'ADMIN', 'ADMIN_S
 
 /** Member-side roles: they get the prayer rooms as the featured card instead of Canaan. */
 const MEMBER_ROLES = new Set<string>([
-  Role.GUEST, Role.MEMBER, Role.PARENT, Role.TEACHER, Role.YOUTH, Role.PENDING, Role.USER,
+  Role.GUEST, Role.MEMBER, Role.USHER, Role.PARENT, Role.TEACHER, Role.YOUTH, Role.PENDING, Role.USER,
 ]);
 
 /**
