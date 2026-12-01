@@ -84,6 +84,15 @@ const typeStyle = (type: string) => {
   return 'bg-burgundy/10 text-burgundy border-burgundy/15';
 };
 
+// These are the gathering names shown in Ka Link's Prayer tab.
+const KA_LINK_PRAYER_LOCATIONS = [
+  'Morning Glory',
+  'Lunch Hour',
+  'Midnight Watch',
+  'Upper Room',
+  'Intercessors',
+].map((channel) => ({ channel, location: `Ka Link · ${channel}` }));
+
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
 const emptyForm: Partial<ChurchEvent> = {
@@ -1718,16 +1727,34 @@ const EventsOverview: React.FC = () => {
                 </div>
 
                 <div>
-                  <label className="text-[10px] font-bold text-gray-400 uppercase tracking-wider ml-1 flex items-center gap-1">
-                    <MapPin size={11} /> Location
+                  <label htmlFor="event-prayer-channel" className="text-[10px] font-bold text-gray-400 uppercase tracking-wider ml-1">
+                    Ka Link prayer channel
                   </label>
-                  <input
-                    type="text"
-                    value={formData.loc || ''}
+                  <select
+                    id="event-prayer-channel"
+                    value={KA_LINK_PRAYER_LOCATIONS.find(({ location }) => location === formData.loc)?.location ?? ''}
                     onChange={(e) => setFormData({ ...formData, loc: e.target.value })}
-                    placeholder="Main Sanctuary"
                     className="mt-1.5 w-full px-4 py-3.5 rounded-xl bg-gray-50 border border-transparent focus:bg-white focus:border-burgundy/20 outline-none font-bold text-[#0d1a14]"
-                  />
+                  >
+                    <option value="">None (enter a location)</option>
+                    {KA_LINK_PRAYER_LOCATIONS.map(({ channel, location }) => (
+                      <option key={location} value={location}>{channel}</option>
+                    ))}
+                  </select>
+                  {!KA_LINK_PRAYER_LOCATIONS.some(({ location }) => location === formData.loc) && (
+                    <label className="mt-3 block">
+                      <span className="text-[10px] font-bold text-gray-400 uppercase tracking-wider ml-1 flex items-center gap-1">
+                        <MapPin size={11} /> Location
+                      </span>
+                      <input
+                        type="text"
+                        value={formData.loc || ''}
+                        onChange={(e) => setFormData({ ...formData, loc: e.target.value })}
+                        placeholder="Main Sanctuary"
+                        className="mt-1.5 w-full px-4 py-3.5 rounded-xl bg-gray-50 border border-transparent focus:bg-white focus:border-burgundy/20 outline-none font-bold text-[#0d1a14]"
+                      />
+                    </label>
+                  )}
                 </div>
 
                 <div>
