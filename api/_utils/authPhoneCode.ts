@@ -1,3 +1,4 @@
+import { isValidSignupPhone } from './ugPhone.js';
 import { saveSignupVerification, signupEmailProblem } from './signupVerification.js';
 /**
  * Sign in or sign up with a texted code — POST /api/vault?resource=auth-phone-code
@@ -247,9 +248,8 @@ async function createPhoneAccount(
   e164: string,
   firstName: string,
   lastName: string,
-  emailInput: string
+  email: string
 ): Promise<Account> {
-  const email = emailInput && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailInput) ? emailInput : phoneEmailFor(e164);
   // No password is ever shown or needed; the member signs in by text (or sets one later).
   const password = randomBytes(24).toString('base64url');
   const { data: created, error } = await admin.auth.admin.createUser({
@@ -307,6 +307,9 @@ export async function handleAuthPhoneCode(req: any, res: any, deps: PhoneCodeDep
   const purpose = String(body.purpose || 'signin').toLowerCase() === 'signup' ? 'signup' : 'signin';
   const e164 = normalizeUsPhone(body.phone);
   if (!e164) return res.status(400).json({ error: 'Enter a valid mobile number, e.g. 0772 123456.' });
+  if (purpose === 'signup' && !isValidSignupPhone(body.phone)) {
+    return res.status(400).json({ error: 'Enter a valid mobile number.' });
+  }
   const { admin } = deps;
 
   try {
@@ -343,7 +346,7 @@ export async function handleAuthPhoneCode(req: any, res: any, deps: PhoneCodeDep
         const lastName = cleanName(body.last_name);
         if (!firstName || !lastName) return res.status(400).json({ error: 'Enter your first and last name.' });
         const email = String(body.email || '').trim().toLowerCase();
-        const problem = email ? await signupEmailProblem(email) : null;
+        const problem = await signupEmailProblem(email);
         if (problem) return res.status(400).json({ error: problem });
         account = await createPhoneAccount(admin, e164, firstName, lastName, email);
       }

@@ -14,8 +14,6 @@ import {
   verifyEmailOtp, verifyPhoneOtp,
   isPhoneNumber, normalisePhone,
   sanitizeAuthIdentifier,
-  signUpWithPassword,
-  validateSignupEmail,
   signInWithPassword,
   signInWithPhonePassword,
   signUpWithPhone,
@@ -33,6 +31,8 @@ import { isLocalDevHost, LOCAL_UI_PREVIEW_PROFILE } from '../../lib/localUiPrevi
 import { PlccLoginShell, PlccLoginHeading, PLCC_INPUT, PLCC_PRIMARY_BTN, PLCC_GREEN } from '../../components/awcone/PlccOneShell';
 import { TITHE_URL as AWC_ONE_TITHE_URL } from '../../lib/awcOne';
 import PhoneInput from '../../components/common/PhoneInput';
+import { isSignupEmail } from '../../lib/signupEmail';
+import { isValidSignupPhone } from '../../api/_utils/ugPhone';
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -441,16 +441,23 @@ const LoginPortal: React.FC = () => {
     }
   }, [otpDigits, method, identifier, phoneCodePurpose, regData]);
 
+  const hasRegistrationDetails = Boolean(
+    regData.firstName.trim() && regData.lastName.trim() &&
+    isSignupEmail(regData.email.trim()) && isValidSignupPhone(regData.phone)
+  );
+
   const handleSignup = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!regData.agreeToTerms) {
       setError('Please agree to the Terms & Privacy Policy');
       return;
     }
-    const hasPhone = isPhoneNumber(regData.phone);
-    const hasEmail = !!regData.email.trim();
-    if (!hasEmail) {
-      setError(SMS_SIGNIN_ENABLED ? 'Enter an email address or go back and verify your mobile number by text.' : 'Enter an email address so we can send a verification code.');
+    if (!isSignupEmail(regData.email.trim())) {
+      setError('Enter a valid email address.');
+      return;
+    }
+    if (!isValidSignupPhone(regData.phone)) {
+      setError('Enter a valid mobile number.');
       return;
     }
     if (regData.password.trim().length < 6) {
@@ -460,30 +467,13 @@ const LoginPortal: React.FC = () => {
     setOtpLoading(true);
     setError('');
     try {
-      await validateSignupEmail(regData.email);
-      if (hasPhone) {
-        const session = await signUpWithPhone({
-          phone: regData.phone,
-          password: regData.password,
-          firstName: regData.firstName,
-          lastName: regData.lastName,
-          email: hasEmail ? regData.email : undefined,
-        });
-        if (session?.user || session?.access_token) {
-          await dispatchOtp('email', regData.email);
-          return;
-        }
-        throw new Error('Signup failed');
-      }
-
-      const data = await signUpWithPassword(regData.email, regData.password, {
-        first_name: regData.firstName,
-        last_name: regData.lastName,
+      await signUpWithPhone({
         phone: regData.phone,
-        role: 'PENDING'
+        password: regData.password,
+        firstName: regData.firstName,
+        lastName: regData.lastName,
+        email: regData.email.trim(),
       });
-      
-      if (!data.user) throw new Error('Could not create your account.');
       await dispatchOtp('email', regData.email);
     } catch (err: any) {
       setError(err.message || 'Signup failed');
@@ -669,10 +659,10 @@ const LoginPortal: React.FC = () => {
                   onChange={(e) => setIdentifier(e.target.value)}
                   onInput={(e) => setIdentifier((e.target as HTMLInputElement).value)}
                   aria-describedby="awc-login-identifier-help"
-                  placeholder="you@example.com or +256…"
+                  placeholder="you@example.com or 0772123456"
                   className={PLCC_INPUT}
                 />
-                <p id="awc-login-identifier-help" className="text-xs text-[#16251f]/55">For numbers outside Uganda, include + and your country code.</p>
+                <p id="awc-login-identifier-help" className="text-xs text-[#16251f]/55">Use digits only for phone numbers. Outside Uganda, start with your country code.</p>
               </div>
               {error && (
                 <p role="alert" className="text-red-700 text-sm font-semibold bg-red-50 border border-red-100 rounded-xl px-4 py-3">
@@ -996,8 +986,27 @@ const LoginPortal: React.FC = () => {
                     </div>
                   </div>
                   <div className="space-y-2">
-                    <label className="text-[9px] font-black text-gold/60 uppercase tracking-widest ml-1">Mobile Number</label>
+                    <label htmlFor="signup-email" className="text-[9px] font-black text-gold/60 uppercase tracking-widest ml-1">Email address (required)</label>
+                    <input
+                      id="signup-email"
+                      type="email"
+                      required
+                      inputMode="email"
+                      autoCapitalize="none"
+                      autoCorrect="off"
+                      spellCheck={false}
+                      autoComplete="email"
+                      value={regData.email}
+                      onChange={e => setRegData({...regData, email: e.target.value})}
+                      className="w-full px-5 py-4 bg-white/5 border border-white/10 rounded-xl text-white outline-none focus:border-gold/40 font-bold text-sm"
+                      placeholder="name@email.com"
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <label htmlFor="signup-phone" className="text-[9px] font-black text-gold/60 uppercase tracking-widest ml-1">Mobile number (required)</label>
                     <PhoneInput
+                      id="signup-phone"
+                      required
                       value={regData.phone}
                       onChange={(next) => setRegData({ ...regData, phone: next })}
                       countryClassName="rounded-xl bg-white/5 border border-white/10 text-white"
@@ -1008,12 +1017,12 @@ const LoginPortal: React.FC = () => {
                 </div>
                 <button 
                   onClick={() => setStage('credentials')}
-                  disabled={!regData.firstName || !regData.lastName}
+                  disabled={!hasRegistrationDetails}
                   className="w-full py-5 bg-gold text-burgundy font-black text-sm uppercase tracking-[0.2em] rounded-2xl shadow-xl hover:brightness-110 active:scale-[0.98] transition-all flex items-center justify-center gap-2 group disabled:opacity-30"
                 >
                   Continue <ArrowRight className="group-hover:translate-x-1 transition-transform" size={18}/>
                 </button>
-                {SMS_SIGNIN_ENABLED && isPhoneNumber(regData.phone) && (
+                {SMS_SIGNIN_ENABLED && hasRegistrationDetails && (
                   <div className="space-y-3 rounded-2xl border border-white/10 bg-white/5 p-4">
                     <label className="flex items-start gap-3 cursor-pointer">
                       <input
@@ -1069,21 +1078,6 @@ const LoginPortal: React.FC = () => {
                   <button type="button" onClick={goBack} className="p-2 text-white/20 hover:text-white"><ArrowLeft size={18}/></button>
                 </div>
                 <div className="space-y-4">
-                  <div className="space-y-2">
-                    <label className="text-[9px] font-black text-gold/60 uppercase tracking-widest ml-1">Email for your verification code</label>
-                    <input 
-                      type="email"
-                      inputMode="email"
-                      autoCapitalize="none"
-                      autoCorrect="off"
-                      spellCheck={false}
-                      autoComplete="email"
-                      value={regData.email}
-                      onChange={e => setRegData({...regData, email: e.target.value})}
-                      className="w-full px-5 py-4 bg-white/5 border border-white/10 rounded-xl text-white outline-none focus:border-gold/40 font-bold text-sm"
-                      placeholder="name@email.com"
-                    />
-                  </div>
                   <div className="space-y-2">
                     <label className="text-[9px] font-black text-gold/60 uppercase tracking-widest ml-1">Password</label>
                     <input 
@@ -1203,7 +1197,7 @@ const LoginPortal: React.FC = () => {
                     </button>
                   ) : (
                     <p className="text-white/30 text-[10px] font-medium leading-relaxed text-center">
-                      New here? Create an account with this phone number and a password. Text codes are not used yet.
+                      New here? Create an account with this phone number and a password. You’ll also need an email address.
                     </p>
                   )
                 ) : !String(identifier || '').toLowerCase().endsWith('@awc-vault.local') ? (

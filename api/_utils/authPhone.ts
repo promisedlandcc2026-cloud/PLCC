@@ -2,7 +2,7 @@ import { getSupabaseAdmin } from './auth.js';
 import { ensureMemberForUser } from './ensureMemberForUser.js';
 import { getBcrypt } from './deps.js';
 
-import { formatPhoneForDisplay, isUgandanE164, toE164Intl } from './ugPhone.js';
+import { formatPhoneForDisplay, isValidSignupPhone, isUgandanE164, toE164Intl } from './ugPhone.js';
 // Loaded only when needed: the browser bundle imports this file for phone formatting.
 import type { SignInFailureReason } from './signInFailures.js';
 /** Reserved IETF TLD — never receives mail. Internal Auth email for phone-only accounts. */
@@ -285,13 +285,13 @@ export const handleAuthPhone = async (req: any, res: any) => {
         return res.status(400).json({ error: 'Enter your first and last name.' });
       }
 
-      const providedEmail = String(body.email || '').trim().toLowerCase();
-      if (providedEmail) {
-        const { signupEmailProblem } = await import('./signupVerification.js');
-        const problem = await signupEmailProblem(providedEmail);
-        if (problem) return res.status(400).json({ error: problem });
+      if (!isValidSignupPhone(body.phone)) {
+        return res.status(400).json({ error: 'Enter a valid mobile number.' });
       }
-      const email = providedEmail || phoneEmailFor(e164);
+      const email = String(body.email || '').trim().toLowerCase();
+      const { signupEmailProblem } = await import('./signupVerification.js');
+      const problem = await signupEmailProblem(email);
+      if (problem) return res.status(400).json({ error: problem });
       const fullName = `${firstName} ${lastName}`.trim();
 
       const { data: existingPhone } = await supabaseAdmin

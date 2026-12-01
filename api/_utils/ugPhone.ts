@@ -49,6 +49,14 @@ export function toE164Intl(raw: unknown, defaultCountry: string = 'UG'): string 
   try {
     const parsed = parsePhoneNumberFromString(s.replace(/^00/, '+'), (defaultCountry || 'UG') as any);
     if (parsed && parsed.isValid()) return parsed.number;
+    if (s.length === 10 && /^[2-9]\d+$/.test(s)) {
+      const northAmerican = parsePhoneNumberFromString(`+1${s}`);
+      if (northAmerican?.isValid()) return northAmerican.number;
+    }
+    if (/^[1-9]\d+$/.test(s)) {
+      const international = parsePhoneNumberFromString(`+${s}`);
+      if (international?.isValid()) return international.number;
+    }
   } catch {
     /* fall through to the older rules */
   }
@@ -69,6 +77,14 @@ export function toE164Intl(raw: unknown, defaultCountry: string = 'UG'): string 
   if (d.length === 10) return `+1${d}`;
   if (d.length === 11 && d.startsWith('1')) return `+${d}`;
   return d.length >= 11 ? ok(d) : null;
+}
+
+/** New registrations must supply a valid number. Existing sign-ins retain legacy formats. */
+export function isValidSignupPhone(raw: unknown): boolean {
+  const text = String(raw ?? '').trim();
+  if (!/^\+?[\d(). -]+$/.test(text)) return false;
+  const number = toE164Intl(text);
+  return Boolean(number && parsePhoneNumberFromString(number)?.isValid());
 }
 
 /** True for a full Ugandan number (+256 and 9 more digits). */

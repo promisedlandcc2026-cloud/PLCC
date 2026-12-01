@@ -227,9 +227,14 @@ describe('text-code sign-in and sign-up', () => {
     const noName = await call({ action: 'verify', purpose: 'signup', phone: '617-555-0199', code: '123456' });
     assert.equal(noName.statusCode, 400);
     await call({ action: 'request', purpose: 'signup', phone: '617-555-0199' });
-    const ok = await call({ action: 'verify', purpose: 'signup', phone: '617-555-0199', code: '123456', first_name: 'Ruth', last_name: 'Ama' });
+    const details = { action: 'verify', purpose: 'signup', phone: '617-555-0199', code: '123456', first_name: 'Ruth', last_name: 'Ama' };
+    const missingEmail = await call(details);
+    assert.equal(missingEmail.statusCode, 400);
+    assert.match(missingEmail.body.error, /email address/i);
+    await call({ action: 'request', purpose: 'signup', phone: '617-555-0199' });
+    const ok = await call({ ...details, email: 'applicant@gmail.com' });
     assert.equal(ok.statusCode, 200);
-    const user = db.users.find((u) => u.email === '16175550199@phone.awcvault.invalid');
+    const user = db.users.find((u) => u.email === 'applicant@gmail.com');
     assert.ok(user);
     assert.equal(user.role, 'PENDING');
     assert.equal(user.verified_phone, '+16175550199');

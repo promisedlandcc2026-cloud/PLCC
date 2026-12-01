@@ -2,7 +2,7 @@
  * International phone numbers: Uganda by default, members abroad by country or +code.
  * Run: npx tsx scripts/phone-intl-smoke.ts
  */
-import { formatPhoneForDisplay, isUgandanE164, toE164Intl } from '../api/_utils/ugPhone';
+import { formatPhoneForDisplay, isValidSignupPhone, isUgandanE164, toE164Intl } from '../api/_utils/ugPhone';
 import { joinPhone, splitPhone, isValidPhone } from '../components/common/PhoneInput';
 
 let failed = 0;
@@ -21,8 +21,14 @@ check('00 prefix', toE164Intl('00256780914274'), '+256780914274');
 check('Kenya with +254', toE164Intl('+254 712 345678'), '+254712345678');
 check('Kenya local with country picked', toE164Intl('0712 345678', 'KE'), '+254712345678');
 check('UK with +44', toE164Intl('+44 7911 123456'), '+447911123456');
+check('Uganda country code without plus', toE164Intl('256780914274'), '+256780914274');
+check('UK country code without plus', toE164Intl('447911123456'), '+447911123456');
+check('Denmark 10 digits with country code', toE164Intl('4520123456'), '+4520123456');
 check('US with +1', toE164Intl('+1 (617) 555-0123'), '+16175550123');
 check('older US 10-digit still resolves', toE164Intl('(508) 555-1234'), '+15085551234');
+check('signup accepts a local mobile', isValidSignupPhone('0772557842'), true);
+check('signup rejects a missing phone', isValidSignupPhone(''), false);
+check('signup rejects an invalid mobile', isValidSignupPhone('1234567890'), false);
 check('empty', toE164Intl(''), null);
 check('too short', toE164Intl('12345'), null);
 check('isUgandanE164', isUgandanE164('+256780914274'), true);
