@@ -1,3 +1,4 @@
+import { isInviteOnlyPrayerChannel, isPrayerInviteHost } from './kaLinkGatherings.js';
 import { signupEmailProblem, saveSignupVerification } from './signupVerification.js';
 import { loadKaLinkProfileAvatars } from './kaLinkProfileAvatars.js';
 
@@ -4323,6 +4324,10 @@ const handleCommunity = async (req: any, res: any) => {
     let plccRightsMemo: Promise<PlccRights> | null = null;
     const myPlccRights = () => (plccRightsMemo ??= fetchPlccRights(supabaseAdmin, authUserId));
     const isStandingKaLinkMod = async () => (await myPlccRights()).kaLinkModerator;
+    const isVoiceAdminForChannel = async (name: string | null | undefined) =>
+        isBroadChatAdmin(authRole) ||
+        (isInviteOnlyPrayerChannel(name) && isPrayerInviteHost(authUserId)) ||
+        (await isStandingKaLinkMod());
     const authDisplayName =
         String(auth.user.name || '').trim() ||
         String(auth.user.email || '').split('@')[0] ||
@@ -5299,7 +5304,7 @@ const handleCommunity = async (req: any, res: any) => {
                     visibility: normalizeVisibility(gate.channel),
                     isChannelModerator: isMod,
                     isChannelCreator: isCreator,
-                    isBroadAdmin: isBroadChatAdmin(authRole) || (await isStandingKaLinkMod()),
+                    isBroadAdmin: await isVoiceAdminForChannel(gate.channel.name),
                     allowDm: normalizeVisibility(gate.channel) === 'dm',
                 });
                 if (voiceDecision.ok === false) {
@@ -5602,6 +5607,9 @@ const handleCommunity = async (req: any, res: any) => {
                 }
                 const name = String(req.body?.name || '').trim();
                 if (!name) return res.status(400).json({ ok: false, error: 'Channel name is required' });
+                if (isInviteOnlyPrayerChannel(name) && !isPrayerInviteHost(authUserId)) {
+                    return res.status(403).json({ ok: false, error: 'Only designated prayer hosts can create a prayer channel.' });
+                }
 
                 // Default remains open for backward compatibility when channelType omitted
                 const kind =
@@ -5847,6 +5855,9 @@ const handleCommunity = async (req: any, res: any) => {
                 if (!cid) return res.status(400).json({ ok: false, error: 'channelId is required' });
                 const channel = await fetchChannel(supabaseAdmin, cid);
                 if (!channel) return res.status(404).json({ ok: false, error: 'Channel not found' });
+                if (isInviteOnlyPrayerChannel(channel.name) && !isPrayerInviteHost(authUserId)) {
+                    return res.status(403).json({ ok: false, error: 'Only designated prayer hosts can invite members to this channel.' });
+                }
                 const mayManage = await canManageChannelMembers(
                     supabaseAdmin,
                     channel,
@@ -6399,7 +6410,7 @@ const handleCommunity = async (req: any, res: any) => {
                     visibility: normalizeVisibility(gate.channel),
                     isChannelModerator: isMod,
                     isChannelCreator: isCreator,
-                    isBroadAdmin: isBroadChatAdmin(authRole) || (await isStandingKaLinkMod()),
+                    isBroadAdmin: await isVoiceAdminForChannel(gate.channel.name),
                     allowDm: normalizeVisibility(gate.channel) === 'dm',
                 });
                 if (voiceDecision.ok === false) {
@@ -7029,7 +7040,7 @@ const handleCommunity = async (req: any, res: any) => {
                     visibility: normalizeVisibility(gate.channel),
                     isChannelModerator: isMod,
                     isChannelCreator: isCreator,
-                    isBroadAdmin: isBroadChatAdmin(authRole) || (await isStandingKaLinkMod()),
+                    isBroadAdmin: await isVoiceAdminForChannel(gate.channel.name),
                     allowDm: normalizeVisibility(gate.channel) === 'dm',
                 });
                 if (voiceDecision.ok === false) {
@@ -7109,7 +7120,7 @@ const handleCommunity = async (req: any, res: any) => {
                     visibility: normalizeVisibility(gate.channel),
                     isChannelModerator: isMod,
                     isChannelCreator: isCreator,
-                    isBroadAdmin: isBroadChatAdmin(authRole) || (await isStandingKaLinkMod()),
+                    isBroadAdmin: await isVoiceAdminForChannel(gate.channel.name),
                     allowDm: normalizeVisibility(gate.channel) === 'dm',
                 });
                 if (voiceDecision.ok === false) {
@@ -7190,7 +7201,7 @@ const handleCommunity = async (req: any, res: any) => {
                     visibility: normalizeVisibility(gate.channel),
                     isChannelModerator: isMod,
                     isChannelCreator: isCreator,
-                    isBroadAdmin: isBroadChatAdmin(authRole) || (await isStandingKaLinkMod()),
+                    isBroadAdmin: await isVoiceAdminForChannel(gate.channel.name),
                     allowDm: normalizeVisibility(gate.channel) === 'dm',
                 });
                 if (voiceDecision.ok === false) {
@@ -7263,7 +7274,7 @@ const handleCommunity = async (req: any, res: any) => {
                     visibility: normalizeVisibility(gate.channel),
                     isChannelModerator: isMod,
                     isChannelCreator: isCreator,
-                    isBroadAdmin: isBroadChatAdmin(authRole) || (await isStandingKaLinkMod()),
+                    isBroadAdmin: await isVoiceAdminForChannel(gate.channel.name),
                     allowDm: normalizeVisibility(gate.channel) === 'dm',
                 });
                 if (voiceDecision.ok === false) {
@@ -7398,7 +7409,7 @@ const handleCommunity = async (req: any, res: any) => {
                                 visibility: normalizeVisibility(gate.channel),
                                 isChannelModerator: String(m?.role || '').toLowerCase() === 'moderator',
                                 isChannelCreator: String(gate.channel.created_by || '') === String(authUserId),
-                                isBroadAdmin: isBroadChatAdmin(authRole) || (await isStandingKaLinkMod()),
+                                isBroadAdmin: await isVoiceAdminForChannel(gate.channel.name),
                                 allowDm: false,
                             });
                             const lkSongs = getLiveKitServerConfig();
@@ -7625,7 +7636,7 @@ const handleCommunity = async (req: any, res: any) => {
                     visibility: normalizeVisibility(gate.channel),
                     isChannelModerator: String(recMembership?.role || '').toLowerCase() === 'moderator',
                     isChannelCreator: String(gate.channel.created_by || '') === String(authUserId),
-                    isBroadAdmin: isBroadChatAdmin(authRole) || (await isStandingKaLinkMod()),
+                    isBroadAdmin: await isVoiceAdminForChannel(gate.channel.name),
                     allowDm: false,
                 });
                 if (recVoice.ok === false) return res.status(recVoice.status).json({ ok: false, error: recVoice.error });
@@ -7810,7 +7821,7 @@ const handleCommunity = async (req: any, res: any) => {
                         visibility: normalizeVisibility(gate.channel),
                         isChannelModerator: String(membership?.role || '').toLowerCase() === 'moderator',
                         isChannelCreator: String(gate.channel.created_by || '') === String(authUserId),
-                        isBroadAdmin: isBroadChatAdmin(authRole) || (await isStandingKaLinkMod()),
+                        isBroadAdmin: await isVoiceAdminForChannel(gate.channel.name),
                         allowDm: false,
                     });
                     if (decision.ok === false) return { ok: false as const, status: decision.status, error: decision.error };
@@ -7860,7 +7871,7 @@ const handleCommunity = async (req: any, res: any) => {
                     visibility: normalizeVisibility(gate.channel),
                     isChannelModerator: String(membership?.role || '').toLowerCase() === 'moderator',
                     isChannelCreator: String(gate.channel.created_by || '') === String(authUserId),
-                    isBroadAdmin: isBroadChatAdmin(authRole) || (await isStandingKaLinkMod()),
+                    isBroadAdmin: await isVoiceAdminForChannel(gate.channel.name),
                     allowDm: normalizeVisibility(gate.channel) === 'dm',
                 });
                 if (voiceDecision.ok === false) {

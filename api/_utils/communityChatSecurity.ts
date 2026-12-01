@@ -6,7 +6,7 @@
  * Phase 2A invariants preserved: never trust client user_id; leadership never open.
  */
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { guestGatheringKey } from './kaLinkGatherings.js';
+import { guestGatheringKey, isInviteOnlyPrayerChannel, isPrayerInviteHost } from './kaLinkGatherings.js';
 import { fetchPlccRights } from './plccRights.js';
 import { courtesyName } from '../../lib/courtesyName.js';
 
@@ -73,6 +73,7 @@ export function asParticipantIds(participants: unknown): string[] {
 }
 
 export function normalizeVisibility(channel: ChatChannelRow | null | undefined): string {
+  if (channel && channel.visibility !== 'dm' && isInviteOnlyPrayerChannel(channel.name)) return 'private';
   const v = String(channel?.visibility || '').toLowerCase().trim();
   if (v) return v;
   const type = String(channel?.type || 'public').toLowerCase();
@@ -214,7 +215,7 @@ export function canAccessChannelSync(
 
   // Invite-only private: membership required (no role shortcut)
   if (vis === 'private') {
-    return isMember;
+    return isMember || (isInviteOnlyPrayerChannel(channel.name) && isPrayerInviteHost(userId));
   }
 
   if (
@@ -810,6 +811,7 @@ export function canManageChannelMembersSync(
 ): boolean {
   if (!channel || !userId) return false;
   if (isManageMembersBlockedChannel(channel)) return false;
+  if (isInviteOnlyPrayerChannel(channel.name) && isPrayerInviteHost(userId)) return true;
 
   if (isRestrictedMinistryChannel(channel)) {
     return hasMinistryAccess(opts?.userRole, opts?.membershipRole);
@@ -844,6 +846,7 @@ export async function canManageChannelMembers(
 ): Promise<boolean> {
   if (!channel || !userId) return false;
   if (isManageMembersBlockedChannel(channel)) return false;
+  if (isInviteOnlyPrayerChannel(channel.name) && isPrayerInviteHost(userId)) return true;
 
   if (isRestrictedMinistryChannel(channel)) {
     return canAccessChannel(channel, userId, { supabase, userRole });
