@@ -38,6 +38,8 @@ export const ATTENDANCE_SESSION_TYPE_OPTIONS: {
   { value: 'serve', label: 'Serve' },
   { value: 'bible_study', label: 'Bible Study' },
   { value: 'kids', label: 'Kids' },
+  { value: 'teens', label: 'Teens' },
+  { value: 'adults', label: 'Adults' },
   { value: 'other', label: 'Other' },
 ];
 

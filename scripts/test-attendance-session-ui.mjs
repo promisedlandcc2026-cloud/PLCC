@@ -176,12 +176,14 @@ describe('attendance session UI A–AQ', async () => {
       serve: 'Serve',
       bible_study: 'Bible Study',
       kids: 'Kids',
+      teens: 'Teens',
+      adults: 'Adults',
       other: 'Other',
     };
     for (const [k, v] of Object.entries(expected)) {
       assert.equal(typeLabel(k), v);
     }
-    assert.equal(ATTENDANCE_SESSION_TYPE_OPTIONS.length, 6);
+    assert.equal(ATTENDANCE_SESSION_TYPE_OPTIONS.length, 8);
   });
 
   it('M: status labels', () => {

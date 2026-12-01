@@ -15,6 +15,8 @@ const SESSION_LABELS: Record<string, string> = {
   event: 'Event',
   serve: 'Serve',
   bible_study: 'Bible Study',
+  teens: 'Teens',
+  adults: 'Adults',
   kids: 'Kids',
   other: 'Gathering',
 };
