@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
+    ArrowLeft,
     Building2,
     X,
     Bell,
@@ -57,15 +58,20 @@ const NotificationDrawer: React.FC<NotificationDrawerProps> = ({ isOpen, onClose
     const [items, setItems] = useState<InboxItem[]>([]);
     const [loading, setLoading] = useState(false);
     const [markingAll, setMarkingAll] = useState(false);
+    const [selected, setSelected] = useState<InboxItem | null>(null);
     const [card, setCard] = useState<InboxItem | null>(null);
     const panelRef = useRef<HTMLDivElement>(null);
 
     useEffect(() => {
         setItems([]);
+        setSelected(null);
     }, [userId]);
 
     useEffect(() => {
-        if (!isOpen) return;
+        if (!isOpen) {
+            setSelected(null);
+            return;
+        }
         if (!userId) {
             setItems([]);
             return;
@@ -101,7 +107,9 @@ const NotificationDrawer: React.FC<NotificationDrawerProps> = ({ isOpen, onClose
         if (!isOpen) return;
 
         const onKeyDown = (e: KeyboardEvent) => {
-            if (e.key === 'Escape') onClose();
+            if (e.key !== 'Escape') return;
+            if (selected) setSelected(null);
+            else onClose();
         };
 
         const onPointerDown = (e: MouseEvent | TouchEvent) => {
@@ -124,7 +132,7 @@ const NotificationDrawer: React.FC<NotificationDrawerProps> = ({ isOpen, onClose
             document.removeEventListener('mousedown', onPointerDown);
             document.removeEventListener('touchstart', onPointerDown);
         };
-    }, [isOpen, onClose]);
+    }, [isOpen, onClose, selected]);
 
     const markRead = async (id: string) => {
         try {
@@ -289,8 +297,36 @@ const NotificationDrawer: React.FC<NotificationDrawerProps> = ({ isOpen, onClose
     );
 
     const body = (
-        <div className="flex-1 overflow-y-auto overscroll-contain awc-notif-scroll bg-white">
-            {loading ? (
+        <div key={selected?.id ?? 'inbox'} className="flex-1 overflow-y-auto overscroll-contain awc-notif-scroll bg-white">
+            {selected ? (
+                <article className="space-y-3 px-5 py-4">
+                    <button
+                        type="button"
+                        onClick={() => setSelected(null)}
+                        className="inline-flex min-h-10 items-center gap-2 text-sm font-semibold text-burgundy hover:underline"
+                    >
+                        <ArrowLeft size={16} aria-hidden />
+                        Back to notifications
+                    </button>
+                    <h3 className="break-words text-lg font-bold text-[#0d1a14]">{selected.title}</h3>
+                    {selected.body && (
+                        <p className="whitespace-pre-wrap break-words text-sm leading-relaxed text-gray-700">{selected.body}</p>
+                    )}
+                    {selected.link && (
+                        <button
+                            type="button"
+                            onClick={() => {
+                                if (!selected.link) return;
+                                navigate(selected.link);
+                                onClose();
+                            }}
+                            className="inline-flex min-h-10 items-center rounded-lg bg-burgundy px-4 text-sm font-semibold text-white"
+                        >
+                            {selected.link === '/dashboard' ? 'Open Canaan News' : 'Open related page'}
+                        </button>
+                    )}
+                </article>
+            ) : loading ? (
                 <div className="flex flex-col items-center justify-center py-14 gap-2 text-gray-400">
                     <Loader2 size={20} className="animate-spin text-burgundy" />
                     <span className="text-xs font-medium">Loading…</span>
@@ -311,14 +347,18 @@ const NotificationDrawer: React.FC<NotificationDrawerProps> = ({ isOpen, onClose
                             <li key={item.id} className="px-1.5">
                                 <button
                                     type="button"
-                                    onClick={async () => {
-                                        if (unread) await markRead(item.id);
+                                    onClick={() => {
+                                        if (unread) void markRead(item.id);
                                         // Birthday / anniversary from the Pastor opens as a card.
                                         if (item.type === 'celebration') {
                                             setCard(item);
                                             return;
                                         }
-                                        if (item.link) navigate(item.link);
+                                        if (item.type === 'announcement' || !item.link) {
+                                            setSelected(item);
+                                            return;
+                                        }
+                                        navigate(item.link);
                                         onClose();
                                     }}
                                     className={`w-full text-left cursor-pointer px-3 py-3.5 flex items-start gap-2.5 rounded-xl transition-colors border-l-2 ${
