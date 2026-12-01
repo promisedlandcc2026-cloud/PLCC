@@ -327,7 +327,7 @@ export async function sendPhoneOtp(phone: string, purpose: 'signin' | 'signup' =
 export async function verifyPhoneOtp(
   phone: string,
   token: string,
-  signup?: { firstName: string; lastName: string; email?: string }
+  signup?: { firstName: string; lastName: string; email: string }
 ) {
   if (!supabaseAuth) throw new Error('Supabase client not initialized');
   const cleanToken = String(token || '').replace(/\D/g, '').trim();
@@ -340,7 +340,7 @@ export async function verifyPhoneOtp(
     phone,
     code: cleanToken,
     ...(signup
-      ? { first_name: signup.firstName, last_name: signup.lastName, email: signup.email || '' }
+      ? { first_name: signup.firstName, last_name: signup.lastName, email: signup.email }
       : {}),
   });
   if (!json.access_token) {
@@ -357,24 +357,6 @@ export async function verifyPhoneOtp(
 }
 
 // ─── Password Auth ──────────────────────────────────────────────────────────
-
-export async function validateSignupEmail(email: string): Promise<void> {
-  await proxyAuthOtp({ action: 'validate-signup-email', email: normalizeAuthEmail(email) });
-}
-
-/** Create a new user with email, password, and metadata. */
-export async function signUpWithPassword(email: string, pass: string, metadata: any) {
-  if (!supabaseAuth) throw new Error('Supabase client not initialized');
-  const { data, error } = await supabaseAuth.auth.signUp({
-    email: normalizeAuthEmail(email),
-    password: pass,
-    options: {
-      data: metadata,
-    },
-  });
-  if (error) throw new Error(error.message);
-  return data;
-}
 
 /** Sign in with existing email and password. */
 export async function signInWithPassword(email: string, pass: string) {
@@ -425,13 +407,13 @@ export async function signInWithPhonePassword(phone: string, password: string) {
   });
 }
 
-/** Create an account with phone + password. Email is optional. */
+/** Create an account with phone + password. Requires an email address. */
 export async function signUpWithPhone(opts: {
   phone: string;
   password: string;
   firstName: string;
   lastName: string;
-  email?: string;
+  email: string;
 }) {
   const json = await proxyAuthPhone({
     action: 'signup',
@@ -439,7 +421,7 @@ export async function signUpWithPhone(opts: {
     password: opts.password,
     first_name: opts.firstName,
     last_name: opts.lastName,
-    email: opts.email || '',
+    email: opts.email,
   });
   return applySessionFromTokens({
     access_token: json.access_token,
@@ -450,10 +432,10 @@ export async function signUpWithPhone(opts: {
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
-/** Loosely check if a string looks like a phone number (starts with + or digit). */
+/** Recognize phone input without treating email addresses as phone numbers. */
 export function isPhoneNumber(value: string): boolean {
   const v = sanitizeAuthIdentifier(value);
-  return /^[+\d]/.test(v) && v.replace(/\D/g, '').length >= 7;
+  return /^\+?[\d(). -]+$/.test(v) && v.replace(/\D/g, '').length >= 7;
 }
 
 /** Normalise phone to E.164. Ugandan numbers (0772 123456) become +256…; US 10-digit numbers +1… */
