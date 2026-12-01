@@ -31,6 +31,8 @@ import {
   dollarsToCents,
   entryLeftCents,
   formatCents,
+  fundraiserGoalCents,
+  type GoalCurrency,
   paymentMethodLabel,
   type ChargeBreakdown,
   type FundraiserSummary,
@@ -151,6 +153,59 @@ function MoneyInput(props: { value: string; onChange: (v: string) => void; place
   );
 }
 
+function GoalInput({
+  amount, currency, rate, onAmount, onCurrency, onRate,
+}: {
+  amount: string;
+  currency: GoalCurrency;
+  rate: string;
+  onAmount: (value: string) => void;
+  onCurrency: (value: GoalCurrency) => void;
+  onRate: (value: string) => void;
+}) {
+  const converted = fundraiserGoalCents(amount, currency, rate);
+  return (
+    <div className="space-y-2">
+      <div className="grid grid-cols-[minmax(0,1fr)_6rem] gap-2">
+        <label className="flex flex-col gap-1.5 text-[13px] font-semibold">
+          Goal (optional)
+          <input value={amount} onChange={(e) => onAmount(e.target.value)} inputMode="decimal"
+            placeholder={currency === 'UGX' ? '10,000,000' : '2,318.73'} className={fieldCls} />
+        </label>
+        <label className="flex flex-col gap-1.5 text-[13px] font-semibold">
+          Currency
+          <select value={currency} onChange={(e) => onCurrency(e.target.value as GoalCurrency)} className={fieldCls}>
+            <option value="UGX">UGX</option>
+            <option value="USD">USD</option>
+          </select>
+        </label>
+      </div>
+      {currency === 'USD' && (
+        <>
+          <label className="flex flex-col gap-1.5 text-[13px] font-semibold">
+            Exchange rate (UGX per USD)
+            <input type="number" min="0" step="any" inputMode="decimal" value={rate}
+              onChange={(e) => onRate(e.target.value)} className={fieldCls} />
+          </label>
+          <p className="text-xs" aria-live="polite">
+            {converted != null && Number.isSafeInteger(converted)
+              ? `Goal in Ugandan shillings: ${formatCents(converted)}`
+              : 'Enter your exchange rate to preview the goal in Ugandan shillings.'}
+          </p>
+        </>
+      )}
+    </div>
+  );
+}
+
+function goalError(goal: number | null, currency: GoalCurrency, rate: string): string | null {
+  if (goal == null) return null;
+  if (currency === 'USD' && (!Number.isFinite(Number(rate)) || Number(rate) <= 0)) {
+    return 'Enter a positive exchange rate in UGX per USD.';
+  }
+  return Number.isSafeInteger(goal) && goal >= 0 ? null : 'Enter a valid goal amount.';
+}
+
 function MethodSelect(props: { value: string; onChange: (v: string) => void }) {
   return (
     <select value={props.value} onChange={(e) => props.onChange(e.target.value)} className={fieldCls}>
@@ -238,6 +293,8 @@ const FundraisersPage: React.FC = () => {
   const [showAccess, setShowAccess] = useState(false);
   const [newTitle, setNewTitle] = useState('');
   const [newGoal, setNewGoal] = useState('');
+  const [newCurrency, setNewCurrency] = useState<GoalCurrency>('UGX');
+  const [newRate, setNewRate] = useState('');
   const [newStart, setNewStart] = useState(today());
 
   const flash = (msg: string) => {
@@ -317,8 +374,9 @@ const FundraisersPage: React.FC = () => {
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newTitle.trim()) return setError('Give the fundraiser a name, such as 2nd Floor Building Fund.');
-    const goal = newGoal.trim() ? dollarsToCents(newGoal) : null;
-    if (goal != null && !Number.isFinite(goal)) return setError('Enter a valid goal amount.');
+    const goal = fundraiserGoalCents(newGoal, newCurrency, newRate);
+    const problem = goalError(goal, newCurrency, newRate);
+    if (problem) return setError(problem);
     setBusy(true);
     setError(null);
     try {
@@ -328,6 +386,8 @@ const FundraisersPage: React.FC = () => {
       setShowCreate(false);
       setNewTitle('');
       setNewGoal('');
+      setNewCurrency('UGX');
+      setNewRate('');
       setTab('settings');
       flash('Fundraiser created. Add your fun charges and link the Firstfruits fund in Settings.');
     } catch (err: any) {
@@ -401,10 +461,8 @@ const FundraisersPage: React.FC = () => {
             Name
             <input value={newTitle} onChange={(e) => setNewTitle(e.target.value)} placeholder="2nd Floor Building Fund" className={fieldCls} />
           </label>
-          <label className={labelCls}>
-            Goal (optional)
-            <MoneyInput value={newGoal} onChange={setNewGoal} placeholder="50,000" />
-          </label>
+          <GoalInput amount={newGoal} currency={newCurrency} rate={newRate}
+            onAmount={setNewGoal} onCurrency={setNewCurrency} onRate={setNewRate} />
           <label className={labelCls}>
             Start date
             <input type="date" value={newStart} onChange={(e) => setNewStart(e.target.value)} className={fieldCls} />
@@ -652,11 +710,15 @@ function CalculatorCard(props: {
   const [editing, setEditing] = useState(false);
   const [title, setTitle] = useState(f.title);
   const [goal, setGoal] = useState(f.goal_amount_cents ? (f.goal_amount_cents / 100).toFixed(2) : '');
+  const [currency, setCurrency] = useState<GoalCurrency>('UGX');
+  const [rate, setRate] = useState('');
   const [start, setStart] = useState(f.start_date);
   const [notes, setNotes] = useState(f.notes || '');
   useEffect(() => {
     setTitle(f.title);
     setGoal(f.goal_amount_cents ? (f.goal_amount_cents / 100).toFixed(2) : '');
+    setCurrency('UGX');
+    setRate('');
     setStart(f.start_date);
     setNotes(f.notes || '');
     setEditing(false);
@@ -667,8 +729,9 @@ function CalculatorCard(props: {
 
   const save = async (e: React.FormEvent) => {
     e.preventDefault();
-    const goalCents = goal.trim() ? dollarsToCents(goal) : null;
-    if (goalCents != null && !Number.isFinite(goalCents)) return props.onError('Enter a valid goal amount.');
+    const goalCents = fundraiserGoalCents(goal, currency, rate);
+    const problem = goalError(goalCents, currency, rate);
+    if (problem) return props.onError(problem);
     const ok = await onRun(
       () => post('update', { fundraiserId: f.id, title, goalAmountCents: goalCents, startDate: start, notes }),
       'Details saved.'
@@ -739,10 +802,10 @@ function CalculatorCard(props: {
             Name
             <input value={title} onChange={(e) => setTitle(e.target.value)} className={fieldCls} />
           </label>
-          <label className="flex flex-col gap-1.5 text-[13px] font-semibold text-[#E2D5C7]">
-            Goal (optional)
-            <MoneyInput value={goal} onChange={setGoal} placeholder="No goal" />
-          </label>
+          <div className="text-[#E2D5C7]">
+            <GoalInput amount={goal} currency={currency} rate={rate}
+              onAmount={setGoal} onCurrency={setCurrency} onRate={setRate} />
+          </div>
           <label className="flex flex-col gap-1.5 text-[13px] font-semibold text-[#E2D5C7]">
             Start date
             <input type="date" value={start} onChange={(e) => setStart(e.target.value)} className={fieldCls} />

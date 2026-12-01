@@ -691,7 +691,7 @@ export async function handleFundraisers(req: any, res: any, injected?: Partial<F
       const title = cleanText(body.title, 120);
       if (!title) return fail(res, 400, 'Give the fundraiser a name, such as 2nd Floor Building Fund.');
       const goal = body.goalAmountCents == null || body.goalAmountCents === '' ? null : cents(body.goalAmountCents);
-      if (goal != null && !validCents(goal, { allowZero: true })) return fail(res, 400, 'Enter a valid goal amount.');
+      if (goal != null && (!Number.isSafeInteger(goal) || goal < 0)) return fail(res, 400, 'Enter a valid goal amount.');
       const { data, error } = await db
         .from('fundraisers')
         .insert({
@@ -747,7 +747,7 @@ export async function handleFundraisers(req: any, res: any, injected?: Partial<F
       }
       if (body.goalAmountCents !== undefined) {
         const goal = body.goalAmountCents == null || body.goalAmountCents === '' ? null : cents(body.goalAmountCents);
-        if (goal != null && !validCents(goal, { allowZero: true })) return fail(res, 400, 'Enter a valid goal amount.');
+        if (goal != null && (!Number.isSafeInteger(goal) || goal < 0)) return fail(res, 400, 'Enter a valid goal amount.');
         patch.goal_amount_cents = goal;
       }
       if (body.notes !== undefined) patch.notes = cleanText(body.notes);

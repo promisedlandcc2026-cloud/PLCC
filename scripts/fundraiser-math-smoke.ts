@@ -8,6 +8,7 @@ import {
   balancesByPerson,
   chargeBreakdown,
   dollarsToCents,
+  fundraiserGoalCents,
   summarizeFundraiser,
   type FundraiserEntryLike,
 } from '../lib/fundraiserMath';
@@ -20,6 +21,11 @@ function ok(cond: boolean, name: string, detail?: unknown) {
     console.error(`FAIL ${name}`, detail ?? '');
   }
 }
+
+ok(fundraiserGoalCents('10,000,000', 'UGX', '') === 1_000_000_000, 'large UGX goal keeps the entered amount');
+ok(fundraiserGoalCents('2,318.73', 'USD', '4312.7057') === 1_000_000_000, 'USD goal converts to whole shillings');
+ok(Number.isNaN(fundraiserGoalCents('100', 'USD', '')), 'USD goal requires a rate');
+ok(fundraiserGoalCents('', 'USD', '') === null, 'goal stays optional');
 
 const e = (p: Partial<FundraiserEntryLike> & Pick<FundraiserEntryLike, 'id' | 'kind'>): FundraiserEntryLike => ({
   source_type: 'member',
