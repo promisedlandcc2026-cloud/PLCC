@@ -311,7 +311,6 @@ export const PATH_PERMISSIONS: Record<string, Role[]> = {
   '/admin/users': [Role.SUPER_ADMIN],
   // Leaders only (Admin / Pastor / Super Admin pass the check above).
   '/reports': [Role.ADMIN, Role.PASTOR],
-  '/admin/servant-keeper': [Role.ADMIN, Role.PASTOR],
   '/admin/vault-repair': [Role.SUPER_ADMIN],
   '/admin/organization': [Role.ADMIN, Role.PASTOR],
   '/admin/audit': [Role.ADMIN, Role.PASTOR],

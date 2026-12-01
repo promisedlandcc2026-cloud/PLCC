@@ -13,5 +13,4 @@ Shared auth: [`../_utils/auth.ts`](../_utils/auth.ts)
 Shared schemas: [`../_utils/schemas.ts`](../_utils/schemas.ts)
 
 Entrypoints (count toward the function limit):
-- [`../vault.ts`](../vault.ts) — main API (all `/api/*` except Servant Keeper)
-- [`../servant-keeper.ts`](../servant-keeper.ts) — SK CSV import/export
+- [`../vault.ts`](../vault.ts) — main API

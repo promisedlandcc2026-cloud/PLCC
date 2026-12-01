@@ -12,10 +12,6 @@
             "maxDuration": 30,
             "includeFiles": "api/**"
         },
-        "api/servant-keeper.ts": {
-            "maxDuration": 30,
-            "includeFiles": "api/**"
-        },
         "api/integrations/rhemanotes/members.ts": {
             "maxDuration": 30,
             "includeFiles": "api/**"
@@ -72,10 +68,6 @@
         {
             "source": "/ka-link-workspace",
             "destination": "/"
-        },
-        {
-            "source": "/api/servant-keeper",
-            "destination": "/api/servant-keeper"
         },
         {
             "source": "/api/integrations/rhemanotes/members",

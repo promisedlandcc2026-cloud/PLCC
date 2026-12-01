@@ -92,7 +92,6 @@ const PoliciesPage: React.FC = () => {
       description: 'Connect with external systems and manage data sync.',
       icon: <GraduationCap className="text-gold" size={24} />,
       items: [
-        { name: 'Servant Keeper 8 Integration', type: 'Guide', path: '/docs/guides/HowTo_Servant_Keeper_Integration.md' },
       ]
     },
     {

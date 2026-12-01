@@ -116,7 +116,6 @@ import KaLinkMusicPage from './pages/admin/KaLinkMusic';
 import { PrivacyPage, TermsPage } from './pages/legal/LegalPage';
 import ReportsLibraryPage from './pages/admin/Reports';
 import PoliciesPage from './pages/admin/Policies';
-import ServantKeeperIntegration from './pages/admin/ServantKeeperIntegration';
 import ConsentManagement from './pages/admin/ConsentManagement';
 import SettingsHub from './pages/settings/SettingsHub';
 import ContactChurchPage from './pages/community/ContactChurch';
@@ -806,7 +805,6 @@ const App: React.FC = () => {
           <Route path="/admin/sign-in-problems" element={<ProtectedRoute><AppShell><SignInProblemsPage /></AppShell></ProtectedRoute>} />
           <Route path="/admin/ka-link-music" element={<ProtectedRoute><AppShell><KaLinkMusicPage /></AppShell></ProtectedRoute>} />
           <Route path="/admin/policies" element={<ProtectedRoute><AppShell><PoliciesPage /></AppShell></ProtectedRoute>} />
-          <Route path="/admin/servant-keeper" element={<ProtectedRoute><AppShell><ServantKeeperIntegration /></AppShell></ProtectedRoute>} />
           <Route path="/admin/consent-management" element={<ProtectedRoute><AppShell><ConsentManagement /></AppShell></ProtectedRoute>} />
           <Route path="/admin/organization" element={<Navigate to="/settings?tab=organization" replace />} />
           <Route path="/reports" element={<ProtectedRoute><AppShell><ReportsLibraryPage /></AppShell></ProtectedRoute>} />

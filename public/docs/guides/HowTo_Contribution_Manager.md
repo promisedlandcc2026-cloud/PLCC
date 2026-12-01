@@ -6,7 +6,7 @@
 ---
 
 ## What You'll Learn
-How to create a giving batch for a service date, enter gifts (name → amount → account), keep an entry log, and post batches from Contribution Manager—similar to the Servant Keeper Contribution Manager workflow.
+How to create a giving batch for a service date, enter gifts (name → amount → account), keep an entry log, and post batches from Contribution Manager.
 
 ---
 
@@ -66,7 +66,6 @@ Path: `/#/finance/contribution-manager`
 
 ## Part 1: Create a Batch for That Day’s Date
 
-*(Like Servant Keeper → Batches → Add → Save)*
 
 **Step 1:** On **Batches**, click **New Batch**.
 
@@ -95,7 +94,6 @@ You land in **Counting Session** for that batch. The header shows **Batch Date �
 
 ## Part 3: Enter Gifts (Counting Session)
 
-This matches the Servant Keeper **Entry** flow.
 
 ### 3a. Name / Env #
 - Click **Name / Env #** and start typing any letter of a name  
@@ -133,7 +131,6 @@ Collapsed under Entry Log — use it to count bills/coins for reconciliation. It
 
 ## Part 4: Accounts (Needed for Entry)
 
-*(Like Servant Keeper Account Manager)*
 
 1. Contribution Manager → **Accounts** tab — see active funds  
 2. Or **Fund Management** / bottom link **Fund Accounts** — add or edit funds  
@@ -155,20 +152,6 @@ Posted batches move to the **Posted** filter and are locked.
 
 ---
 
-## Typical Flow (Mapped to Servant Keeper)
-
-| Servant Keeper | PLCC Canaan |
-|----------------|-----------|
-| Batches → Add → Save for that date | Contribution Manager → **New Batch** → Save & Open |
-| Unposted Batch Manager → Open by date | Batches → select date → **Open** |
-| Entry → Name/Env | Gift Entry → **Name / Env #** |
-| Entry → Amount | Gift Entry → **Amount** |
-| Entry → Account Name | Gift Entry → **Account / Fund** |
-| Save Entry | **Save Entry** → Entry Log |
-| Accounts toolbar | **Accounts** tab / Fund Management |
-| Post Batch | **Finalize & Lock** and/or CM **Post selected** |
-
----
 
 ## Troubleshooting
 
@@ -186,7 +169,6 @@ Posted batches move to the **Posted** filter and are locked.
 
 - **Counting Session Workflow SOP** — stewardship / dual-control policy  
 - **Giving Insights** — trends after gifts are recorded  
-- **Servant Keeper 8 Integration** — CSV import/export with SK  
 
 ---
 

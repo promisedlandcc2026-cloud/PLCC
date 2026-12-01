@@ -76,7 +76,7 @@ app.use('/api', async (req, res) => {
         if (!handlerPath) {
             // Match production rewrite: unknown /api/* routes go through vault
             const vaultPath = join(__dirname, 'api', 'vault.ts');
-            if (existsSync(vaultPath) && pathParts[0] !== 'servant-keeper') {
+            if (existsSync(vaultPath)) {
                 handlerPath = vaultPath;
                 console.log(`Falling back to vault handler for: ${apiPath}`);
             }

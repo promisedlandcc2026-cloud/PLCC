@@ -278,7 +278,6 @@ ADMIN / SETTINGS / REPORTS
 - Security Log: /settings?tab=security-log
 - Audit Log: /settings?tab=audit
 - Policies / Playbook: /admin/policies
-- Servant Keeper integration: /admin/servant-keeper
 - Reports & Insights: /reports
 
 ═══════════════════════════════════════
@@ -353,7 +352,6 @@ CATEGORY: Forms & Communication
 - Consent / E-Sign → (/admin/consent-management)
 
 CATEGORY: Integrations
-- Servant Keeper 8 Integration → also (/admin/servant-keeper)
 
 CATEGORY: Church Policies
 - Child Injury & Incident Policy
@@ -769,7 +767,6 @@ How do I @mention / reply / react?
 [REPORTS & ADMIN TOOLS]
 - Reports library: (/reports)
 - Policies / Playbook: (/admin/policies)
-- Servant Keeper: (/admin/servant-keeper)
 - More hub: (/more)
 
 [POLICIES & GUIDES]
