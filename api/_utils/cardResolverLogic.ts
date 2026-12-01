@@ -42,6 +42,7 @@ export const ADULT_APPROVED_ROLES = new Set([
   'VOLUNTEER',
   'GUEST',
   'MEMBER',
+  'USHER',
   'PARENT',
   'TEACHER',
   'YOUTH',

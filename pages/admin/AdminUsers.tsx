@@ -38,6 +38,7 @@ const ROLE_OPTIONS: { group: string; roles: { value: string; label: string }[] }
       { value: 'WORSHIP_TEAM', label: 'Worship Team' },
       { value: 'STAFF', label: 'Staff' },
       { value: 'SUNDAY_SCHOOL_TEACHER', label: 'Sunday School Teacher' },
+      { value: Role.USHER, label: 'Usher' },
       { value: 'VOLUNTEER', label: 'Volunteer' },
       { value: 'KIOSK', label: 'Kids Desk Kiosk' },
       { value: 'ACCOUNTANT', label: 'Accountant (Fundraisers only)' },
