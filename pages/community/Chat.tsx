@@ -13,7 +13,7 @@ import { useNav } from '../../App';
 import { GoogleGenAI } from '@google/genai';
 import NewChannelModal from '../../components/Community/NewChannelModal';
 import ManageChannelMembersModal from '../../components/Community/ManageChannelMembersModal';
-import VoiceHuddle from '../../components/Community/VoiceHuddle';
+import CallLauncher from '../../components/Community/CallLauncher';
 import HuddleAttendancePanel, {
   canViewHuddleAttendanceUi,
 } from '../../components/Community/HuddleAttendancePanel';
@@ -2303,7 +2303,7 @@ const ChatPage: React.FC = () => {
 
       {/* Phase 3B: LiveKit voice only — legacy AI huddle must stay disconnected from Community Chat. */}
       {activeChannel && canUseVoiceHuddle ? (
-        <VoiceHuddle
+        <CallLauncher
           isOpen={isVoiceHuddleOpen}
           channelId={activeChannel.id}
           channelName={activeChannel.name}

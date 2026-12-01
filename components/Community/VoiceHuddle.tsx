@@ -1,3 +1,4 @@
+import CallBanner from './CallBanner';
 import { authedFetch } from '../../lib/authedFetch';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -62,7 +63,7 @@ import {
 } from '../../lib/huddle';
 import { connectLiveKitOnce, isLiveKitQuotaError } from '../../lib/huddle/livekit';
 import { useScreenWakeLock } from '../../lib/useScreenWakeLock';
-import { useNav } from '../../App';
+import { useNav } from '../../lib/NavContext';
 import HuddleAttendancePanel, {
   canViewHuddleAttendanceUi,
 } from './HuddleAttendancePanel';
@@ -226,7 +227,11 @@ function huddleDisconnectMessage(reason?: DisconnectReason): string {
   return 'The Ka Link has ended.';
 }
 
-type VoiceHuddleProps = {
+export type VoiceHuddleProps = {
+  minimized?: boolean;
+  onMinimize?: () => void;
+  onExpand?: () => void;
+  embedTarget?: HTMLDivElement | null;
   isOpen: boolean;
   channelId: string;
   channelName: string;
@@ -926,10 +931,15 @@ const VoiceHuddle: React.FC<VoiceHuddleProps> = ({
   onClose,
   startWithCamera = false,
   onPresenceChange,
-  embedded = false,
+  embedded: embedRequested = false,
+  embedTarget,
+  minimized = false,
+  onMinimize,
+  onExpand,
   audioOnly = false,
   prayerWatch = false,
 }) => {
+  const embedded = embedRequested && (embedTarget === undefined || Boolean(embedTarget?.isConnected));
   const { userRole } = useNav();
   const canViewAttendance = canViewHuddleAttendanceUi(userRole);
   const [attendanceOpen, setAttendanceOpen] = useState(false);
@@ -3322,29 +3332,35 @@ const VoiceHuddle: React.FC<VoiceHuddleProps> = ({
       setPrimaryShare(null);
       setCameraOn(false);
       setScreenSharing(false);
-      document.body.style.overflow = '';
-      document.body.classList.remove('awc-huddle-open');
       return () => {
         mountedRef.current = false;
       };
     }
 
-    // Embedded (Prayer Watch): the page keeps scrolling so the requests stay readable.
-    if (!embedded) {
-      document.body.style.overflow = 'hidden';
-      document.body.classList.add('awc-huddle-open');
-    }
     void checkStatus();
     return () => {
       mountedRef.current = false;
-      document.body.style.overflow = '';
-      document.body.classList.remove('awc-huddle-open');
       // Channel switch or modal close — local disconnect only (never ends the room).
       void disconnectRoomRef.current();
     };
     // resetHuddleReactionState is stable; omit from deps so cleanup never re-fires mid-call.
     // eslint-disable-next-line react-hooks/exhaustive-deps -- intentional
   }, [isOpen, channelId, checkStatus]);
+
+  useEffect(() => {
+    if (!isOpen || minimized || embedded) return;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    document.body.classList.add('awc-huddle-open');
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      document.body.classList.remove('awc-huddle-open');
+    };
+  }, [isOpen, minimized, embedded]);
+
+  useEffect(() => {
+    if (minimized && presentationFocusModeRef.current !== 'off') void exitPresentationFocus();
+  }, [minimized, exitPresentationFocus]);
 
   // Unmount safety net (Strict Mode / route leave).
   useEffect(() => {
@@ -3415,6 +3431,26 @@ const VoiceHuddle: React.FC<VoiceHuddleProps> = ({
   if (!isOpen) return null;
 
   const inCall = conn === 'connected' || conn === 'reconnecting';
+  if (minimized && onExpand) {
+    return createPortal(
+      <CallBanner
+        name={prayerWatch ? 'Prayer call' : channelName}
+        participantCount={participantCount}
+        status={statusLabel}
+        connected={conn === 'connected'}
+        muted={muted}
+        error={error}
+        onToggleMute={toggleMute}
+        onExpand={onExpand}
+        onLeave={async () => {
+          if (inCall) await leaveHuddle();
+          onClose();
+        }}
+      />,
+      document.body
+    );
+  }
+
   const onDaily = activeProvider === 'daily';
   const ctaLabel =
     openedFromInvite && huddleActive ? 'Join Ka Link' : huddleActive ? 'Join Ka Link' : 'Start Ka Link';
@@ -3596,6 +3632,19 @@ const VoiceHuddle: React.FC<VoiceHuddleProps> = ({
                 <span className="hidden sm:inline">Attendance</span>
               </button>
             ) : null}
+            {inCall && onMinimize && (
+              <button
+                type="button"
+                onClick={onMinimize}
+                className="inline-flex min-h-11 items-center gap-1.5 rounded-xl px-2 text-xs font-semibold text-white hover:bg-white/10 focus-visible:ring-2 focus-visible:ring-gold"
+                aria-label="Minimize Ka Link"
+                title="Keep the call on while you browse"
+                data-huddle-minimize="true"
+              >
+                <Minimize2 size={16} aria-hidden />
+                Minimize
+              </button>
+            )}
             <button
               type="button"
               onClick={async () => {
@@ -4255,7 +4304,10 @@ const VoiceHuddle: React.FC<VoiceHuddleProps> = ({
               ) : null}
               <button
                 type="button"
-                onClick={leaveHuddle}
+                onClick={async () => {
+                  await leaveHuddle();
+                  onClose();
+                }}
                 className={`${controlBtnClass} ${controlActiveClass}`}
                 aria-label="Leave Ka Link"
               >
@@ -4748,7 +4800,8 @@ const VoiceHuddle: React.FC<VoiceHuddleProps> = ({
   );
 
   // Portal to body: AppShell <main overflow> traps position:fixed on iOS (pop-up mode only).
-  return embedded && !focusActive ? huddleTree : createPortal(huddleTree, document.body);
+  if (embedded && !focusActive) return embedTarget ? createPortal(huddleTree, embedTarget) : huddleTree;
+  return createPortal(huddleTree, document.body);
 };
 
 export default VoiceHuddle;

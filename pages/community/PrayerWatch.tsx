@@ -13,7 +13,7 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { useNav } from '../../App';
-import VoiceHuddle from '../../components/Community/VoiceHuddle';
+import CallLauncher from '../../components/Community/CallLauncher';
 import {
   fetchAnsweredWatchPrayers,
   fetchPrayerWatchAccess,
@@ -367,7 +367,7 @@ const PrayerWatchPage: React.FC = () => {
           >
             {onCall && access.roomId ? (
               <div className="h-[380px] lg:h-[calc(100dvh-180px)] lg:min-h-[520px]">
-                <VoiceHuddle
+                <CallLauncher
                   embedded
                   audioOnly
                   prayerWatch
