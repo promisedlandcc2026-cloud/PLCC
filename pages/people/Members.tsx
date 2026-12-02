@@ -87,7 +87,7 @@ const MembersPage: React.FC = () => {
   const navigate = useNavigate();
   const canViewRoster = canPerform(userRole as Role, 'people.view_roster');
   const isSuperAdmin = userRole === 'SUPER_ADMIN';
-  const canViewPending = ['SUPER_ADMIN', 'ADMIN', 'PASTOR'].includes(String(userRole || '').toUpperCase());
+  const canViewDirectoryFollowUp = ['SUPER_ADMIN', 'ADMIN', 'PASTOR'].includes(String(userRole || '').toUpperCase());
   const [members, setMembers] = useState<Member[]>([]);
   const [mobileStatusFilter, setMobileStatusFilter] = useState('all');
   const [showMobileFilters, setShowMobileFilters] = useState(false);
@@ -476,8 +476,8 @@ const MembersPage: React.FC = () => {
   };
   const activeCount = members.filter(m => m.status === 'Active').length;
   const linkedCount = members.filter(m => m.household !== 'Unassigned').length;
-  const pendingMembers = members.filter(m => m.status === 'Visitor' || m.status === 'Inactive');
-  const pendingCount = pendingMembers.length;
+  const followUpMembers = members.filter(m => m.status === 'Visitor' || m.status === 'Inactive');
+  const followUpCount = followUpMembers.length;
   const linkedPercent = members.length > 0 ? Math.round((linkedCount / members.length) * 100) : 0;
 
   const filteredMembers = members
@@ -854,9 +854,9 @@ const MembersPage: React.FC = () => {
 
       <div className="flex rounded-xl border border-[#d8d0bc] overflow-hidden"><span className="flex-1 bg-[#526a45] text-white text-center py-3 font-semibold">Members</span><button type="button" onClick={() => navigate('/households')} className="flex-1 text-[#173527] font-semibold">Households</button></div>
       {showMobileFilters && <label className="block text-sm font-semibold text-[#173527]">Status <select value={mobileStatusFilter} onChange={e => setMobileStatusFilter(e.target.value)} className="ml-3 rounded-lg border border-[#c6cbb8] bg-white p-2"><option value="all">All statuses</option><option value="Active">Active</option><option value="Inactive">Inactive</option><option value="Visitor">Visitor</option></select></label>}
-      <div className="grid grid-cols-3 rounded-xl bg-[#e6eadb] p-4 text-center md:hidden"><div><strong className="block font-serif text-2xl">{isLoading ? '…' : activeCount}</strong>Active</div><div><strong className="block font-serif text-2xl">{isLoading ? '…' : `${linkedPercent}%`}</strong>Linked</div>{canViewPending && <div><strong className="block font-serif text-2xl">{isLoading ? '…' : pendingCount}</strong>Pending</div>}</div>
+      <div className="grid grid-cols-3 rounded-xl bg-[#e6eadb] p-4 text-center md:hidden"><div><strong className="block font-serif text-2xl">{isLoading ? '…' : activeCount}</strong>Active</div><div><strong className="block font-serif text-2xl">{isLoading ? '…' : `${linkedPercent}%`}</strong>Linked</div>{canViewDirectoryFollowUp && <div><strong className="block font-serif text-2xl">{isLoading ? '…' : followUpCount}</strong>Visitors & inactive</div>}</div>
       {/* Stats Bar */}
-      <div className={`hidden md:grid grid-cols-1 gap-4 md:gap-6 ${canViewPending ? 'sm:grid-cols-3' : 'sm:grid-cols-2'}`}>
+      <div className={`hidden md:grid grid-cols-1 gap-4 md:gap-6 ${canViewDirectoryFollowUp ? 'sm:grid-cols-3' : 'sm:grid-cols-2'}`}>
         <StatCard
           label="Total Active"
           value={isLoading ? '…' : activeCount.toLocaleString()}
@@ -869,29 +869,29 @@ const MembersPage: React.FC = () => {
           icon={<Link2 size={24} />}
           color="gold"
         />
-        {canViewPending && (
+        {canViewDirectoryFollowUp && (
           <StatCard
-            label="Visitors / Pending"
-            value={isLoading ? '…' : pendingCount.toLocaleString()}
+            label="Visitors & inactive"
+            value={isLoading ? '…' : followUpCount.toLocaleString()}
             icon={<UserX size={24} />}
             color="gray"
           />
         )}
       </div>
 
-      {canViewPending && pendingCount > 0 && (
+      {canViewDirectoryFollowUp && followUpCount > 0 && (
         <div className="rounded-2xl border border-amber-200 bg-amber-50/80 p-5">
           <div className="flex items-start gap-3">
             <div className="w-9 h-9 rounded-xl bg-amber-500 text-white flex items-center justify-center shrink-0">
               <Sparkles size={16} />
             </div>
             <div className="min-w-0 flex-1">
-              <p className="font-semibold text-amber-950">Visitors / Pending ({pendingCount})</p>
+              <p className="font-semibold text-amber-950">Visitors & inactive ({followUpCount})</p>
               <p className="text-sm text-amber-800/80 mt-0.5">
-                Guests and inactive profiles that may need follow-up or a household link. Tap a row to open their record.
+                These are directory statuses. For sign-in approvals, use Staff & Roles → Waiting.
               </p>
               <ul className="mt-3 space-y-2">
-                {pendingMembers.slice(0, 8).map((m) => (
+                {followUpMembers.slice(0, 8).map((m) => (
                   <li key={m.id}>
                     <button
                       type="button"
@@ -901,7 +901,7 @@ const MembersPage: React.FC = () => {
                       <span className="font-semibold text-amber-950">{m.name || 'Unnamed'}</span>
                       {m.status === 'Visitor' ? (
                         <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[10px] font-bold uppercase tracking-wide">
-                          Pending
+                          Visitor
                         </span>
                       ) : (
                         <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-gray-100 text-gray-600 text-[10px] font-bold uppercase tracking-wide">
@@ -912,14 +912,14 @@ const MembersPage: React.FC = () => {
                         {m.household && m.household !== 'Unassigned'
                           ? m.household
                           : m.joinedDate
-                            ? `Joined ${m.joinedDate}`
+                            ? `Record added ${m.joinedDate}`
                             : 'Needs household or follow-up'}
                       </span>
                     </button>
                   </li>
                 ))}
-                {pendingCount > 8 ? (
-                  <li className="text-xs text-amber-800/70 font-medium">+{pendingCount - 8} more in the list below</li>
+                {followUpCount > 8 ? (
+                  <li className="text-xs text-amber-800/70 font-medium">+{followUpCount - 8} more in the list below</li>
                 ) : null}
               </ul>
             </div>
