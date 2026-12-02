@@ -158,15 +158,18 @@ const ResendTimer: React.FC<{ onResend: () => void }> = ({ onResend }) => {
     return () => clearTimeout(t);
   }, [secs]);
 
+  // Big, obvious button. A new code replaces the old one, so say that plainly.
   return secs > 0 ? (
-    <span className="text-white/30 text-xs font-bold tabular-nums">Resend in {secs}s</span>
+    <span className="text-white/50 text-sm font-bold tabular-nums">
+      You can ask for a new code in {secs}s
+    </span>
   ) : (
     <button
       type="button"
       onClick={() => { onResend(); setSecs(60); }}
-      className="flex items-center gap-1.5 text-gold text-xs font-black hover:text-white transition-colors"
+      className="w-full py-4 flex items-center justify-center gap-2 rounded-2xl border-2 border-gold/60 text-gold text-sm font-black uppercase tracking-widest hover:bg-gold/10 transition-colors"
     >
-      <RefreshCcw size={12} /> Resend code
+      <RefreshCcw size={16} /> Send me a new code
     </button>
   );
 };
@@ -221,6 +224,7 @@ const LoginPortal: React.FC = () => {
   const [error, setError] = useState('');
   const identifierInputRef = useRef<HTMLInputElement | null>(null);
   const passkeyTapLockRef = useRef(false);
+  const verifyInFlightRef = useRef(false);
   const isBusy = otpLoading || passkeyLoading;
   // Passkeys are registered against the production RP ID in Supabase; WebAuthn
   // rejects that on localhost / preview hosts.
@@ -396,9 +400,20 @@ const LoginPortal: React.FC = () => {
         return;
       }
       setMethod(m);
+      verifyInFlightRef.current = false;
       setOtpDigits(Array(OTP_BOX_COUNT).fill(''));
       setStage('otp');
     } catch (err: any) {
+      // A code was already sent seconds ago. Don't strand the member on the email screen
+      // (they kept tapping Send and getting "wait 21 seconds"); take them to the code boxes.
+      if (m === 'email' && /too many sign-in codes|rate.?limit/i.test(String(err?.message || ''))) {
+        setMethod(m);
+        verifyInFlightRef.current = false;
+        setOtpDigits(Array(OTP_BOX_COUNT).fill(''));
+        setStage('otp');
+        setError('We already sent you a code a moment ago. Open your email and type the code from the NEWEST message.');
+        return;
+      }
       setError(err.message || 'Failed to send verification code');
     } finally {
       setOtpLoading(false);
@@ -406,6 +421,8 @@ const LoginPortal: React.FC = () => {
   };
 
   const handleVerifyOtp = useCallback(async (digits?: string[]) => {
+    // One check per code at a time (autofill + paste + Confirm can fire together).
+    if (verifyInFlightRef.current) return;
     const token = (digits ?? otpDigits).join('').replace(/\D/g, '');
     if (token.length < OTP_MIN_LEN) {
       setError('Enter the 6-digit code from your email or text.');
@@ -415,6 +432,7 @@ const LoginPortal: React.FC = () => {
       setError('Code should be 6 digits.');
       return;
     }
+    verifyInFlightRef.current = true;
     setOtpLoading(true);
     setError('');
 
@@ -438,6 +456,7 @@ const LoginPortal: React.FC = () => {
     } catch (err: any) {
       setError(err.message || 'Invalid verification code');
       setOtpLoading(false);
+      verifyInFlightRef.current = false;
     }
   }, [otpDigits, method, identifier, phoneCodePurpose, regData]);
 
@@ -1305,6 +1324,9 @@ const LoginPortal: React.FC = () => {
                 <p className="text-white/40 text-xs font-semibold leading-relaxed">
                   Code sent to <span className="text-gold font-black">{identifier}</span>. Enter the 6-digit code below:
                 </p>
+                <p className="text-white/70 text-sm font-bold leading-relaxed">
+                  Use the code from the <span className="text-gold">newest</span> email. Each new code replaces the one before it. The code lasts one hour.
+                </p>
                 <OtpBoxes value={otpDigits} onChange={setOtpDigits} onComplete={handleVerifyOtp} />
                 {error && (
                   <div className="text-red-200 text-xs font-bold normal-case tracking-normal leading-relaxed bg-red-500/10 p-3 rounded-xl border border-red-500/20">
@@ -1324,7 +1346,7 @@ const LoginPortal: React.FC = () => {
                 >
                   {otpLoading ? <Loader2 className="animate-spin" size={18} /> : 'Confirm Identity'}
                 </button>
-                <div className="flex justify-center"><ResendTimer onResend={() => dispatchOtp(method)} /></div>
+                <div className="flex justify-center w-full"><ResendTimer onResend={() => dispatchOtp(method)} /></div>
                 {method === 'email' && !isPhoneNumber(identifier) ? (
                   <button
                     type="button"

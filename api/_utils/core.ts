@@ -667,26 +667,34 @@ const handleAuthOtp = async (req: any, res: any) => {
             if (!upstream.ok) {
                 const msg = json?.msg || json?.error_description || json?.error || text || 'Invalid code';
                 const code = json?.error_code || json?.code || '';
-                // Retry magiclink once when email type fails (template mismatch)
+                // Retry other code types once. A brand-new member whose account isn't confirmed yet
+                // is emailed a "signup" code, which Supabase rejects as "expired" under type email.
                 if (type === 'email') {
-                    const retry = await fetch(`${supabaseUrl}/auth/v1/verify`, {
-                        method: 'POST',
-                        headers: goTrueHeaders,
-                        body: JSON.stringify({ email, token, type: 'magiclink' }),
-                    });
-                    const retryText = await retry.text();
-                    let retryJson: any = null;
-                    try { retryJson = retryText ? JSON.parse(retryText) : null; } catch { /* ignore */ }
-                    if (retry.ok && (retryJson?.access_token || retryJson?.session?.access_token)) {
-                        const access_token = retryJson.access_token || retryJson.session?.access_token;
-                        const refresh_token = retryJson.refresh_token || retryJson.session?.refresh_token;
-                        const user = retryJson.user || retryJson.session?.user || null;
-                        await recordEmailProof(user);
-                        return res.status(200).json({ ok: true, access_token, refresh_token, user, expires_in: retryJson.expires_in });
+                    for (const retryType of ['signup', 'magiclink']) {
+                        const retry = await fetch(`${supabaseUrl}/auth/v1/verify`, {
+                            method: 'POST',
+                            headers: goTrueHeaders,
+                            body: JSON.stringify({ email, token, type: retryType }),
+                        });
+                        const retryText = await retry.text();
+                        let retryJson: any = null;
+                        try { retryJson = retryText ? JSON.parse(retryText) : null; } catch { /* ignore */ }
+                        if (retry.ok && (retryJson?.access_token || retryJson?.session?.access_token)) {
+                            const access_token = retryJson.access_token || retryJson.session?.access_token;
+                            const refresh_token = retryJson.refresh_token || retryJson.session?.refresh_token;
+                            const user = retryJson.user || retryJson.session?.user || null;
+                            await recordEmailProof(user);
+                            return res.status(200).json({ ok: true, access_token, refresh_token, user, expires_in: retryJson.expires_in });
+                        }
                     }
                 }
+                console.error('[auth-otp verify]', upstream.status, msg, code, email.split('@')[1] || '');
+                // Supabase says "expired" for ANY wrong code. Almost always it's a code from an older email.
+                const looksExpired = /expired|invalid|otp_expired|token_not_found/i.test(`${msg} ${code}`);
                 return res.status(upstream.status >= 400 && upstream.status < 600 ? upstream.status : 502).json({
-                    error: msg,
+                    error: looksExpired
+                        ? 'That code did not match. Please use the code from the NEWEST email we sent (each new code replaces the old one), or tap "Send me a new code".'
+                        : msg,
                     code,
                 });
             }
