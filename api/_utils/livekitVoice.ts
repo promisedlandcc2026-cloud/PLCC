@@ -4,7 +4,7 @@
  */
 import { AccessToken, DataPacket_Kind, RoomServiceClient, TrackSource } from 'livekit-server-sdk';
 import { buildLowerHandMetadata } from './voiceHandRaise.js';
-import { buildHuddleStageMetadata, parseHuddleStage, type HuddleStage } from './huddleStage.js';
+import { buildHuddleStageMetadata, huddleMicAllowed, parseHuddleStage, type HuddleStage } from './huddleStage.js';
 import {
   applyHuddleModAction,
   buildHuddleRoomRolesMetadata,
@@ -1285,4 +1285,53 @@ export async function removeFromAllHuddles(config: LiveKitServerConfig, identity
     console.warn('[conduct remove] list rooms failed', err?.message || err);
   }
   return removed;
+}
+
+/**
+ * Dec 3 2026: when Canaan flips someone's Mod switch or Ka Link team seat (Bible Reader /
+ * Ka Link Admin), update the name tags on them in any Ka Link call they are in right now,
+ * so the Mod / Reader badge shows without them leaving and rejoining. Display only:
+ * permissions are still checked on every moderator action. Best effort, never throws.
+ */
+export async function refreshKaLinkParticipantLabels(
+  config: LiveKitServerConfig,
+  userId: string,
+  labelsFor: (channelId: string) => Promise<{ moderator: boolean; team: string | null }>
+): Promise<number> {
+  const identity = String(userId || '').trim();
+  if (!identity) return 0;
+  let updated = 0;
+  try {
+    const svc = roomServiceClient(config);
+    const rooms = await svc.listRooms();
+    for (const room of rooms || []) {
+      const channelId = channelIdFromVoiceRoomName(String(room?.name || ''));
+      if (!channelId || !Number(room?.numParticipants || 0)) continue;
+      const here = await svc.getParticipant(room.name, identity).catch(() => null);
+      if (!here) continue;
+      const labels = await labelsFor(channelId);
+      await svc.updateParticipant(room.name, identity, {
+        attributes: {
+          'plcc.role': labels.moderator ? 'moderator' : 'member',
+          // Empty string removes the attribute.
+          'plcc.team': labels.team || '',
+        },
+      });
+      // Rights, not just the title: a new Mod or Bible Reader may unmute even while mics
+      // are locked. Grant only — switching a right off never cuts someone's mic mid-prayer
+      // (they lose it on their next join).
+      const team = labels.team;
+      const { stage } = await readHuddleStage(config, channelId).catch(() => ({ stage: null as HuddleStage | null }));
+      const mayUseMic =
+        team === 'reader' || team === 'admin' || team === 'leader' ||
+        (stage ? huddleMicAllowed({ stage, userId: identity, isModerator: labels.moderator }) : labels.moderator);
+      if (mayUseMic) {
+        await setMicrophonePublishAllowed(svc, room.name, identity, here as any, true).catch(() => undefined);
+      }
+      updated += 1;
+    }
+  } catch {
+    /* LiveKit busy or not configured: the badge updates on their next join. */
+  }
+  return updated;
 }
