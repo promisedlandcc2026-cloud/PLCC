@@ -581,6 +581,34 @@ async function confirmMemberEmailBeforeCode(email: string): Promise<void> {
     }
 }
 
+/**
+ * Dec 3 2026: members kept tapping "Continue"/"Send code". Every new code cancels the last one,
+ * so the code they typed from an earlier email failed, and quick repeats hit Supabase's
+ * "wait N seconds" error. If a code went out to this account in the last 90 seconds, don't
+ * send (and cancel) another: tell the app the code is already on its way.
+ */
+const CODE_REUSE_WINDOW_MS = 90_000;
+async function recentCodeSentAt(email: string): Promise<number | null> {
+    try {
+        const supabaseAdmin = getSupabaseAdmin();
+        if (!supabaseAdmin) return null;
+        const { data: profile } = await supabaseAdmin.from('users').select('id').ilike('email', email).maybeSingle();
+        const id = (profile as any)?.id;
+        if (!id) return null;
+        const { data } = await supabaseAdmin.auth.admin.getUserById(String(id));
+        const u: any = data?.user;
+        if (!u || String(u.email || '').toLowerCase() !== email) return null;
+        const times = [u.recovery_sent_at, u.confirmation_sent_at, u.email_change_sent_at]
+            .map((t: any) => (t ? Date.parse(String(t)) : NaN))
+            .filter((t: number) => Number.isFinite(t));
+        if (!times.length) return null;
+        const last = Math.max(...times);
+        return Date.now() - last < CODE_REUSE_WINDOW_MS ? last : null;
+    } catch {
+        return null;
+    }
+}
+
 const handleAuthOtp = async (req: any, res: any) => {
     if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
 
@@ -623,6 +651,11 @@ const handleAuthOtp = async (req: any, res: any) => {
             const problem = await signupEmailProblem(email);
             if (problem) return res.status(400).json({ error: problem, code: 'validation_failed' });
             if (action === 'validate-signup-email') return res.status(200).json({ ok: true });
+            const recent = action === 'send' && body.force !== true ? await recentCodeSentAt(email) : null;
+            if (recent) {
+                const retryAfter = Math.max(5, Math.ceil((recent + CODE_REUSE_WINDOW_MS - Date.now()) / 1000));
+                return res.status(200).json({ ok: true, alreadySent: true, sentAt: new Date(recent).toISOString(), retryAfter });
+            }
             await confirmMemberEmailBeforeCode(email);
             const upstream = await fetch(`${supabaseUrl}/auth/v1/otp`, {
                 method: 'POST',
@@ -638,6 +671,11 @@ const handleAuthOtp = async (req: any, res: any) => {
                 const signupBlocked = /signups not allowed|signup_disabled|user not found|otp_disabled/i.test(
                     `${upstreamMsg} ${code}`
                 );
+                // Supabase's per-person cooldown means a code was JUST sent: that's success for the member.
+                if (upstream.status === 429 && /over_email_send_rate_limit|only request this after/i.test(`${upstreamMsg} ${code}`)) {
+                    const secs = Number(String(upstreamMsg).match(/after (\d+) seconds?/i)?.[1] || 60);
+                    return res.status(200).json({ ok: true, alreadySent: true, retryAfter: Math.max(5, Math.min(120, secs)) });
+                }
                 const msg = signupBlocked
                     ? 'No account for that email yet. Create an account and enter your first and last name.'
                     : upstreamMsg;

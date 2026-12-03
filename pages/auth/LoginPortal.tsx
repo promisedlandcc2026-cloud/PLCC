@@ -150,8 +150,10 @@ const OtpBoxes: React.FC<{
 
 // ─── Resend Timer ─────────────────────────────────────────────────────────────
 
-const ResendTimer: React.FC<{ onResend: () => void }> = ({ onResend }) => {
-  const [secs, setSecs] = useState(60);
+const ResendTimer: React.FC<{ onResend: () => void; startSecs?: number; resetKey?: number }> = ({ onResend, startSecs = 60, resetKey = 0 }) => {
+  const [secs, setSecs] = useState(startSecs);
+  // A new send (or "already sent") restarts the wait so members don't cancel a code that's on its way.
+  useEffect(() => { setSecs(startSecs); }, [startSecs, resetKey]);
   useEffect(() => {
     if (secs === 0) return;
     const t = setTimeout(() => setSecs(s => s - 1), 1000);
@@ -166,7 +168,7 @@ const ResendTimer: React.FC<{ onResend: () => void }> = ({ onResend }) => {
   ) : (
     <button
       type="button"
-      onClick={() => { onResend(); setSecs(60); }}
+      onClick={() => { onResend(); setSecs(startSecs); }}
       className="w-full py-4 flex items-center justify-center gap-2 rounded-2xl border-2 border-gold/60 text-gold text-sm font-black uppercase tracking-widest hover:bg-gold/10 transition-colors"
     >
       <RefreshCcw size={16} /> Send me a new code
@@ -222,6 +224,11 @@ const LoginPortal: React.FC = () => {
   const [otpLoading, setOtpLoading] = useState(false);
   const [passkeyLoading, setPasskeyLoading] = useState(false);
   const [error, setError] = useState('');
+  /** Friendly (non-error) note on the code screen, e.g. "we already emailed you a code". */
+  const [notice, setNotice] = useState('');
+  const [codeSentAt, setCodeSentAt] = useState<number | null>(null);
+  const [resendWait, setResendWait] = useState(90);
+  const [resendKey, setResendKey] = useState(0);
   const identifierInputRef = useRef<HTMLInputElement | null>(null);
   const passkeyTapLockRef = useRef(false);
   const verifyInFlightRef = useRef(false);
@@ -386,7 +393,20 @@ const LoginPortal: React.FC = () => {
     setError('');
     try {
       if (m === 'email') {
-        await sendEmailOtp(target);
+        const sent = await sendEmailOtp(target);
+        setResendWait(sent.retryAfter);
+        setResendKey((k) => k + 1);
+        // When the code was already on its way, estimate when it went out (the wait counts down from 90s).
+        setCodeSentAt(sent.alreadySent ? Date.now() - Math.max(0, 90 - sent.retryAfter) * 1000 : Date.now());
+        if (sent.alreadySent) {
+          setMethod(m);
+          verifyInFlightRef.current = false;
+          setOtpDigits(Array(OTP_BOX_COUNT).fill(''));
+          setStage('otp');
+          setNotice('We already emailed you a code a moment ago. Use the code in that email (check Spam too).');
+          return;
+        }
+        setNotice('');
       } else if (SMS_SIGNIN_ENABLED && smsConsent) {
         const phone = normalisePhone(target);
         if (!phone || phone.replace(/\D/g, '').length < 10) {
@@ -411,7 +431,8 @@ const LoginPortal: React.FC = () => {
         verifyInFlightRef.current = false;
         setOtpDigits(Array(OTP_BOX_COUNT).fill(''));
         setStage('otp');
-        setError('We already sent you a code a moment ago. Open your email and type the code from the NEWEST message.');
+        setNotice('We already emailed you a code a moment ago. Use the code in that email (check Spam too).');
+        setResendKey((k) => k + 1);
         return;
       }
       setError(err.message || 'Failed to send verification code');
@@ -1327,6 +1348,16 @@ const LoginPortal: React.FC = () => {
                 <p className="text-white/70 text-sm font-bold leading-relaxed">
                   Use the code from the <span className="text-gold">newest</span> email. Each new code replaces the one before it. The code lasts one hour.
                 </p>
+                {notice && !error ? (
+                  <div role="status" className="text-emerald-100 text-sm font-bold leading-relaxed bg-emerald-500/10 p-3 rounded-xl border border-emerald-400/20">
+                    {notice}
+                    {codeSentAt ? (
+                      <span className="block mt-1 text-xs font-semibold text-emerald-100/70">
+                        Look for the email sent around {new Date(codeSentAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}.
+                      </span>
+                    ) : null}
+                  </div>
+                ) : null}
                 <OtpBoxes value={otpDigits} onChange={setOtpDigits} onComplete={handleVerifyOtp} />
                 {error && (
                   <div className="text-red-200 text-xs font-bold normal-case tracking-normal leading-relaxed bg-red-500/10 p-3 rounded-xl border border-red-500/20">
@@ -1346,7 +1377,9 @@ const LoginPortal: React.FC = () => {
                 >
                   {otpLoading ? <Loader2 className="animate-spin" size={18} /> : 'Confirm Identity'}
                 </button>
-                <div className="flex justify-center w-full"><ResendTimer onResend={() => dispatchOtp(method)} /></div>
+                <div className="flex justify-center w-full">
+                  <ResendTimer onResend={() => dispatchOtp(method)} startSecs={method === 'email' ? resendWait : 60} resetKey={resendKey} />
+                </div>
                 {method === 'email' && !isPhoneNumber(identifier) ? (
                   <button
                     type="button"

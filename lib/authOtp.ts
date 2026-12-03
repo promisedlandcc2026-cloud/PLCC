@@ -192,13 +192,21 @@ async function applySessionFromTokens(opts: {
 
 // ─── Email OTP ───────────────────────────────────────────────────────────────
 
-/** Send a 6-digit OTP to the user's email (same-origin proxy → GoTrue). */
-export async function sendEmailOtp(email: string): Promise<void> {
+export type EmailOtpSendResult = { alreadySent: boolean; retryAfter: number };
+
+/**
+ * Send a 6-digit OTP to the user's email (same-origin proxy → GoTrue).
+ * `alreadySent`: a code went out moments ago and was NOT replaced, so the member should use it.
+ */
+export async function sendEmailOtp(email: string, opts: { force?: boolean } = {}): Promise<EmailOtpSendResult> {
   const cleanEmail = normalizeAuthEmail(email);
   // Prefer same-origin proxy (Safari / DuckDuckGo often block *.supabase.co).
   try {
-    await proxyAuthOtp({ action: 'send', email: cleanEmail });
-    return;
+    const json = await proxyAuthOtp({ action: 'send', email: cleanEmail, ...(opts.force ? { force: true } : {}) });
+    return {
+      alreadySent: json?.alreadySent === true,
+      retryAfter: Number.isFinite(json?.retryAfter) ? Math.max(5, Math.min(120, Number(json.retryAfter))) : 90,
+    };
   } catch (proxyErr: any) {
     // Fall back to direct client only when proxy is unavailable (local / misconfig).
     if (!supabaseAuth) throw proxyErr;
@@ -218,6 +226,7 @@ export async function sendEmailOtp(email: string): Promise<void> {
     })
   );
   if (error) throw toAuthRequestError(error);
+  return { alreadySent: false, retryAfter: 90 };
 }
 
 /** Verify the emailed 6-digit code. Returns the full session. */
