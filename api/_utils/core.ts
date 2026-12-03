@@ -183,6 +183,7 @@ import {
     removeHuddleParticipant,
     removeFromAllHuddles,
     sendHuddleConductNotice,
+    refreshKaLinkParticipantLabels,
 } from './livekitVoice.js';
 import {
     applyHuddleStageAction,
@@ -4437,6 +4438,33 @@ const handleCommunity = async (req: any, res: any) => {
         isBroadChatAdmin(authRole) ||
         (isInviteOnlyPrayerChannel(name) && isPrayerInviteHost(authRole, authUserId)) ||
         (await isStandingKaLinkMod());
+    /** Dec 3: after a Mod / Bible Reader / Ka Link Admin switch, update their badge in live calls. */
+    const refreshLiveKaLinkBadge = async (targetUserId: string) => {
+        const lk = getLiveKitServerConfig();
+        if (!lk) return;
+        const [{ data: target }, rights, team] = await Promise.all([
+            supabaseAdmin.from('users').select('role').eq('id', targetUserId).maybeSingle(),
+            fetchPlccRights(supabaseAdmin, targetUserId),
+            fetchKaLinkTeamRole(supabaseAdmin, targetUserId),
+        ]);
+        const standingMod = isBroadChatAdmin((target as any)?.role) || rights.kaLinkModerator;
+        const work = refreshKaLinkParticipantLabels(lk, targetUserId, async (channelId) => {
+            let channelMod = standingMod;
+            if (!channelMod) {
+                const { data: m } = await supabaseAdmin
+                    .from('chat_room_members')
+                    .select('role')
+                    .eq('channel_id', channelId)
+                    .eq('user_id', targetUserId)
+                    .maybeSingle();
+                channelMod = String(m?.role || '').toLowerCase() === 'moderator';
+            }
+            const session = await resolveVoiceCanModerate(lk, channelId, targetUserId, channelMod).catch(() => ({ canModerate: channelMod }));
+            return { moderator: Boolean(session.canModerate), team };
+        });
+        // Never hold up the switch for long.
+        await Promise.race([work, new Promise((r) => setTimeout(r, 4000))]);
+    };
     const authDisplayName =
         String(auth.user.name || '').trim() ||
         String(auth.user.email || '').split('@')[0] ||
@@ -7881,6 +7909,7 @@ const handleCommunity = async (req: any, res: any) => {
                         if (!target) return res.status(404).json({ ok: false, error: 'That person was not found.' });
                         const saved = await setPlccRight(supabaseAdmin, { ...change, actorId: authUserId });
                         if (saved.ok === false) return res.status(500).json({ ok: false, error: saved.error });
+                        if (change.right === 'ka_link_moderator') await refreshLiveKaLinkBadge(change.userId).catch(() => undefined);
                         const logAudit = await getAudit();
                         await logAudit({
                             userId: authUserId,
@@ -7922,6 +7951,7 @@ const handleCommunity = async (req: any, res: any) => {
                         const { error } = await supabaseAdmin.from('ka_link_team').delete().eq('user_id', targetUserId);
                         if (error) return res.status(500).json({ ok: false, error: 'Could not update the Ka Link team.' });
                     }
+                    await refreshLiveKaLinkBadge(targetUserId).catch(() => undefined);
                     const logAudit = await getAudit();
                     await logAudit({
                         userId: authUserId,
