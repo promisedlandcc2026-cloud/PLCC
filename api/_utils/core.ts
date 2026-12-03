@@ -4477,6 +4477,24 @@ const handleCommunity = async (req: any, res: any) => {
                     verificationByUser.set(proof.user_id, records);
                 }
             }
+            // Dec 3 2026: flag people who signed up twice (typo email, email + phone, swapped names).
+            const { findDuplicates } = await import('../../lib/admissionDuplicates.js');
+            const { data: everyoneRows } = await supabaseAdmin
+                .from('users')
+                .select('id, name, email, phone, role')
+                .limit(10000);
+            const everyone = (everyoneRows || []).map((u: any) => ({
+                id: String(u.id), name: String(u.name || ''), email: String(u.email || '').toLowerCase(),
+                phone: String(u.phone || ''), role: String(u.role || ''),
+            }));
+            const verifiedFor = (id: string) => {
+                const applicant = applicants.find((a: any) => a.id === id);
+                return (verificationByUser.get(id) || []).some((proof) =>
+                    proof.method === 'email'
+                        ? proof.contact === String(applicant?.email || '').trim().toLowerCase()
+                        : String(proof.contact).replace(/\D/g, '') === String(applicant?.phone || '').replace(/\D/g, '')
+                );
+            };
             const people = applicants
                 .filter((u: any) => {
                     const email = String(u.email || '').toLowerCase();
@@ -4499,6 +4517,11 @@ const handleCommunity = async (req: any, res: any) => {
                         ).map((proof) => proof.method),
                         signedUpAt: u.created_at || null,
                         path,
+                        duplicates: findDuplicates(
+                            { id: String(u.id), name: String(u.name || ''), email: String(u.email || '').toLowerCase(), phone: String(u.phone || ''), role: 'PENDING' },
+                            everyone,
+                            verifiedFor,
+                        ),
                     };
                 });
             return res.status(200).json({ ok: true, people });
