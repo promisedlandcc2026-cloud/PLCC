@@ -25,3 +25,12 @@ describe('profile photo on phones', () => {
     assert.match(h, /!linkedId && req\.method === 'PATCH'/);
   });
 });
+
+describe('photo window opened from Edit Profile', () => {
+  it('sits above the Edit Profile window (was hidden behind it, screen looked greyed out)', () => {
+    const crop = read('pages/churchProfile/components/ProfileModalCrop.tsx');
+    const edit = read('pages/churchProfile/components/EditProfileModal.tsx');
+    assert.match(crop, /fixed inset-0 z-\[70\]/);
+    assert.match(edit, /fixed inset-0 z-50/);
+  });
+});
