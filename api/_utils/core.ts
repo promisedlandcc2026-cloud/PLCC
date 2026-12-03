@@ -12106,6 +12106,14 @@ const handleSettings = async (req: any, res: any) => {
                         return res.status(400).json({ ok: false, error: 'Member id required' });
                     }
 
+                    // Dec 3 2026: also remove the person's sign-in, or they "come back".
+                    const { findLoginForMember, loginRemovalProblem, removeLoginAccount } = await import('./removeLoginAccount.js');
+                    const linkedLogin = await findLoginForMember(supabaseAdmin, String(mId));
+                    if (linkedLogin) {
+                        const problem = loginRemovalProblem(linkedLogin, String(auth.user.id), role);
+                        if (problem) return res.status(403).json({ ok: false, error: problem });
+                    }
+
                     // attendance_records.member_id is ON DELETE RESTRICT — clear check-ins first
                     // so Super Admin can remove test / orphan members.
                     const { error: attendanceErr } = await supabaseAdmin
@@ -12141,7 +12149,24 @@ const handleSettings = async (req: any, res: any) => {
                         }
                         throw error;
                     }
-                    return res.status(200).json({ ok: true });
+                    let login: 'deleted' | 'closed' | 'none' = 'none';
+                    if (linkedLogin) {
+                        try {
+                            login = await removeLoginAccount(supabaseAdmin, linkedLogin.id);
+                            forgetCachedAppUser(linkedLogin.id);
+                        } catch (loginErr: any) {
+                            console.error('[people DELETE] sign-in removal failed:', loginErr?.message || loginErr);
+                            return res.status(500).json({
+                                ok: false,
+                                error: 'The member was removed from the directory, but their sign-in could not be removed. Please try again.',
+                            });
+                        }
+                    }
+                    try {
+                        const logAudit = await getAudit();
+                        await logAudit({ action: 'Member Deleted', details: { memberId: mId, login, loginEmail: linkedLogin?.email || null }, resourceType: 'member', resourceId: String(mId), severity: 'warning', req });
+                    } catch { /* best effort */ }
+                    return res.status(200).json({ ok: true, login });
                 }
                 return res.status(405).end();
             }

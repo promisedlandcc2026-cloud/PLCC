@@ -307,7 +307,7 @@ const MembersPage: React.FC = () => {
   };
   const handleDeleteContext = async (id: string, e?: React.MouseEvent) => {
     e?.stopPropagation();
-    if (!confirm("Are you sure you want to delete this member? This cannot be undone.")) return;
+    if (!confirm("Delete this member? This also removes their sign-in, so they can't log in to PLCC ONE any more. This cannot be undone.")) return;
     try {
       const headers = await getAuthHeaders();
       const res = await fetch('/api/vault?resource=people', {
