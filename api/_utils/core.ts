@@ -7736,6 +7736,8 @@ const handleCommunity = async (req: any, res: any) => {
                                             status: outcome.status,
                                             duration_seconds: outcome.durationSeconds,
                                             size_bytes: outcome.sizeBytes,
+                                            // Dec 3: keep LiveKit's reason so a failed recording can be explained.
+                                            ...(outcome.error ? { error: outcome.error } : {}),
                                             ...(outcome.status === 'ready' || outcome.status === 'failed' ? { ended_at: new Date().toISOString() } : {}),
                                         })
                                         .eq('id', r.id);
@@ -7861,7 +7863,10 @@ const handleCommunity = async (req: any, res: any) => {
                 if (current) {
                     const outcome = await fetchRecordingOutcome(lk, String(current.egress_id));
                     if (!outcome || outcome.status === 'recording') return res.status(200).json({ ok: true, recording: true });
-                    await supabaseAdmin.from('ka_link_recordings').update({ status: outcome.status }).eq('id', current.id);
+                    await supabaseAdmin
+                        .from('ka_link_recordings')
+                        .update({ status: outcome.status, ...(outcome.error ? { error: outcome.error } : {}) })
+                        .eq('id', current.id);
                 }
                 const startedAt = new Date();
                 const path = recordingFilePath(cid, startedAt, Math.random().toString(36).slice(2, 8));
