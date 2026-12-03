@@ -4540,6 +4540,11 @@ const handleCommunity = async (req: any, res: any) => {
             if (error) return res.status(500).json({ ok: false, error: 'Could not admit this person. Please try again.' });
             if (!updated) return res.status(409).json({ ok: false, error: 'This person was already admitted or is no longer waiting.' });
             forgetCachedAppUser(targetId);
+            // Dec 3 2026: lift their Members directory entry from "Visitor" to "Active" too.
+            try {
+                const { data: fullRow } = await supabaseAdmin.from('users').select('*').eq('id', targetId).maybeSingle();
+                if (fullRow) await ensureMemberForUser(supabaseAdmin, fullRow);
+            } catch { /* directory sync is best-effort */ }
             try {
                 const logAudit = await getAudit();
                 await logAudit({ action: 'New Member Admitted', details: { name: updated.name, by: authDisplayName }, resourceType: 'user', resourceId: targetId, severity: 'info', req });

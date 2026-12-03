@@ -888,7 +888,7 @@ const MembersPage: React.FC = () => {
             <div className="min-w-0 flex-1">
               <p className="font-semibold text-amber-950">Visitors & inactive ({followUpCount})</p>
               <p className="text-sm text-amber-800/80 mt-0.5">
-                These are directory statuses. For sign-in approvals, use Staff & Roles → Waiting.
+                People waiting to be let in are approved on PLCC ONE → Admit new members (or Staff & Roles → Waiting).
               </p>
               <ul className="mt-3 space-y-2">
                 {followUpMembers.slice(0, 8).map((m) => (
