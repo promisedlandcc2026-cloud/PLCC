@@ -1358,6 +1358,11 @@ const LoginPortal: React.FC = () => {
                     ) : null}
                   </div>
                 ) : null}
+                {method === 'email' && /@(hotmail|outlook|live|msn)\./i.test(identifier) ? (
+                  <p data-testid="junk-hint" className="text-amber-100 text-sm font-bold leading-relaxed bg-amber-500/10 p-3 rounded-xl border border-amber-400/30">
+                    Hotmail/Outlook often puts our code in <span className="text-gold">Junk</span>. Check there first, and tap “Not junk” so the next one lands in your inbox.
+                  </p>
+                ) : null}
                 <OtpBoxes value={otpDigits} onChange={setOtpDigits} onComplete={handleVerifyOtp} />
                 {error && (
                   <div className="text-red-200 text-xs font-bold normal-case tracking-normal leading-relaxed bg-red-500/10 p-3 rounded-xl border border-red-500/20">
