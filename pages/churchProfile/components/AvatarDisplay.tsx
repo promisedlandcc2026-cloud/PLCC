@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 
 interface AvatarDisplayProps {
   name: string;
@@ -48,22 +48,23 @@ export const AvatarDisplay: React.FC<AvatarDisplayProps> = ({
 
   const initials = getInitials(name);
   const badgeStyle = badgePositions[size];
+  // Dec 3 2026: a photo that won't load shows the initials instead of an empty circle.
+  const [broken, setBroken] = useState(false);
+  useEffect(() => setBroken(false), [avatarUrl]);
+  const showPhoto = Boolean(avatarUrl) && !broken;
 
   return (
     <div className={`relative inline-block shrink-0 ${className}`}>
       <div
         className={`${sizeClasses[size]} rounded-full overflow-hidden flex items-center justify-center font-semibold border-2 border-stone-200/80 shadow-sm bg-gradient-to-br from-[#12231c] to-[#0d1a14] text-[#E8D8B2] select-none`}
       >
-        {avatarUrl ? (
+        {showPhoto ? (
           <img
             src={avatarUrl}
             alt={name}
             className="w-full h-full object-cover"
             referrerPolicy="no-referrer"
-            onError={(e) => {
-              // Graceful fallback to initials if image URL fails
-              e.currentTarget.style.display = 'none';
-            }}
+            onError={() => setBroken(true)}
           />
         ) : (
           <span className="tracking-wide">{initials}</span>

@@ -195,7 +195,7 @@ interface ChurchContextType {
     memberId: string,
     householdRole: Member['householdRole']
   ) => Promise<{ ok: boolean; error?: string }>;
-  updateMemberAvatar: (id: string, avatarDataUrl: string) => void;
+  updateMemberAvatar: (id: string, avatarDataUrl: string) => Promise<{ ok: true } | { ok: false; error: string }>;
   updateMemberCover: (id: string, coverUrl: string) => Promise<void>;
   toggleConnect: (targetMemberId: string) => void;
   toggleFollow: (targetMemberId: string) => void;
@@ -1465,16 +1465,47 @@ export const ChurchProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     }
   };
 
-  const updateMemberAvatar = (id: string, avatarDataUrl: string) => {
-    if (!mayReviseMember(id)) return;
-    setMembers((prev) =>
-      prev.map((m) => (m.id === id ? { ...m, avatarUrl: avatarDataUrl } : m))
-    );
-    if (id === currentUser.id || id === currentUserId) {
-      writeMemberAvatar(id, avatarDataUrl);
-      if (currentUserId !== id) writeMemberAvatar(currentUserId, avatarDataUrl);
-      void persistLinkedIdentity({ avatarUrl: avatarDataUrl });
+  /**
+   * Dec 3 2026: waits for the church server before saying "updated". Before, the photo
+   * only changed on this phone when the save failed (or the account wasn't linked to a
+   * church record yet), so members thought it worked and it never reached anyone else.
+   */
+  const updateMemberAvatar = async (
+    id: string,
+    avatarDataUrl: string
+  ): Promise<{ ok: true } | { ok: false; error: string }> => {
+    if (!mayReviseMember(id)) return { ok: false, error: 'You can’t change this photo.' };
+    let saved = avatarDataUrl;
+    const isSelf = id === currentUser.id || id === currentUserId;
+    if (isSelf) {
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+        return { ok: false, error: 'You’re offline. Connect to mobile data or Wi-Fi, then tap Save again.' };
+      }
+      try {
+        const res = await fetchAuthorized('/api/vault?resource=people&subResource=member-self', {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ avatarUrl: avatarDataUrl }),
+        });
+        const data = await res.json().catch(() => null);
+        if (res.status === 401) return { ok: false, error: 'Please sign in again, then save your photo.' };
+        if (res.status === 413) return { ok: false, error: 'That photo is too large. Zoom in a little or choose a smaller photo.' };
+        if (!res.ok || !data?.ok) return { ok: false, error: data?.error || 'Could not save your photo. Please try again.' };
+        saved = String(data.avatarUrl || '').trim() || avatarDataUrl;
+      } catch {
+        return { ok: false, error: 'Could not reach the church server. Check your connection and try again.' };
+      }
+      writeMemberAvatar(id, saved);
+      if (currentUserId !== id) writeMemberAvatar(currentUserId, saved);
+      try {
+        localStorage.setItem('awc_user_avatar', saved);
+      } catch {
+        /* The church profile still keeps the photo. */
+      }
     }
+    setMembers((prev) =>
+      prev.map((m) => (m.id === id || (isSelf && m.id === currentUserId) ? { ...m, avatarUrl: saved } : m))
+    );
     const updatedMember = members.find((m) => m.id === id);
     setPushToast({
       id: 'toast_' + Date.now(),
@@ -1484,6 +1515,7 @@ export const ChurchProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       timestamp: 'Just now',
       read: false,
     });
+    return { ok: true };
   };
 
   const updateMemberCover = async (id: string, coverUrl: string) => {
