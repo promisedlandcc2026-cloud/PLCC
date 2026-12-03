@@ -18,7 +18,7 @@
  *   KA_LINK_RECORDING_BUCKET        optional, default ka-link-recordings
  * Migration: supabase/migrations/ka_link_recordings.sql
  */
-import { EgressClient, EncodedFileOutput, EncodedFileType, S3Upload } from 'livekit-server-sdk';
+import { AudioCodec, EgressClient, EncodedFileOutput, EncodedFileType, EncodingOptions, S3Upload } from 'livekit-server-sdk';
 import { voiceRoomNameForChannel, type LiveKitServerConfig } from './livekitVoice.js';
 
 export type RecordingStorageConfig = {
@@ -55,6 +55,12 @@ function egressClient(config: LiveKitServerConfig): EgressClient {
   return new EgressClient(config.url.replace(/^ws/i, 'http'), config.apiKey, config.apiSecret);
 }
 
+/** Recording audio bitrate (kbps). Raise KA_LINK_RECORDING_KBPS only after raising the storage upload limit. */
+export function recordingAudioKbps(): number {
+  const n = Number(process.env.KA_LINK_RECORDING_KBPS || 32);
+  return Number.isFinite(n) ? Math.min(128, Math.max(24, Math.round(n))) : 32;
+}
+
 /** Start an audio-only recording of the whole room. */
 export async function startKaLinkRecording(
   lk: LiveKitServerConfig,
@@ -80,6 +86,10 @@ export async function startKaLinkRecording(
   });
   const info = await egressClient(lk).startRoomCompositeEgress(voiceRoomNameForChannel(channelId), output, {
     audioOnly: true,
+    // Dec 3 2026: speech-quality audio. The default (~1 MB a minute) went over PLCC's
+    // 50 MB storage upload limit after about 50 minutes, so long prayers failed to save.
+    // 32 kbps ≈ 14 MB an hour, so a 3-hour prayer (~43 MB) still fits.
+    encodingOptions: new EncodingOptions({ audioCodec: AudioCodec.AAC, audioBitrate: recordingAudioKbps() }),
   });
   return { egressId: String(info.egressId || '') };
 }
