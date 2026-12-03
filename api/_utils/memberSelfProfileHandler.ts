@@ -282,6 +282,27 @@ export async function handleMemberSelfProfile(
     return res.status(200).json({ ok: true, memberId: requestedMemberId, addressAs });
   }
 
+  // Dec 3 2026: members whose church record isn't linked yet can still change their photo.
+  // It saves to their app account (users.avatar_url), which Ka Link, Tribes and Canaan read.
+  if (!linkedId && req.method === 'PATCH' && ('avatarUrl' in (req.body || {}) || 'avatar_url' in (req.body || {}))) {
+    const incoming = req.body.avatarUrl ?? req.body.avatar_url;
+    let avatarUrl: string | null = null;
+    if (incoming !== null && String(incoming || '').trim() !== '') {
+      avatarUrl = await storedProfileImageUrl(supabase, user.id, incoming, 'profile');
+      if (!avatarUrl) {
+        return res.status(400).json({ ok: false, error: 'That photo could not be saved. Choose a JPG or PNG photo and try again.' });
+      }
+    }
+    const { forgetCachedAppUser } = await import('./auth.js');
+    forgetCachedAppUser(user.id);
+    const { error } = await supabase.from('users').update({ avatar_url: avatarUrl }).eq('id', user.id);
+    if (error) {
+      console.error('[Vault API] member-self avatar (unlinked):', error.message);
+      return res.status(502).json({ ok: false, error: 'Could not save your photo. Please try again.' });
+    }
+    return res.status(200).json({ ok: true, linked: false, avatarUrl });
+  }
+
   if (!linkedId) {
     return res.status(200).json({ ok: true, linked: false, profile: null });
   }
@@ -342,7 +363,7 @@ export async function handleMemberSelfProfile(
     } else {
       const stored = await storedProfileImageUrl(supabase, user.id, incoming, 'profile');
       if (!stored) {
-        return res.status(400).json({ ok: false, error: 'Choose a photo the church profile can keep.' });
+        return res.status(400).json({ ok: false, error: 'That photo could not be saved. Choose a JPG or PNG photo and try again.' });
       }
       memberPatch.avatar_url = stored;
       userPatch.avatar_url = stored;
