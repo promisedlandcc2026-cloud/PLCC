@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { getAuthHeaders } from '../../lib/api';
 import AskAdminTitleLink from '../../components/common/AskAdminTitleLink';
+import { CONNECT_ORIGIN } from '../../lib/awcOne';
 
 type Flyer = {
   id: string;
@@ -47,7 +48,7 @@ function absoluteImageUrl(url: string): string {
   return u;
 }
 
-const TRIBES_DESTINATION_URL = 'https://tribes.plccone.org/welcome';
+const TRIBES_DESTINATION_URL = `${CONNECT_ORIGIN}/welcome`;
 
 /**
  * WhatsApp skips link-preview images that are too big (roughly 300–600 KB),

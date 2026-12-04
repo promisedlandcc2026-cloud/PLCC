@@ -14,6 +14,7 @@ import {
   smsShareHref,
   whatsappShareHref,
 } from './shareFlyerPreview.js';
+import { canaanOrigin } from './plccOrigins.js';
 
 function first(v: unknown): string {
   if (Array.isArray(v)) return String(v[0] || '').trim();
@@ -29,7 +30,7 @@ function requestOrigin(req: any): string {
     const proto = protoHeader === 'http' ? 'http' : 'https';
     return `${proto}://${hostHeader}`;
   }
-  return 'https://one.plccone.org';
+  return canaanOrigin();
 }
 
 function serializeFlyer(row: any, origin: string) {

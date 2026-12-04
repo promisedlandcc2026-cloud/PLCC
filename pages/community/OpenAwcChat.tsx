@@ -3,6 +3,7 @@ import { useLocation, useSearchParams, Link } from 'react-router-dom';
 import { Loader2 } from 'lucide-react';
 import { useNav } from '../../lib/NavContext';
 import { returnFromKaLinkWorkspace, signedInAppUrl } from '../../lib/awcOne';
+import { CHAT_ORIGIN } from '../../lib/awcOne';
 
 const ID_RE = /^[A-Za-z0-9_-]{1,80}$/;
 
@@ -43,7 +44,7 @@ const OpenAwcChat: React.FC = () => {
       {slow ? (
         <p className="text-sm text-gray-600">
           Taking a while?{' '}
-          <a href="https://kalink.plccone.org/community/chat" className="font-bold text-burgundy underline">Open Ka Link</a>
+          <a href={`${CHAT_ORIGIN}/community/chat`} className="font-bold text-burgundy underline">Open Ka Link</a>
           {' '}or use the{' '}
           <Link to="/community/chat-classic" className="font-bold text-burgundy underline">older Canaan chat</Link>.
         </p>

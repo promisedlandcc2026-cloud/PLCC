@@ -3,6 +3,7 @@
  * Re-encode to JPEG for reliable OG cards.
  */
 import sharp from 'sharp';
+import { LEGACY_ORIGINS, PLCCONE_ORIGINS, hostOf } from './plccOrigins.js';
 
 export const WHATSAPP_OG_MAX_BYTES = 280 * 1024;
 export const WHATSAPP_OG_MAX_EDGE = 1080;
@@ -50,8 +51,8 @@ export function isAllowedOgImageSourceUrl(url: string, origin: string): boolean 
     const originHost = new URL(origin).hostname.toLowerCase();
     if (host === originHost) return true;
     if (host.endsWith('.supabase.co') && u.pathname.includes('/storage/')) return true;
-    // Dec 4: new address plus the old one (shared links from before the switch).
-    if (host === 'one.plccone.org' || host === 'plcc-opal.vercel.app') return true;
+    // Canaan's Vercel address and one.plccone.org (shared links from before and after the switch).
+    if (host === hostOf(LEGACY_ORIGINS.canaan) || host === hostOf(PLCCONE_ORIGINS.canaan)) return true;
     return false;
   } catch {
     return false;

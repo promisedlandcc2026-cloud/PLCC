@@ -5,6 +5,7 @@ import { ImagePlus, Mail, Megaphone, MessageCircle, Share2, ShieldCheck, Smartph
 import { useNav } from '../../App';
 import { fetchWithTimeout, getAuthHeaders } from '../../lib/api';
 import { prepareFeedImageFile, VAULT_NEWS_IMAGE_MAX_EDGE } from '../../lib/feedImagePrepare';
+import { canaanOrigin } from '../../api/_utils/plccOrigins';
 
 type NewsKind = 'church' | 'database' | 'celebration' | 'sympathy' | 'live_huddle';
 
@@ -63,7 +64,7 @@ function newsShareText(item: NewsItem): string {
     .filter(Boolean)
     .join(' · ');
   const home =
-    typeof window !== 'undefined' ? `${window.location.origin}/#/dashboard` : 'https://one.plccone.org/#/dashboard';
+    typeof window !== 'undefined' ? `${window.location.origin}/#/dashboard` : `${canaanOrigin()}/#/dashboard`;
   const photo = String(item.image_url || '').trim();
   return [
     `Canaan News · ${kind}`,

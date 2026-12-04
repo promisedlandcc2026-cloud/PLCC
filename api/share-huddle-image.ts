@@ -19,6 +19,7 @@ import {
   compressImageForWhatsAppOg,
   isAllowedOgImageSourceUrl,
 } from './_utils/whatsappOgImage.js';
+import { canaanOrigin } from './_utils/plccOrigins.js';
 
 function requestOrigin(req: VercelRequest): string {
   const protoHeader = String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim();
@@ -29,7 +30,7 @@ function requestOrigin(req: VercelRequest): string {
     const proto = protoHeader === 'http' ? 'http' : 'https';
     return `${proto}://${hostHeader}`;
   }
-  return 'https://one.plccone.org';
+  return canaanOrigin();
 }
 
 async function loadLocalPublicImage(relPath: string): Promise<Buffer | null> {

@@ -1,3 +1,4 @@
+import { canaanOrigin } from './plccOrigins.js';
 /**
  * Event calendar approval — pure helpers (date lock, visibility, role gates).
  * Used by handleEvents and smoke tests.
@@ -205,7 +206,7 @@ export function applyApproveTransition(
 }
 
 export function eventApprovalDeepLink(baseUrl?: string | null): string {
-  const root = (baseUrl || process.env.VITE_APP_URL || 'https://one.plccone.org').replace(/\/$/, '');
+  const root = (baseUrl || process.env.VITE_APP_URL || canaanOrigin()).replace(/\/$/, '');
   return `${root}/#/events/overview?pending=1`;
 }
 

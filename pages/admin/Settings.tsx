@@ -31,6 +31,7 @@ import {
 import { getAuthHeaders } from '../../lib/api';
 import { writeSeasonPreview } from '../../lib/seasons/applyTheme';
 import type { ThemeMode } from '../../lib/seasons';
+import { canaanOrigin, hostOf } from '../../api/_utils/plccOrigins';
 
 const SystemSettingsPage: React.FC = () => {
   const [activeTab, setActiveTab] = useState('General');
@@ -536,7 +537,7 @@ const SystemSettingsPage: React.FC = () => {
                 </div>
                 <div>
                   <p className="font-bold text-[#0d1a14] text-sm">Primary Domain</p>
-                  <p className="text-xs text-green-600 font-medium">one.plccone.org • Active</p>
+                  <p className="text-xs text-green-600 font-medium">{hostOf(canaanOrigin())} • Active</p>
                 </div>
               </div>
               <button className="text-xs font-bold text-gray-400 hover:text-burgundy">Manage DNS</button>

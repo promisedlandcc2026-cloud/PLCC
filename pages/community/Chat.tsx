@@ -34,6 +34,7 @@ import {
 import { shouldAutoScrollHuddleChat } from '../../api/_utils/huddleChat.js';
 
 import { formatCurrency } from '../../utils/formatters';
+import { canaanOrigin } from '../../api/_utils/plccOrigins';
 const CHANNEL_CREATE_ROLES = new Set([
   'SUPER_ADMIN',
   'PASTOR',
@@ -960,7 +961,7 @@ const ChatPage: React.FC = () => {
     const origin =
       typeof window !== 'undefined' && window.location?.origin
         ? window.location.origin
-        : 'https://one.plccone.org';
+        : canaanOrigin();
     const base = buildHuddlePreviewShareUrl({ origin, channelId });
     if (!base) return null;
     // Bust WhatsApp's preview cache after uploading a new card.

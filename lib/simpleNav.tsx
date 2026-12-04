@@ -29,9 +29,10 @@ import { NavItem, Section } from '../types';
 import {
   DEFAULT_FELLOWSHIP_EVENT_ID,
 } from '../api/_utils/fellowshipEventConfig';
+import { firstfruitsUrl } from '../api/_utils/plccOrigins';
 
 /** Firstfruits — the church's online giving site. Gifts made there are recorded in the DCB. */
-export const TITHE_URL = 'https://give.plccone.org/';
+export const TITHE_URL = firstfruitsUrl();
 
 export type SimpleNavLink = NavItem & {
   section?: Section;

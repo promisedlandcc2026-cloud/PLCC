@@ -12,6 +12,7 @@ import {
    Building2,
    Heart
 } from 'lucide-react';
+import { TITHE_URL } from '../../lib/awcOne';
 
 const GivingFormPage: React.FC = () => {
    const [copied, setCopied] = useState<string | null>(null);
@@ -28,12 +29,12 @@ const GivingFormPage: React.FC = () => {
    const onlineLinks = [
       {
          title: 'Tithes & Offerings',
-         url: 'https://give.plccone.org/',
+         url: TITHE_URL,
          icon: <Heart size={20} />,
       },
       {
          title: 'Building Fund',
-         url: 'https://give.plccone.org/',
+         url: TITHE_URL,
          icon: <Building2 size={20} />,
       }
    ];

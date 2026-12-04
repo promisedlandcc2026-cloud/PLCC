@@ -17,8 +17,9 @@ import {
     toIntercessorListItem,
 } from './prayerAccess.js';
 import { vaultFrom } from './emailFrom.js';
+import { canaanOrigin } from './plccOrigins.js';
 
-const VAULT_ORIGIN = (process.env.VAULT_PUBLIC_ORIGIN || 'https://one.plccone.org').replace(/\/+$/, '');
+const VAULT_ORIGIN = (process.env.VAULT_PUBLIC_ORIGIN || canaanOrigin()).replace(/\/+$/, '');
 
 function escapeHtml(s: string): string {
     return String(s || '')

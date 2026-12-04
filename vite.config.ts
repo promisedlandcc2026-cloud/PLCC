@@ -5,6 +5,8 @@ import { buildVersionPlugin } from './buildVersion.mjs';
 
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, '.', '');
+  // index.html reads %VITE_SITE_ORIGIN% (website redirect); unset = its Vercel default, without a build warning.
+  if (env.VITE_SITE_ORIGIN === undefined) process.env.VITE_SITE_ORIGIN = '';
   return {
     server: {
       port: 3003,
@@ -30,7 +32,13 @@ export default defineConfig(({ mode }) => {
     plugins: [react(), buildVersionPlugin('canaan')],
     define: {
       'process.env.API_KEY': JSON.stringify(env.GEMINI_API_KEY || ''),
-      'process.env.GEMINI_API_KEY': JSON.stringify(env.GEMINI_API_KEY || '')
+      'process.env.GEMINI_API_KEY': JSON.stringify(env.GEMINI_API_KEY || ''),
+      // PLCC ONE suite addresses (api/_utils/plccOrigins.ts). Public URLs only; empty = Vercel default.
+      'process.env.VITE_APP_URL': JSON.stringify(env.VITE_APP_URL || ''),
+      'process.env.VITE_CHAT_ORIGIN': JSON.stringify(env.VITE_CHAT_ORIGIN || ''),
+      'process.env.VITE_CONNECT_ORIGIN': JSON.stringify(env.VITE_CONNECT_ORIGIN || ''),
+      'process.env.VITE_TITHE_URL': JSON.stringify(env.VITE_TITHE_URL || ''),
+      'process.env.VITE_SITE_ORIGIN': JSON.stringify(env.VITE_SITE_ORIGIN || '')
     },
     resolve: {
       alias: {

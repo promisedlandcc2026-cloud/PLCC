@@ -13,11 +13,12 @@ import {
   resolveHuddleShareCard,
 } from './_utils/huddleSharePreview.js';
 import { buildHuddleOgImageProxyUrl } from './_utils/whatsappOgImage.js';
+import { canaanOrigin, kaLinkOrigin, tribesOrigin } from './_utils/plccOrigins.js';
 
 /** Member app — the same huddle opens there for anyone not signed in to the Vault. */
-const CONNECT_ORIGIN = String(process.env.CONNECT_PUBLIC_ORIGIN || 'https://tribes.plccone.org').replace(/\/+$/, '');
+const CONNECT_ORIGIN = String(process.env.CONNECT_PUBLIC_ORIGIN || tribesOrigin()).replace(/\/+$/, '');
 
-const KA_LINK_ORIGIN = 'https://kalink.plccone.org';
+const KA_LINK_ORIGIN = kaLinkOrigin();
 
 function requestOrigin(req: VercelRequest): string {
   const protoHeader = String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim();
@@ -28,7 +29,7 @@ function requestOrigin(req: VercelRequest): string {
     const proto = protoHeader === 'http' ? 'http' : 'https';
     return `${proto}://${hostHeader}`;
   }
-  return 'https://one.plccone.org';
+  return canaanOrigin();
 }
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {

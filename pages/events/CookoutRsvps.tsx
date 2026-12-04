@@ -33,6 +33,7 @@ import AskAdminTitleLink from '../../components/common/AskAdminTitleLink';
 
 import { formatCurrency } from '../../utils/formatters';
 import { formatPhoneForDisplay } from '../../api/_utils/ugPhone.js';
+import { canaanOrigin } from '../../api/_utils/plccOrigins';
 type StaffRsvpEventOption = {
   id: string;
   name: string;
@@ -753,7 +754,7 @@ const CookoutRsvpsPage: React.FC = () => {
         dateLabel: shortEventDate(eventCfg.date),
       }),
       // Always the live Vault, even when a staff member copies it from a preview.
-      returnUrl: rsvpReturnUrl('https://one.plccone.org', eventCfg.eventId || eventId, r.id),
+      returnUrl: rsvpReturnUrl(canaanOrigin(), eventCfg.eventId || eventId, r.id),
     });
     const first = String(r.name || '').trim().split(' ')[0] || 'there';
     const text = `Hi ${first}, here is your link to give ${formatCurrency(amount)} for ${eventCfg.shortName || eventCfg.name} on Firstfruits:`;

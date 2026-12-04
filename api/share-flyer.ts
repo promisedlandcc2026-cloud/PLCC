@@ -15,6 +15,7 @@ import {
   renderFlyerSharePreviewHtml,
   type ShareFlyerRow,
 } from './_utils/shareFlyerPreview.js';
+import { canaanOrigin } from './_utils/plccOrigins.js';
 
 function requestOrigin(req: VercelRequest): string {
   const protoHeader = String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim();
@@ -25,7 +26,7 @@ function requestOrigin(req: VercelRequest): string {
     const proto = protoHeader === 'http' ? 'http' : 'https';
     return `${proto}://${hostHeader}`;
   }
-  return 'https://one.plccone.org';
+  return canaanOrigin();
 }
 
 function staticFallback(id: string | null, slug: string | null): ShareFlyerRow | null {

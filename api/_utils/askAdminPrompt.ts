@@ -1,4 +1,5 @@
 import { formatCurrency } from '../../utils/formatters.js';
+import { tribesOrigin } from './plccOrigins.js';
 export type AskAdminStats = {
   members?: number;
   households?: number;
@@ -706,7 +707,7 @@ Canaan News (Home): Pastor, Ministry Leaders and Super Admin post church news, c
 Households (/households): new layout with family stats, filters, head of household and family roles; staff can merge duplicate households and tidy names.
 
 PLCC Ark (church games: Pong Plus, Breakout, Space Invaders, Tetris, Dove Defender):
-- Members open it in Tribes (https://tribes.plccone.org/ark/) or from the PLCC Ark card on the sign-in page.
+- Members open it in Tribes (${tribesOrigin()}/ark/) or from the PLCC Ark card on the sign-in page.
 - Kids earn PLCC Bucks: +2 first game of the day, +5 new personal best, +10/+6/+4 for the week's top 3 kids per game; up to 20 a week from playing (top-3 prizes are extra), inside the 100 Bucks weekly limit. Adults play and rank but don't earn Bucks.
 - Boards show first name + last initial; parents can hide a child's name ("Player K.").
 - Staff page (/events/ark): approve or remove scores held for checking; Super Admin settings (weekly Bucks limit, turn Ark Bucks off).

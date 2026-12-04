@@ -11,6 +11,7 @@ import {
   Users,
   Church,
 } from 'lucide-react';
+import { canaanOrigin, hostOf, siteOrigin } from '../../api/_utils/plccOrigins';
 
 type GuideStep = {
   title: string;
@@ -23,7 +24,7 @@ type GuideStep = {
 const CREATE_STEPS: GuideStep[] = [
   {
     title: 'Open PLCC ONE',
-    body: 'Go to one.plccone.org. Under “New here?”, select Create an account. (If you already have an account, enter your email or phone and select Continue instead.)',
+    body: `Go to ${hostOf(canaanOrigin())}. Under “New here?”, select Create an account. (If you already have an account, enter your email or phone and select Continue instead.)`,
     image: '/docs/guides/member-setup/step-01.jpg',
     imageAlt: 'PLCC ONE sign-in page with the Create an account link',
   },
@@ -295,7 +296,7 @@ const MemberSetupGuide: React.FC = () => {
             <ArrowRight size={16} />
           </Link>
           <a
-            href="https://www.plccone.org"
+            href={siteOrigin()}
             target="_blank"
             rel="noreferrer"
             className="inline-flex items-center justify-center gap-2 px-5 py-3.5 rounded-2xl bg-white border border-[#0d1a14]/15 text-[#0d1a14] text-sm font-bold min-h-[48px]"
