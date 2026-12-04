@@ -1,52 +1,100 @@
 import React from 'react';
 import {
    Building2,
-   Settings,
-   ChevronUp,
-   Search,
-   User,
+   Camera,
+   CheckCircle2,
    Globe,
+   Loader2,
    MapPin,
    Phone,
-   Sparkles,
-   LifeBuoy,
-   ChevronDown,
-   CheckCircle2
+   Search,
+   User,
+   X,
+   AlertCircle,
 } from 'lucide-react';
 import { logActivity } from '../../lib/logger';
-import { supabase } from '@/lib/supabase';
 import { canaanOrigin, hostOf } from '../../api/_utils/plccOrigins';
 
+type StaffMember = { id: string; name?: string; email?: string; role?: string };
+type Notice = { kind: 'success' | 'error'; text: string } | null;
+
+const inputClass =
+   'w-full rounded-xl border border-gray-200 bg-white px-4 py-3 text-[15px] font-medium text-ink placeholder:text-gray-400 outline-none transition focus:border-gold focus:ring-2 focus:ring-gold/25';
+
+const Field: React.FC<{ label: string; hint?: string; htmlFor: string; className?: string; children: React.ReactNode }> = ({
+   label,
+   hint,
+   htmlFor,
+   className = '',
+   children,
+}) => (
+   <div className={className}>
+      <label htmlFor={htmlFor} className="mb-1.5 block text-sm font-semibold text-ink">
+         {label}
+      </label>
+      {children}
+      {hint ? <p className="mt-1.5 text-xs text-gray-500">{hint}</p> : null}
+   </div>
+);
+
+const Section: React.FC<{ icon: React.ReactNode; title: string; description: string; children: React.ReactNode }> = ({
+   icon,
+   title,
+   description,
+   children,
+}) => (
+   <section className="rounded-2xl border border-gray-200 bg-white shadow-xs">
+      <header className="flex items-start gap-3 border-b border-gray-100 px-6 py-5">
+         <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gold-cream text-burgundy">{icon}</div>
+         <div>
+            <h2 className="text-base font-bold text-ink">{title}</h2>
+            <p className="text-sm text-gray-500">{description}</p>
+         </div>
+      </header>
+      <div className="px-6 py-6">{children}</div>
+   </section>
+);
+
+const initialOf = (name?: string) => (name || '?').trim().charAt(0).toUpperCase() || '?';
+
 const OrganizationSettingsPage: React.FC = () => {
-   const [name, setName] = React.useState("Promised Land Christian Center");
-   const [address, setAddress] = React.useState("14025 Little Rd");
-   const [city, setCity] = React.useState("Hudson");
-   const [state, setState] = React.useState("Florida");
-   const [zip, setZip] = React.useState("34667");
-   const [phone, setPhone] = React.useState("(555) 123-4567");
-   const [website, setWebsite] = React.useState("grace-awc.org");
-   const [logoUrl, setLogoUrl] = React.useState("");
+   const [name, setName] = React.useState('');
+   const [address, setAddress] = React.useState('');
+   const [city, setCity] = React.useState('');
+   const [state, setState] = React.useState('');
+   const [zip, setZip] = React.useState('');
+   const [phone, setPhone] = React.useState('');
+   const [website, setWebsite] = React.useState('');
+   const [logoUrl, setLogoUrl] = React.useState('');
    const [primaryContactId, setPrimaryContactId] = React.useState<string | null>(null);
-   const [staff, setStaff] = React.useState<any[]>([]);
-   const [searchQuery, setSearchQuery] = React.useState("");
+   const [staff, setStaff] = React.useState<StaffMember[]>([]);
+   const [searchQuery, setSearchQuery] = React.useState('');
    const [isLoading, setIsLoading] = React.useState(true);
    const [isSaving, setIsSaving] = React.useState(false);
+   const [notice, setNotice] = React.useState<Notice>(null);
 
    React.useEffect(() => {
       fetchOrganization();
       fetchStaff();
+      // eslint-disable-next-line react-hooks/exhaustive-deps
    }, []);
+
+   React.useEffect(() => {
+      if (notice?.kind !== 'success') return;
+      const t = window.setTimeout(() => setNotice(null), 4000);
+      return () => window.clearTimeout(t);
+   }, [notice]);
 
    const fetchStaff = async () => {
       try {
          const res = await fetch('/api/community?resource=chat&subResource=mentors');
          if (res.ok) {
             const data = await res.json();
-            const staffList = Array.isArray(data) ? data : (data.mentors || data.staff || []);
+            const staffList = Array.isArray(data) ? data : data.mentors || data.staff || [];
             setStaff(staffList);
          }
       } catch (e) {
-         console.error("Failed to fetch staff", e);
+         console.error('Failed to fetch staff', e);
       }
    };
 
@@ -55,28 +103,28 @@ const OrganizationSettingsPage: React.FC = () => {
          setIsLoading(true);
          const res = await fetch('/api/organization', {
             headers: {
-               'Authorization': `Bearer ${localStorage.getItem('awc_auth_token')}`,
-               'x-user-id': localStorage.getItem('awc_user_id') || ''
-            }
+               Authorization: `Bearer ${localStorage.getItem('awc_auth_token')}`,
+               'x-user-id': localStorage.getItem('awc_user_id') || '',
+            },
          });
-         
-         if (!res.ok) throw new Error("Fetch failed");
-         const data = await res.json();
 
-         if (data) {
-            const org = data; 
-            setName(org.name || "");
-            setAddress(org.address || org.address_line1 || ""); 
-            setCity(org.city || "");
-            setState(org.state || "");
-            setZip(org.zip || "");
-            setPhone(org.phone || "");
-            setWebsite(org.website || "");
-            setLogoUrl(org.logo_url || "");
+         if (!res.ok) throw new Error('Fetch failed');
+         const org = await res.json();
+
+         if (org) {
+            setName(org.name || '');
+            setAddress(org.address || org.address_line1 || '');
+            setCity(org.city || '');
+            setState(org.state || '');
+            setZip(org.zip || '');
+            setPhone(org.phone || '');
+            setWebsite(org.website || '');
+            setLogoUrl(org.logo_url || '');
             setPrimaryContactId(org.primary_contact_id || null);
          }
       } catch (err) {
-         console.error("Failed to fetch organization settings:", err);
+         console.error('Failed to fetch organization settings:', err);
+         setNotice({ kind: 'error', text: 'Could not load the organization profile. Refresh the page to try again.' });
       } finally {
          setIsLoading(false);
       }
@@ -87,24 +135,20 @@ const OrganizationSettingsPage: React.FC = () => {
       const authUserId = localStorage.getItem('awc_user_id');
 
       if (!authToken || !authUserId) {
-         console.error("Cannot update settings: No valid Auth Session found.");
-         alert("Your session has expired or is invalid. Please log in again.");
+         setNotice({ kind: 'error', text: 'Your session has expired. Please sign in again.' });
          return;
       }
 
       setIsSaving(true);
-      console.log("[Frontend Debug] Saving Organization Settings:", {
-         primary_contact_id: primaryContactId,
-         user_id: authUserId
-      });
+      setNotice(null);
 
       try {
          const res = await fetch('/api/organization', {
             method: 'POST',
             headers: {
                'Content-Type': 'application/json',
-               'Authorization': `Bearer ${authToken}`,
-               'x-user-id': authUserId
+               Authorization: `Bearer ${authToken}`,
+               'x-user-id': authUserId,
             },
             body: JSON.stringify({
                name,
@@ -115,257 +159,226 @@ const OrganizationSettingsPage: React.FC = () => {
                phone,
                website,
                logo_url: logoUrl,
-               primary_contact_id: primaryContactId
-            })
+               primary_contact_id: primaryContactId,
+            }),
          });
 
-         if (res.ok) {
-            const savedData = await res.json();
-            console.log("[Frontend Debug] Save Response:", savedData);
-            
-            logActivity(
-               'Organization Settings Updated',
-               `Updated profile information for ${name}`,
-               'warning',
-               'organization',
-               'settings'
-            );
-            alert("Organization settings saved successfully!");
-            fetchOrganization();
-         } else {
-            const errorData = await res.json();
-            console.error("[Frontend Error] Save failed:", errorData);
-            throw new Error(errorData.error || "Save failed");
+         if (!res.ok) {
+            const errorData = await res.json().catch(() => ({}));
+            throw new Error(errorData.error || 'Save failed');
          }
+
+         logActivity('Organization Settings Updated', `Updated profile information for ${name}`, 'warning', 'organization', 'settings');
+         setNotice({ kind: 'success', text: 'Organization profile saved.' });
+         fetchOrganization();
       } catch (err) {
          console.error(err);
-         alert("Error saving settings: " + (err instanceof Error ? err.message : "Unknown error"));
+         setNotice({ kind: 'error', text: 'Could not save: ' + (err instanceof Error ? err.message : 'Unknown error') });
       } finally {
          setIsSaving(false);
       }
    };
 
-   if (isLoading) return <div className="p-10 text-center">Loading settings...</div>;
+   const onLogoChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onloadend = () => setLogoUrl(reader.result as string);
+      reader.readAsDataURL(file);
+   };
+
+   const primaryContact = staff.find((s) => s.id === primaryContactId);
+   const q = searchQuery.trim().toLowerCase();
+   const matches = q
+      ? staff.filter((s) => (s.name || '').toLowerCase().includes(q) || (s.email || '').toLowerCase().includes(q)).slice(0, 25)
+      : [];
+   const locationLine = [address, city, state].filter(Boolean).join(', ');
+
+   if (isLoading) {
+      return (
+         <div className="flex items-center justify-center gap-2 p-16 text-sm font-medium text-gray-500">
+            <Loader2 size={18} className="animate-spin" /> Loading organization profile…
+         </div>
+      );
+   }
 
    return (
-      <div className="space-y-8 animate-in fade-in duration-500">
-         <div className="flex flex-col md:flex-row md:items-end justify-between gap-6">
+      <div className="mx-auto max-w-5xl space-y-6 pb-24 animate-in fade-in duration-300">
+         {/* Header */}
+         <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
             <div>
-               <h1 className="text-4xl font-extrabold text-[#0d1a14] mb-2 tracking-tight">Organization Profile</h1>
-               <p className="text-gray-400 font-medium">Manage your ministry's public identity and physical location details.</p>
+               <h1 className="text-2xl font-bold tracking-tight text-ink sm:text-3xl">Organization Profile</h1>
+               <p className="mt-1 text-sm text-gray-500">The church's name, contact details and location, as shown across PLCC ONE.</p>
             </div>
             <button
                onClick={handleSave}
                disabled={isSaving}
-               className="px-10 py-4 bg-burgundy text-gold font-black text-xs uppercase tracking-widest rounded-2xl shadow-xl shadow-burgundy/20 hover:bg-burgundy-dark transition-all active:scale-95 border-b-4 border-gold/40 disabled:opacity-70"
+               className="inline-flex items-center justify-center gap-2 rounded-xl bg-burgundy px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-burgundy-dark disabled:opacity-60"
             >
-               {isSaving ? "Saving..." : "Save Profile Changes"}
+               {isSaving ? <Loader2 size={16} className="animate-spin" /> : null}
+               {isSaving ? 'Saving…' : 'Save changes'}
             </button>
          </div>
 
-         <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-            {/* Profile Card Sidebar */}
-            <div className="lg:col-span-1 space-y-6">
-               <div className="bg-white p-10 rounded-[3rem] border border-gray-50 shadow-sm text-center flex flex-col items-center">
-                  <div className="relative mb-8 group cursor-pointer">
-                     <div className="w-32 h-32 bg-gold-cream rounded-[3rem] border border-gold/20 flex items-center justify-center text-gold shadow-inner group-hover:rotate-6 transition-transform overflow-hidden">
-                        {logoUrl ? <img src={logoUrl} alt="Org Logo" className="w-full h-full object-cover" /> : <Building2 size={64} />}
-                     </div>
-                     <label className="absolute -bottom-2 -right-2 bg-burgundy text-gold p-2.5 rounded-2xl border-4 border-white shadow-lg cursor-pointer hover:scale-110 transition-transform">
-                        <Settings size={20} />
-                        <input
-                           type="file"
-                           accept="image/*"
-                           className="hidden"
-                           onChange={(e) => {
-                              const file = e.target.files?.[0];
-                              if (file) {
-                                 const reader = new FileReader();
-                                 reader.onloadend = () => setLogoUrl(reader.result as string);
-                                 reader.readAsDataURL(file);
-                              }
-                           }}
-                        />
-                     </label>
-                  </div>
-                  <h3 className="text-2xl font-black text-[#0d1a14] mb-2">{name}</h3>
-                  <p className="text-xs font-bold text-gray-400 uppercase tracking-widest">Ministry ID: PLCC-2024-FL</p>
-
-                  <div className="w-full mt-10 space-y-4 pt-8 border-t border-gray-50">
-                     <div className="flex items-center gap-3 text-left">
-                        <div className="w-10 h-10 rounded-xl bg-gray-50 flex items-center justify-center text-gold"><Globe size={18} /></div>
-                        <div>
-                           <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">Website</p>
-                           <input
-                              value={website}
-                              onChange={(e) => setWebsite(e.target.value)}
-                              className="text-[13px] font-bold text-burgundy bg-transparent border-b border-transparent focus:border-gold outline-none w-full"
-                           />
-                        </div>
-                     </div>
-                     <div className="flex items-center gap-3 p-4 bg-gray-50 rounded-xl border border-gray-100">
-                        <div className="w-10 h-10 bg-green-100 rounded-lg flex items-center justify-center text-green-600">
-                           <CheckCircle2 size={20} />
-                        </div>
-                        <div>
-                           <h4 className="font-bold text-[#0d1a14] text-sm">Primary Domain</h4>
-                           <p className="text-xs text-gray-500">{hostOf(canaanOrigin())}</p>
-                        </div>
-                     </div>
-                     <div className="flex items-center gap-3 text-left">
-                        <div className="w-10 h-10 rounded-xl bg-gray-50 flex items-center justify-center text-gold"><Phone size={18} /></div>
-                        <div>
-                           <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">Phone</p>
-                           <input
-                              value={phone}
-                              onChange={(e) => setPhone(e.target.value)}
-                              className="text-[13px] font-bold text-burgundy bg-transparent border-b border-transparent focus:border-gold outline-none w-full"
-                           />
-                        </div>
-                     </div>
-                  </div>
-               </div>
-
-               <div className="bg-gold-cream/30 p-8 rounded-[2.5rem] border border-gold/10 shadow-sm flex items-start gap-4">
-                  <Sparkles size={24} className="text-gold shrink-0 mt-1" />
-                  <div>
-                     <p className="text-[14px] font-bold text-[#0d1a14]">Profile Optimization</p>
-                     <p className="text-xs text-gray-400 font-medium leading-relaxed mt-1">Adding your EIN and physical address improves trust for online tax-deductible giving forms.</p>
-                  </div>
-               </div>
+         {notice ? (
+            <div
+               role={notice.kind === 'error' ? 'alert' : 'status'}
+               className={`flex items-start gap-3 rounded-xl border px-4 py-3 text-sm font-medium ${
+                  notice.kind === 'success' ? 'border-emerald-200 bg-emerald-50 text-emerald-800' : 'border-red-200 bg-red-50 text-red-800'
+               }`}
+            >
+               {notice.kind === 'success' ? <CheckCircle2 size={18} className="mt-0.5 shrink-0" /> : <AlertCircle size={18} className="mt-0.5 shrink-0" />}
+               <span className="flex-1">{notice.text}</span>
+               <button onClick={() => setNotice(null)} aria-label="Dismiss" className="opacity-60 hover:opacity-100">
+                  <X size={16} />
+               </button>
             </div>
+         ) : null}
 
-            {/* Form Area */}
-            <div className="lg:col-span-2 space-y-8">
-               <div className="bg-white rounded-[3rem] border border-gray-50 shadow-sm overflow-hidden group">
-                  <div className="p-8 border-b border-gray-50 bg-gold-cream/10 flex items-center justify-between">
-                     <div className="flex items-center gap-4">
-                        <div className="w-12 h-12 rounded-xl bg-white shadow-sm flex items-center justify-center text-burgundy border border-gold/10 group-hover:scale-105 transition-transform"><MapPin size={22} /></div>
-                        <h3 className="text-xl font-black text-[#0d1a14]">Physical Headquarters</h3>
-                     </div>
-                     <ChevronUp size={20} className="text-gray-300" />
-                  </div>
-                  <div className="p-10 grid grid-cols-1 md:grid-cols-2 gap-8">
-                     <div className="space-y-3 md:col-span-2">
-                        <label className="text-[11px] font-bold text-gray-400 uppercase tracking-widest ml-1">Official Name</label>
-                        <input
-                           type="text"
-                           value={name}
-                           onChange={(e) => setName(e.target.value)}
-                           className="w-full px-6 py-4 rounded-[1.25rem] bg-gray-50 border border-transparent focus:bg-white focus:border-gold outline-none transition-all font-bold text-[#0d1a14]"
-                        />
-                     </div>
-                     <div className="space-y-3">
-                        <label className="text-[11px] font-bold text-gray-400 uppercase tracking-widest ml-1">Address Line 1</label>
-                        <input
-                           type="text"
-                           value={address}
-                           onChange={(e) => setAddress(e.target.value)}
-                           className="w-full px-6 py-4 rounded-[1.25rem] bg-gray-50 border border-transparent focus:bg-white focus:border-gold outline-none transition-all font-bold text-[#0d1a14]"
-                        />
-                     </div>
-                     <div className="space-y-3">
-                        <label className="text-[11px] font-bold text-gray-400 uppercase tracking-widest ml-1">City</label>
-                        <input
-                           type="text"
-                           value={city}
-                           onChange={(e) => setCity(e.target.value)}
-                           className="w-full px-6 py-4 rounded-[1.25rem] bg-gray-50 border border-transparent focus:bg-white focus:border-gold outline-none transition-all font-bold text-[#0d1a14]"
-                        />
-                     </div>
-                     <div className="space-y-3">
-                        <label className="text-[11px] font-bold text-gray-400 uppercase tracking-widest ml-1">State / Province</label>
-                        <input
-                           type="text"
-                           value={state}
-                           onChange={(e) => setState(e.target.value)}
-                           className="w-full px-6 py-4 rounded-[1.25rem] bg-gray-50 border border-transparent focus:bg-white focus:border-gold outline-none transition-all font-bold text-[#0d1a14]"
-                        />
-                     </div>
-                     <div className="space-y-3">
-                        <label className="text-[11px] font-bold text-gray-400 uppercase tracking-widest ml-1">Zip / Postal Code</label>
-                        <input
-                           type="text"
-                           value={zip}
-                           onChange={(e) => setZip(e.target.value)}
-                           className="w-full px-6 py-4 rounded-[1.25rem] bg-gray-50 border border-transparent focus:bg-white focus:border-gold outline-none transition-all font-bold text-[#0d1a14]"
-                        />
-                     </div>
-                  </div>
-               </div>
-
-               <div className="bg-white rounded-[3rem] border border-gray-50 shadow-sm overflow-hidden group">
-                  <div className="p-8 border-b border-gray-50 bg-gold-cream/10 flex items-center justify-between">
-                     <div className="flex items-center gap-4">
-                        <div className="w-12 h-12 rounded-xl bg-white shadow-sm flex items-center justify-center text-burgundy border border-gold/10 group-hover:scale-105 transition-transform"><User size={22} /></div>
-                        <h3 className="text-xl font-black text-[#0d1a14]">Primary Contact</h3>
-                     </div>
-                     <ChevronDown size={20} className="text-gray-300" />
-                  </div>
-                  <div className="p-10">
-                     <p className="text-sm text-gray-400 font-medium mb-6 leading-relaxed">Select the designated user who will handle official communication and billing alerts.</p>
-
-                     {primaryContactId && (
-                        <div className="mb-6 p-4 bg-burgundy rounded-2xl border border-gold/20 flex items-center justify-between animate-in fade-in slide-in-from-top-2">
-                           <div className="flex items-center gap-4">
-                              <div className="w-12 h-12 rounded-xl bg-gold text-burgundy flex items-center justify-center font-black">
-                                 {staff.find(s => s.id === primaryContactId)?.name?.charAt(0) || 'U'}
-                              </div>
-                              <div>
-                                 <p className="text-[10px] font-bold text-gold/80 uppercase tracking-widest leading-none mb-1">Current Primary Contact</p>
-                                 <h4 className="text-white font-black">{staff.find(s => s.id === primaryContactId)?.name || 'Designated User'}</h4>
-                              </div>
-                           </div>
-                           <button onClick={() => setPrimaryContactId(null)} className="text-gold/50 hover:text-gold transition-colors font-bold text-xs">Change</button>
+         <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
+            {/* Summary card */}
+            <aside className="lg:col-span-1">
+               <div className="rounded-2xl border border-gray-200 bg-white p-6 shadow-xs lg:sticky lg:top-24">
+                  <div className="flex flex-col items-center text-center">
+                     <label className="group relative cursor-pointer" title="Change logo">
+                        <div className="flex h-24 w-24 items-center justify-center overflow-hidden rounded-2xl border border-gray-200 bg-gold-cream text-burgundy">
+                           {logoUrl ? <img src={logoUrl} alt="Church logo" className="h-full w-full object-cover" /> : <Building2 size={40} />}
                         </div>
-                     )}
+                        <span className="absolute -bottom-1.5 -right-1.5 flex h-8 w-8 items-center justify-center rounded-full border-2 border-white bg-burgundy text-white shadow transition group-hover:scale-105">
+                           <Camera size={15} />
+                        </span>
+                        <input type="file" accept="image/*" className="sr-only" onChange={onLogoChange} />
+                     </label>
+                     <p className="mt-2 text-xs text-gray-500">Tap the logo to change it</p>
+                     <h3 className="mt-4 text-lg font-bold leading-snug text-ink">{name || 'Church name'}</h3>
+                     {locationLine ? <p className="mt-1 text-sm text-gray-500">{locationLine}</p> : null}
+                  </div>
 
-                     <div className="relative group">
-                        <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-300 group-focus-within:text-gold transition-colors" size={20} />
-                        <input
-                           type="text"
-                           placeholder="Search for user by name or email..."
-                           value={searchQuery}
-                           onChange={(e) => setSearchQuery(e.target.value)}
-                           className="w-full pl-12 pr-6 py-4 rounded-[1.25rem] bg-gray-50 border border-transparent focus:bg-white focus:border-gold outline-none transition-all font-bold text-[#0d1a14]"
-                        />
+                  <dl className="mt-6 space-y-3 border-t border-gray-100 pt-5 text-sm">
+                     <div className="flex items-center gap-3">
+                        <Phone size={16} className="shrink-0 text-gold" />
+                        <dd className="truncate text-ink">{phone || <span className="text-gray-400">No phone added</span>}</dd>
                      </div>
+                     <div className="flex items-center gap-3">
+                        <Globe size={16} className="shrink-0 text-gold" />
+                        <dd className="truncate text-ink">{website || <span className="text-gray-400">No website added</span>}</dd>
+                     </div>
+                     <div className="flex items-center gap-3">
+                        <CheckCircle2 size={16} className="shrink-0 text-emerald-600" />
+                        <dd className="truncate text-ink">
+                           <span className="text-gray-500">PLCC ONE: </span>
+                           {hostOf(canaanOrigin())}
+                        </dd>
+                     </div>
+                  </dl>
+               </div>
+            </aside>
 
-                     {searchQuery.trim() !== "" && (
-                        <div className="mt-4 bg-white border border-gray-100 rounded-2xl shadow-xl overflow-hidden animate-in fade-in zoom-in-95 duration-200 z-10 max-h-60 overflow-y-auto">
-                           {staff.filter(s =>
-                              s.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-                              (s.email && s.email.toLowerCase().includes(searchQuery.toLowerCase()))
-                           ).map(user => (
+            {/* Form */}
+            <div className="space-y-6 lg:col-span-2">
+               <Section icon={<Building2 size={20} />} title="Church details" description="Official name and how people reach the church.">
+                  <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
+                     <Field label="Official name" htmlFor="org-name" className="sm:col-span-2">
+                        <input id="org-name" type="text" value={name} onChange={(e) => setName(e.target.value)} className={inputClass} placeholder="Promised Land Christian Center" />
+                     </Field>
+                     <Field label="Phone" htmlFor="org-phone" hint="Include the country code, e.g. +256 …">
+                        <input id="org-phone" type="tel" inputMode="tel" value={phone} onChange={(e) => setPhone(e.target.value)} className={inputClass} placeholder="+256 700 000000" />
+                     </Field>
+                     <Field label="Website" htmlFor="org-website">
+                        <input id="org-website" type="text" inputMode="url" value={website} onChange={(e) => setWebsite(e.target.value)} className={inputClass} placeholder="www.plccone.org" />
+                     </Field>
+                  </div>
+               </Section>
+
+               <Section icon={<MapPin size={20} />} title="Location" description="Where the church meets.">
+                  <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
+                     <Field label="Street address" htmlFor="org-address" className="sm:col-span-2">
+                        <input id="org-address" type="text" value={address} onChange={(e) => setAddress(e.target.value)} className={inputClass} placeholder="Kira-Kitukutwe Trading Center" />
+                     </Field>
+                     <Field label="City / town" htmlFor="org-city">
+                        <input id="org-city" type="text" value={city} onChange={(e) => setCity(e.target.value)} className={inputClass} />
+                     </Field>
+                     <Field label="District / region" htmlFor="org-state">
+                        <input id="org-state" type="text" value={state} onChange={(e) => setState(e.target.value)} className={inputClass} placeholder="Wakiso District" />
+                     </Field>
+                     <Field label="Postal code" htmlFor="org-zip" hint="Optional">
+                        <input id="org-zip" type="text" value={zip} onChange={(e) => setZip(e.target.value)} className={inputClass} />
+                     </Field>
+                  </div>
+               </Section>
+
+               <Section icon={<User size={20} />} title="Primary contact" description="The person who receives official communication and alerts.">
+                  {primaryContactId ? (
+                     <div className="mb-4 flex items-center justify-between gap-3 rounded-xl border border-gray-200 bg-gray-50 px-4 py-3">
+                        <div className="flex min-w-0 items-center gap-3">
+                           <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-burgundy text-sm font-bold text-white">
+                              {initialOf(primaryContact?.name)}
+                           </div>
+                           <div className="min-w-0">
+                              <p className="truncate font-semibold text-ink">{primaryContact?.name || 'Selected staff member'}</p>
+                              <p className="truncate text-xs text-gray-500">{primaryContact?.role || primaryContact?.email || 'Current primary contact'}</p>
+                           </div>
+                        </div>
+                        <button onClick={() => setPrimaryContactId(null)} className="shrink-0 rounded-lg px-3 py-1.5 text-sm font-semibold text-burgundy hover:bg-white">
+                           Remove
+                        </button>
+                     </div>
+                  ) : (
+                     <p className="mb-4 text-sm text-gray-500">No primary contact selected. Search for a staff member below.</p>
+                  )}
+
+                  <div className="relative">
+                     <Search size={18} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" />
+                     <input
+                        type="search"
+                        aria-label="Search staff by name or email"
+                        placeholder={primaryContactId ? 'Search to choose someone else…' : 'Search staff by name or email…'}
+                        value={searchQuery}
+                        onChange={(e) => setSearchQuery(e.target.value)}
+                        className={`${inputClass} pl-10`}
+                     />
+                  </div>
+
+                  {q ? (
+                     <div className="mt-2 max-h-64 overflow-y-auto rounded-xl border border-gray-200 bg-white">
+                        {matches.length === 0 ? (
+                           <p className="px-4 py-3 text-sm text-gray-500">No staff match "{searchQuery.trim()}".</p>
+                        ) : (
+                           matches.map((user) => (
                               <button
                                  key={user.id}
                                  onClick={() => {
                                     setPrimaryContactId(user.id);
-                                    setSearchQuery("");
+                                    setSearchQuery('');
                                  }}
-                                 className="w-full flex items-center gap-4 p-4 hover:bg-gray-50 transition-colors text-left border-b border-gray-50 last:border-0"
+                                 className="flex w-full items-center gap-3 border-b border-gray-100 px-4 py-3 text-left transition last:border-0 hover:bg-gray-50"
                               >
-                                 <div className="w-10 h-10 rounded-lg bg-burgundy/5 text-burgundy flex items-center justify-center font-black">
-                                    {user.name.charAt(0)}
+                                 <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-gold-cream text-sm font-bold text-burgundy">
+                                    {initialOf(user.name)}
                                  </div>
-                                 <div>
-                                    <p className="text-sm font-black text-[#0d1a14]">{user.name}</p>
-                                    <p className="text-[10px] font-bold text-gray-300 uppercase tracking-widest">{user.role || 'Staff Member'}</p>
+                                 <div className="min-w-0">
+                                    <p className="truncate text-sm font-semibold text-ink">{user.name || user.email || 'Staff member'}</p>
+                                    <p className="truncate text-xs text-gray-500">{user.role || 'Staff member'}</p>
                                  </div>
                               </button>
-                           ))}
-                        </div>
-                     )}
-                  </div>
-               </div>
+                           ))
+                        )}
+                     </div>
+                  ) : null}
+               </Section>
             </div>
          </div>
 
-         <div className="flex items-center justify-center gap-6 pt-6 border-t border-gray-50">
-            <div className="flex items-center gap-3 text-sm font-semibold text-gray-400">
-               <LifeBuoy size={18} className="text-burgundy" />
-               <span>Need help with multi-location setup? <button className="text-burgundy hover:underline">Contact Support</button></span>
-            </div>
+         {/* Save again at the end of the form */}
+         <div className="flex justify-end border-t border-gray-200 pt-5">
+            <button
+               onClick={handleSave}
+               disabled={isSaving}
+               className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-burgundy px-5 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-burgundy-dark disabled:opacity-60 sm:w-auto sm:py-2.5"
+            >
+               {isSaving ? <Loader2 size={16} className="animate-spin" /> : null}
+               {isSaving ? 'Saving…' : 'Save changes'}
+            </button>
          </div>
       </div>
    );
