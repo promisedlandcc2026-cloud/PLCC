@@ -230,3 +230,25 @@ export async function verifyMfaStepUp(code: string): Promise<void> {
   });
   if (verifyError) throw new Error('That code did not work. Check your authenticator app and try again.');
 }
+
+/**
+ * Removes unfinished 2-step setups (QR shown but never confirmed). Supabase can treat
+ * those as "2-step on" and block passkey changes even though the member has no code.
+ * Returns true when this account has a finished (verified) authenticator app.
+ */
+export async function clearUnfinishedMfa(): Promise<boolean> {
+  const client = requireClient();
+  const { data, error } = await client.auth.mfa.listFactors();
+  if (error) return false;
+  const all: any[] = (data as any)?.all || [];
+  for (const f of all) {
+    if (f?.status === 'unverified' && f?.id) {
+      try {
+        await client.auth.mfa.unenroll({ factorId: f.id });
+      } catch {
+        /* keep going */
+      }
+    }
+  }
+  return all.some((f) => f?.status === 'verified');
+}
