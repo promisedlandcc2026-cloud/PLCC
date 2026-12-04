@@ -1,5 +1,5 @@
 /** Shared server helpers for PLCC Core Departments (Phases 1–3). */
-import { buildMatrix, type Matrix } from './access.js';
+import { buildMatrix, cleanPermissions, type CustomRole, type Matrix } from './access.js';
 
 export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -8,9 +8,46 @@ export function isMissingTable(error: any): boolean {
   return msg.includes('42p01') || msg.includes('pgrst205') || msg.includes('does not exist') || msg.includes('could not find the table');
 }
 
-export async function loadMatrix(admin: any): Promise<Matrix> {
+/** Church-wide rights, plus (Dec 4 2026) one department's own overrides when departmentId is given. */
+export async function loadMatrix(admin: any, departmentId?: string): Promise<Matrix> {
   const { data } = await admin.from('department_role_permissions').select('dept_role, permission, allowed');
-  return buildMatrix(data || []);
+  if (!departmentId) return buildMatrix(data || []);
+  return buildMatrix(data || [], await loadDeptOverrides(admin, departmentId));
+}
+
+/** This department's own rights overrides. Empty (not an error) until the Dec 4 SQL is run. */
+export async function loadDeptOverrides(admin: any, departmentId: string): Promise<{ dept_role: string; permission: string; allowed: boolean }[]> {
+  try {
+    const { data, error } = await admin.from('department_role_overrides').select('dept_role, permission, allowed').eq('department_id', departmentId);
+    return error ? [] : data || [];
+  } catch {
+    return [];
+  }
+}
+
+/** Roles this department added itself. null = the Dec 4 SQL hasn't been run yet. */
+export async function loadCustomRoles(admin: any, departmentId: string): Promise<CustomRole[] | null> {
+  try {
+    const { data, error } = await admin
+      .from('department_custom_roles')
+      .select('id, label, permissions, sort')
+      .eq('department_id', departmentId)
+      .order('sort')
+      .order('created_at');
+    if (error) return null;
+    return (data || []).map((r: any) => ({ id: r.id, label: r.label, permissions: cleanPermissions(r.permissions) }));
+  } catch {
+    return null;
+  }
+}
+
+/** Department members, with their custom role when the Dec 4 SQL has been run. */
+export async function loadMemberRows(admin: any, departmentId: string): Promise<{ user_id: string; dept_role: string; title: string | null; joined_at: string; custom_role_id: string | null }[]> {
+  const withRole = await admin.from('department_members').select('user_id, dept_role, title, joined_at, custom_role_id').eq('department_id', departmentId);
+  if (!withRole.error) return withRole.data || [];
+  const { data, error } = await admin.from('department_members').select('user_id, dept_role, title, joined_at').eq('department_id', departmentId);
+  if (error) throw error;
+  return (data || []).map((m: any) => ({ ...m, custom_role_id: null }));
 }
 
 export async function audit(admin: any, departmentId: string | null, actorId: string, action: string, details: Record<string, unknown>) {

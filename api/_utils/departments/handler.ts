@@ -31,8 +31,9 @@ import {
   visibleActivityStatuses,
   type ActivityRow,
 } from './workflow.js';
+import { handleRolesAction } from './roles.js';
 import { handlePhase3Action, isFinanceOfficer, loadPerformanceOverview, loadPhase3, loadQueues } from './phase3.js';
-import { ACT_COLS, PHASE2_MSG, UUID, audit, deptMemberIds, isMissingTable, loadMatrix, namesFor, notifyMany, oversightIds, shapeActivity } from './common.js';
+import { ACT_COLS, PHASE2_MSG, UUID, audit, deptMemberIds, isMissingTable, loadCustomRoles, loadDeptOverrides, loadMatrix, loadMemberRows, namesFor, notifyMany, oversightIds, shapeActivity } from './common.js';
 
 const COLOR = /^#[0-9a-f]{6}$/i;
 const SETUP_MSG = 'Departments are not set up yet. Run supabase/migrations/plcc_departments.sql in Supabase first.';
@@ -170,14 +171,15 @@ async function handleGet(req: any, res: any, admin: any, me: string, church: Ret
   if (error) throw error;
   if (!d || (d.is_active === false && !church.isStructureAdmin)) return res.status(404).json({ ok: false, error: 'Department not found.' });
 
-  const { data: memberRows } = await admin
-    .from('department_members')
-    .select('user_id, dept_role, title, joined_at')
-    .eq('department_id', id);
-  const members = memberRows || [];
+  // Dec 4 2026: this department's own rights, custom roles, and who holds them.
+  const members = await loadMemberRows(admin, id);
+  const customRoles = await loadCustomRoles(admin, id);
+  const roleById = new Map((customRoles || []).map((r) => [r.id, r]));
+  const deptMatrix = await loadMatrix(admin, id);
   const myRow = members.find((m: any) => m.user_id === me);
   const myRole = (isDeptRole(myRow?.dept_role) ? myRow.dept_role : null) as DeptRole | null;
-  const perms = departmentPermissions(church, myRole, await loadMatrix(admin));
+  const myCustom = myRow?.custom_role_id ? roleById.get(myRow.custom_role_id) : undefined;
+  const perms = departmentPermissions(church, myRole, deptMatrix, myCustom?.permissions);
   const names = await namesFor(admin, members.map((m: any) => m.user_id));
   const order = (r: string) => DEPT_ROLES.indexOf(r as DeptRole);
   const shaped = members
@@ -187,6 +189,8 @@ async function handleGet(req: any, res: any, admin: any, me: string, church: Ret
       deptRole: m.dept_role as DeptRole,
       title: m.title || null,
       joinedAt: m.joined_at,
+      customRoleId: m.custom_role_id && roleById.has(m.custom_role_id) ? m.custom_role_id : null,
+      customRoleLabel: m.custom_role_id ? roleById.get(m.custom_role_id)?.label || null : null,
     }))
     .sort((a: any, b: any) => order(a.deptRole) - order(b.deptRole) || a.name.localeCompare(b.name));
 
@@ -230,6 +234,7 @@ async function handleGet(req: any, res: any, admin: any, me: string, church: Ret
     }
   }
 
+  const churchMatrixCache = church.isStructureAdmin ? { m: await loadMatrix(admin) } : null;
   const financeOfficer = await isFinanceOfficer(admin, me, role);
   const phase3 = await loadPhase3(admin, { departmentId: id, me, perms, church, myRole, financeOfficer });
   if (financeOfficer) perms['finance.view'] = true;
@@ -250,6 +255,17 @@ async function handleGet(req: any, res: any, admin: any, me: string, church: Ret
     memberCount: shaped.length,
     amIMember: Boolean(myRole),
     audit: perms['audit.view'] ? auditRows : null,
+    myCustomRole: myCustom ? { id: myCustom.id, label: myCustom.label } : null,
+    // Dec 4: roles & rights for the Settings tab (admins), and custom role names for everyone.
+    customRoles: customRoles ? customRoles.map((r) => ({ id: r.id, label: r.label, ...(church.isStructureAdmin ? { permissions: r.permissions } : {}) })) : null,
+    rolesSetup: church.isStructureAdmin
+      ? {
+          ready: customRoles !== null,
+          matrix: Object.fromEntries(DEPT_ROLES.map((r) => [r, [...deptMatrix[r]]])),
+          churchMatrix: Object.fromEntries(DEPT_ROLES.map((r) => [r, [...churchMatrixCache!.m[r]]])),
+          overrides: await loadDeptOverrides(admin, id),
+        }
+      : null,
   });
 }
 
@@ -298,14 +314,15 @@ async function handlePost(req: any, res: any, admin: any, me: string, church: Re
   const { data: dept, error: deptErr } = await admin.from('departments').select('id, name, is_active').eq('id', id).maybeSingle();
   if (deptErr) throw deptErr;
   if (!dept) return res.status(404).json({ ok: false, error: 'Department not found.' });
-  const { data: myRow } = await admin
-    .from('department_members')
-    .select('dept_role')
-    .eq('department_id', id)
-    .eq('user_id', me)
-    .maybeSingle();
+  const postMembers = await loadMemberRows(admin, id);
+  const myRow = postMembers.find((m) => m.user_id === me);
   const myRole = (isDeptRole(myRow?.dept_role) ? myRow.dept_role : null) as DeptRole | null;
-  const perms = departmentPermissions(church, myRole, await loadMatrix(admin));
+  const postRoles = await loadCustomRoles(admin, id);
+  const myCustomPerms = myRow?.custom_role_id ? (postRoles || []).find((r) => r.id === myRow.custom_role_id)?.permissions : undefined;
+  const perms = departmentPermissions(church, myRole, await loadMatrix(admin, id), myCustomPerms);
+
+  const rolesResult = await handleRolesAction(action, { admin, me, id, church, myRole, body, roles: postRoles, members: postMembers });
+  if (rolesResult) return res.status(rolesResult[0]).json(rolesResult[1]);
 
   if (action === 'update') {
     if (!perms['profile.edit']) return res.status(403).json({ ok: false, error: 'You cannot edit this department.' });

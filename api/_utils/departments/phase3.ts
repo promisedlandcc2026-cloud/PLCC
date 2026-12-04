@@ -22,6 +22,34 @@ import {
 
 export const PHASE3_MSG = 'Attendance, reports and requisitions are not set up yet. Run supabase/migrations/plcc_departments_phase3.sql in Supabase first.';
 const REQ_COLS = 'id, department_id, activity_id, title, purpose, amount_ugx, needed_by, status, created_by, head_by, head_at, finance_by, finance_at, finance_note, pastor_by, pastor_at, rejected_by, rejected_at, rejected_stage, reject_note, paid_by, paid_at, paid_reference, created_at, updated_at';
+// Dec 4 2026: receipts on requisitions (columns + private bucket from plcc_departments_roles_receipts.sql).
+const RECEIPT_COLS = 'receipt_path, receipt_name, receipt_uploaded_by, receipt_uploaded_at';
+export const RECEIPT_BUCKET = 'department-receipts';
+const RECEIPT_TYPES: Record<string, string> = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'application/pdf': 'pdf' };
+const RECEIPT_MAX_BYTES = 3 * 1024 * 1024;
+
+/** Requisitions with their receipt, or without it until the Dec 4 SQL is run. */
+async function selectReqs(build: (cols: string) => any): Promise<any[]> {
+  const withReceipt = await build(`${REQ_COLS}, ${RECEIPT_COLS}`);
+  if (!withReceipt.error) return withReceipt.data || [];
+  const { data, error } = await build(REQ_COLS);
+  if (error) throw error;
+  return data || [];
+}
+
+/** Short-lived private links to receipts (1 hour). */
+async function attachReceiptUrls(admin: any, shaped: any[]): Promise<void> {
+  const withPath = shaped.filter((r) => r.receipt?.path);
+  if (!withPath.length) return;
+  try {
+    const { data } = await admin.storage.from(RECEIPT_BUCKET).createSignedUrls(withPath.map((r) => r.receipt.path), 60 * 60);
+    const byPath = new Map<string, string>((data || []).map((d: any) => [d.path, d.signedUrl]));
+    for (const r of withPath) r.receipt.url = byPath.get(r.receipt.path) || null;
+  } catch {
+    /* receipt still listed; link appears next load */
+  }
+  for (const r of withPath) delete r.receipt.path;
+}
 const REPORT_COLS = 'id, department_id, period_type, period_start, title, summary, achievements, challenges, plans, support_needed, status, submitted_by, submitted_at, reviewed_by, reviewed_at, review_note';
 const OPEN_REQ: ReqStatus[] = ['PENDING_HEAD', 'PENDING_FINANCE', 'PENDING_PASTOR', 'APPROVED'];
 const DAY = 864e5;
@@ -72,6 +100,9 @@ export function shapeReq(r: any, names: Map<string, { name: string }>, dept?: { 
     paidByName: n(r.paid_by),
     paidAt: r.paid_at,
     paidReference: r.paid_reference || null,
+    receipt: r.receipt_path
+      ? { path: r.receipt_path as string, name: (r.receipt_name as string) || 'Receipt', uploadedByName: n(r.receipt_uploaded_by), uploadedAt: r.receipt_uploaded_at as string, url: null as string | null }
+      : null,
     createdAt: r.created_at,
     headBy: r.head_by,
     financeBy: r.finance_by,
@@ -177,9 +208,11 @@ export async function loadPhase3(admin: any, opts: { departmentId: string; me: s
     }
 
     if (perms['finance.view'] || opts.financeOfficer) {
-      const { data: reqs } = await admin.from('department_requisitions').select(REQ_COLS).eq('department_id', id).order('created_at', { ascending: false }).limit(60);
-      const names = await namesFor(admin, (reqs || []).flatMap((r: any) => [r.created_by, r.head_by, r.finance_by, r.pastor_by, r.rejected_by, r.paid_by]));
-      out.requisitions = (reqs || []).map((r: any) => shapeReq(r, names));
+      const reqs = await selectReqs((cols) => admin.from('department_requisitions').select(cols).eq('department_id', id).order('created_at', { ascending: false }).limit(60));
+      const names = await namesFor(admin, reqs.flatMap((r: any) => [r.created_by, r.head_by, r.finance_by, r.pastor_by, r.rejected_by, r.paid_by, r.receipt_uploaded_by]));
+      const shaped = reqs.map((r: any) => shapeReq(r, names));
+      await attachReceiptUrls(admin, shaped);
+      out.requisitions = shaped;
     }
     return out;
   } catch (e) {
@@ -452,6 +485,49 @@ export async function handlePhase3Action(action: string, ctx: Ctx): Promise<[num
       if (error) throw error;
       await audit(admin, id, me, 'requisition.paid', { requisitionId: reqId, title: req.title, amountUgx: req.amount_ugx, reference });
       await notifyMany(admin, [req.created_by || '', ...(await deptMemberIds(admin, id, ['HEAD', 'TREASURER']))], me, { title: `Paid: ${req.title}`, body: `${amount} · Ref ${reference}`, link: link('requisitions'), sourceId: reqId });
+      return [200, { ok: true }];
+    }
+
+    // Dec 4 2026: attach the receipt once the money is approved or paid.
+    if (action === 'req_receipt' || action === 'req_receipt_remove') {
+      const mayAttach = req.created_by === me || fin || church.isOversight || church.isFullRights || perms['finance.view'];
+      if (!mayAttach) return [403, { ok: false, error: 'You cannot add a receipt to this requisition.' }];
+      if (req.status !== 'APPROVED' && req.status !== 'PAID') return [400, { ok: false, error: 'Receipts are added once the requisition is approved or paid.' }];
+      const { data: cur, error: curErr } = await admin.from('department_requisitions').select('receipt_path').eq('id', reqId).maybeSingle();
+      if (curErr) return [503, { ok: false, setupNeeded: true, error: 'Receipts need a one-time setup. Run supabase/migrations/plcc_departments_roles_receipts.sql in Supabase first.' }];
+      const oldPath: string | null = cur?.receipt_path || null;
+
+      if (action === 'req_receipt_remove') {
+        if (!oldPath) return [404, { ok: false, error: 'There is no receipt to remove.' }];
+        const { error } = await admin.from('department_requisitions').update({ receipt_path: null, receipt_name: null, receipt_uploaded_by: null, receipt_uploaded_at: null, updated_at: now }).eq('id', reqId);
+        if (error) throw error;
+        await admin.storage.from(RECEIPT_BUCKET).remove([oldPath]).catch(() => undefined);
+        await audit(admin, id, me, 'requisition.receipt_removed', { requisitionId: reqId, title: req.title });
+        return [200, { ok: true }];
+      }
+
+      const mime = String(body.mime || '').toLowerCase();
+      const ext = RECEIPT_TYPES[mime];
+      if (!ext) return [400, { ok: false, error: 'Upload a photo (JPG, PNG, WebP) or a PDF.' }];
+      const b64 = String(body.dataBase64 || '').replace(/^data:[^,]+,/, '');
+      if (!b64 || !/^[A-Za-z0-9+/=\s]+$/.test(b64)) return [400, { ok: false, error: 'The file could not be read. Please try again.' }];
+      const buffer = Buffer.from(b64, 'base64');
+      if (!buffer.length) return [400, { ok: false, error: 'The file is empty.' }];
+      if (buffer.length > RECEIPT_MAX_BYTES) return [400, { ok: false, error: 'That file is too large. Keep receipts under 3 MB.' }];
+      const name = String(body.fileName || `receipt.${ext}`).replace(/[^\w.\- ]+/g, '').slice(0, 80) || `receipt.${ext}`;
+      const path = `${id}/${reqId}/${Date.now()}.${ext}`;
+      const { error: upErr } = await admin.storage.from(RECEIPT_BUCKET).upload(path, buffer, { contentType: mime, upsert: false });
+      if (upErr) {
+        console.error('[departments] receipt upload failed:', upErr.message);
+        return [503, { ok: false, error: 'The receipt could not be uploaded right now. Please try again.' }];
+      }
+      const { error } = await admin.from('department_requisitions').update({ receipt_path: path, receipt_name: name, receipt_uploaded_by: me, receipt_uploaded_at: now, updated_at: now }).eq('id', reqId);
+      if (error) {
+        await admin.storage.from(RECEIPT_BUCKET).remove([path]).catch(() => undefined);
+        throw error;
+      }
+      if (oldPath) await admin.storage.from(RECEIPT_BUCKET).remove([oldPath]).catch(() => undefined);
+      await audit(admin, id, me, oldPath ? 'requisition.receipt_replaced' : 'requisition.receipt_added', { requisitionId: reqId, title: req.title, file: name });
       return [200, { ok: true }];
     }
 

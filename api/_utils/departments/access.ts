@@ -42,11 +42,11 @@ export const DEPT_PERMISSION_LABELS: Record<DeptPermission, { label: string; hin
   'profile.edit': { label: 'Edit values & responsibilities', hint: 'Mission, core values, responsibilities, accountability' },
   'members.view': { label: 'See the member list', hint: 'Names and roles of everyone in the department' },
   'members.manage': { label: 'Add & remove members', hint: 'Members and Secretary. Heads and Treasurers are set by admins' },
-  'activities.plan': { label: 'Plan activities', hint: 'Propose activities for approval (Phase 2)' },
-  'attendance.record': { label: 'Record attendance', hint: 'Mark who attended (Phase 3)' },
-  'reports.submit': { label: 'Submit reports', hint: 'Department reports to leadership (Phase 3)' },
-  'communication.post': { label: 'Post announcements', hint: 'Message the department (Phase 2)' },
-  'requisitions.create': { label: 'Raise requisitions', hint: 'Money requests, Head → Finance → Pastor (Phase 3)', financial: true },
+  'activities.plan': { label: 'Plan activities', hint: 'Propose activities for approval' },
+  'attendance.record': { label: 'Record attendance', hint: 'Mark who attended' },
+  'reports.submit': { label: 'Submit reports', hint: 'Department reports to leadership' },
+  'communication.post': { label: 'Post announcements', hint: 'Message the department' },
+  'requisitions.create': { label: 'Raise requisitions', hint: 'Money requests, Head → Finance → Pastor', financial: true },
   'finance.view': { label: 'See money', hint: 'Requisitions, budgets and amounts', financial: true },
   'audit.view': { label: 'See the audit trail', hint: 'Every change made in the department' },
 };
@@ -72,10 +72,14 @@ export function isDeptPermission(v: unknown): v is DeptPermission {
   return typeof v === 'string' && (DEPT_PERMISSIONS as readonly string[]).includes(v);
 }
 
-export function buildMatrix(overrides: readonly MatrixOverride[] | null | undefined): Matrix {
+/**
+ * Rights per role: built-in defaults → church-wide overrides → (Dec 4 2026) this
+ * department's own overrides, set in the department's Settings tab.
+ */
+export function buildMatrix(overrides: readonly MatrixOverride[] | null | undefined, deptOverrides?: readonly MatrixOverride[] | null): Matrix {
   const m = {} as Matrix;
   for (const r of DEPT_ROLES) m[r] = new Set(DEFAULT_MATRIX[r]);
-  for (const o of overrides || []) {
+  for (const o of [...(overrides || []), ...(deptOverrides || [])]) {
     if (!isDeptRole(o?.dept_role) || !isDeptPermission(o?.permission)) continue;
     // The Head always keeps full control of their own department.
     if (o.dept_role === 'HEAD') continue;
@@ -85,6 +89,14 @@ export function buildMatrix(overrides: readonly MatrixOverride[] | null | undefi
   return m;
 }
 
+/** Dec 4 2026: a role a department adds itself (e.g. "Coordinator"), with its own rights. */
+export type CustomRole = { id: string; label: string; permissions: DeptPermission[] };
+
+export function cleanPermissions(v: unknown): DeptPermission[] {
+  if (!Array.isArray(v)) return [];
+  return [...new Set(v.filter(isDeptPermission))];
+}
+
 export type ChurchAccess = {
   /** Create/archive departments, assign any role, change the permission matrix. */
   isStructureAdmin: boolean;
@@ -92,6 +104,8 @@ export type ChurchAccess = {
   isOversight: boolean;
   /** Sees money for every department. */
   isFinance: boolean;
+  /** Dec 4 2026: Super Admin can do everything inside every department, not just oversee. */
+  isFullRights?: boolean;
 };
 
 export function churchAccess(role: string | null | undefined): ChurchAccess {
@@ -100,6 +114,7 @@ export function churchAccess(role: string | null | undefined): ChurchAccess {
     isStructureAdmin: r === 'SUPER_ADMIN' || r === 'ADMIN',
     isOversight: r === 'SUPER_ADMIN' || r === 'PASTOR',
     isFinance: r === 'FINANCE',
+    isFullRights: r === 'SUPER_ADMIN',
   };
 }
 
@@ -113,11 +128,18 @@ export function isBlockedRole(role: string | null | undefined): boolean {
 export function departmentPermissions(
   church: ChurchAccess,
   myDeptRole: DeptRole | null,
-  matrix: Matrix
+  matrix: Matrix,
+  /** Rights from a custom role this person holds in the department (added on top). */
+  extra?: readonly DeptPermission[] | null
 ): Record<DeptPermission, boolean> {
   const out = {} as Record<DeptPermission, boolean>;
   for (const p of DEPT_PERMISSIONS) out[p] = false;
+  if (church.isFullRights) {
+    for (const p of DEPT_PERMISSIONS) out[p] = true;
+    return out;
+  }
   if (myDeptRole) for (const p of matrix[myDeptRole]) out[p] = true;
+  if (myDeptRole) for (const p of extra || []) out[p] = true;
   if (church.isOversight) {
     out['members.view'] = true;
     out['finance.view'] = true;
