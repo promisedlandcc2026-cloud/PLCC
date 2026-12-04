@@ -10,6 +10,7 @@ import {
   needsMfaStepUp,
   isMfaStepUpError,
   verifyMfaStepUp,
+  clearUnfinishedMfa,
   type PasskeyInfo,
   type MfaFactor,
   type MfaEnrollStart,
@@ -79,8 +80,28 @@ export function useAccountSecurity(userId: string | null | undefined) {
     try {
       await task();
     } catch (err) {
-      if (isMfaStepUpError(err)) setStepUp({ label, task, fallback });
-      else setError(errorMessage(err, fallback));
+      if (!isMfaStepUpError(err)) {
+        setError(errorMessage(err, fallback));
+      } else {
+        // No finished authenticator app? Then an unfinished 2-step setup is blocking it:
+        // clear it and try once more instead of asking for a code the member doesn't have.
+        let hasVerified = true;
+        try {
+          hasVerified = await clearUnfinishedMfa();
+        } catch {
+          hasVerified = true;
+        }
+        if (hasVerified) {
+          setStepUp({ label, task, fallback });
+        } else {
+          try {
+            await task();
+            setMfaFactors(await listMfaFactors());
+          } catch (retryErr) {
+            setError(errorMessage(retryErr, fallback));
+          }
+        }
+      }
     } finally {
       setBusy(false);
     }
