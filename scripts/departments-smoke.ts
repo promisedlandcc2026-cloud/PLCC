@@ -38,12 +38,15 @@ assert.equal(m2.TREASURER.has('finance.view'), false, 'override removes');
 
 const headPerms = departmentPermissions(none, 'HEAD', m);
 const a = (o: Partial<Parameters<typeof canAssignRole>[0]>) =>
-  canAssignRole({ church: none, perms: headPerms, actorId: 'h', targetId: 't', targetCurrentRole: null, next: 'MEMBER', ...o }).ok;
+  canAssignRole({ church: none, perms: headPerms, actorId: 'h', targetId: 't', targetCurrentRole: null, next: 'MEMBER', actorRole: 'HEAD', ...o }).ok;
 assert.equal(a({}), true, 'head adds a member');
 assert.equal(a({ next: 'SECRETARY' }), true, 'head names a secretary');
-assert.equal(a({ next: 'TREASURER' }), false, 'head cannot name treasurer');
+assert.equal(a({ next: 'TREASURER' }), true, 'Dec 4: head names their treasurer');
+assert.equal(a({ next: 'ASSISTANT_HEAD' }), true, 'Dec 4: head names their assistant head');
+assert.equal(a({ next: 'TREASURER', actorRole: 'ASSISTANT_HEAD' }), false, 'an assistant head cannot name the treasurer');
 assert.equal(a({ next: 'HEAD' }), false, 'head cannot name another head');
-assert.equal(a({ targetCurrentRole: 'ASSISTANT_HEAD', next: null }), false, 'head cannot remove assistant head');
+assert.equal(a({ targetCurrentRole: 'ASSISTANT_HEAD', next: null }), true, 'Dec 4: head can remove their assistant head');
+assert.equal(a({ targetCurrentRole: 'HEAD', next: 'MEMBER', targetId: 'h2' }), false, 'head cannot demote another head');
 assert.equal(a({ targetId: 'h', next: null, targetCurrentRole: 'HEAD' }), false, 'head cannot remove self');
 assert.equal(
   canAssignRole({ church: none, perms: departmentPermissions(none, 'SECRETARY', m), actorId: 's', targetId: 't', targetCurrentRole: null, next: 'MEMBER' }).ok,
@@ -223,14 +226,22 @@ const run = async () => {
   assert.deepEqual(tables.departments[0].core_values, ['Excellence', 'Holiness']);
   r = await call(users.head, 'POST', { action: 'update', id: DEPT2, mission: 'Hijack' });
   assert.equal(r.status, 403, 'head limited to own department');
-  r = await call(users.head, 'POST', { action: 'update', id: DEPT, name: 'Renamed' });
-  assert.equal(r.status, 403, 'head cannot rename');
+  r = await call(users.head, 'POST', { action: 'update', id: DEPT, isActive: false });
+  assert.equal(r.status, 403, 'head cannot archive');
+  r = await call(users.head, 'POST', { action: 'update', id: DEPT, name: 'Worship Team', color: '#0f3d2c' });
+  assert.equal(r.status, 200, 'Dec 4: head can rename and recolour own department');
+  r = await call(users.head, 'POST', { action: 'update', id: DEPT, name: 'Worship' });
+  assert.equal(r.status, 200);
 
   // Head adds a member; cannot appoint treasurer; member cannot add anyone
   r = await call(users.head, 'POST', { action: 'set_member', id: DEPT, userId: users.newbie, deptRole: 'MEMBER' });
   assert.equal(r.status, 200);
-  r = await call(users.head, 'POST', { action: 'set_member', id: DEPT, userId: users.newbie, deptRole: 'TREASURER' });
-  assert.equal(r.status, 403);
+  r = await call(users.head, 'POST', { action: 'set_member', id: DEPT, userId: users.newbie, deptRole: 'ASSISTANT_HEAD' });
+  assert.equal(r.status, 200, 'Dec 4: head appoints an assistant head');
+  r = await call(users.head, 'POST', { action: 'set_member', id: DEPT, userId: users.newbie, deptRole: 'HEAD' });
+  assert.equal(r.status, 403, 'head cannot name a new head');
+  r = await call(users.head, 'POST', { action: 'set_member', id: DEPT, userId: users.newbie, deptRole: 'MEMBER' });
+  assert.equal(r.status, 200);
   r = await call(users.member, 'POST', { action: 'set_member', id: DEPT, userId: users.outsider, deptRole: 'MEMBER' });
   assert.equal(r.status, 403);
   r = await call(users.head, 'POST', { action: 'set_member', id: DEPT2, userId: users.outsider, deptRole: 'MEMBER' });
@@ -470,6 +481,45 @@ const run = async () => {
   r = await call(users.head, 'GET', { id: DEPT });
   assert.ok(r.body.performance && r.body.performance.sessions >= 1);
   assert.ok(tables.department_audit.some((x) => x.action === 'requisition.paid') && tables.department_audit.some((x) => x.action === 'report.reviewed') && tables.department_audit.some((x) => x.action === 'attendance.recorded'));
+
+  // Dec 4: the Head (now users.newbie) can delete mistakes and cancel requests; others cannot.
+  const kd = new Date(Date.now() + 9 * 86400000).toISOString().slice(0, 10);
+  r = await call(users.newbie, 'POST', { action: 'activity_create', id: DEPT, title: 'Typo plan', date: kd, startTime: '10:00' });
+  assert.equal(r.status, 200);
+  const typoId = r.body.id || tables.department_activities.find((x) => x.title === 'Typo plan')!.id;
+  r = await call(users.member, 'POST', { action: 'activity_delete', id: DEPT, activityId: typoId });
+  assert.equal(r.status, 403, 'members cannot delete activities');
+  r = await call(users.head, 'POST', { action: 'activity_delete', id: DEPT, activityId: typoId });
+  assert.equal(r.status, 403, 'assistant head cannot delete activities');
+  r = await call(users.newbie, 'POST', { action: 'activity_delete', id: DEPT, activityId: typoId });
+  assert.equal(r.status, 200, 'head deletes a pending activity');
+  assert.ok(!tables.department_activities.some((x) => x.id === typoId));
+  const approved = tables.department_activities.find((x) => x.department_id === DEPT && (x.status === 'APPROVED' || x.status === 'COMPLETED'));
+  if (approved) {
+    r = await call(users.newbie, 'POST', { action: 'activity_delete', id: DEPT, activityId: approved.id });
+    assert.equal(r.status, 400, 'approved/done activities stay as history');
+  }
+
+  r = await call(users.newbie, 'POST', { action: 'report_submit', id: DEPT, periodType: 'SPECIAL', periodStart: kd.slice(0, 8) + '01', title: 'Duplicate report', summary: 'Written twice by mistake.' });
+  assert.equal(r.status, 200);
+  const dupId = r.body.id;
+  r = await call(users.head, 'POST', { action: 'report_delete', id: DEPT, reportId: dupId });
+  assert.equal(r.status, 403, 'assistant head cannot delete reports');
+  r = await call(users.newbie, 'POST', { action: 'report_delete', id: DEPT, reportId: dupId });
+  assert.equal(r.status, 200, 'head deletes an unreviewed report');
+  const reviewed = tables.department_reports.find((x) => x.department_id === DEPT && x.status === 'REVIEWED');
+  if (reviewed) {
+    r = await call(users.newbie, 'POST', { action: 'report_delete', id: DEPT, reportId: reviewed.id });
+    assert.equal(r.status, 403, 'reviewed reports: admins only');
+  }
+
+  r = await call(users.treasurer, 'POST', { action: 'req_create', id: DEPT, title: 'Extra cables', amountUgx: 120000 });
+  assert.equal(r.status, 200);
+  const cablesId = r.body.id;
+  r = await call(users.member, 'POST', { action: 'req_cancel', id: DEPT, requisitionId: cablesId });
+  assert.equal(r.status, 403, 'members cannot cancel others\' requests');
+  r = await call(users.newbie, 'POST', { action: 'req_cancel', id: DEPT, requisitionId: cablesId });
+  assert.equal(r.status, 200, 'head cancels a pending request in their department');
 
   // Dec 4: Heads can search people to add (the chat picker was admin-only, so they saw nothing).
   r = await call(users.head, 'GET', { id: DEPT, view: 'people', q: 'outs' });

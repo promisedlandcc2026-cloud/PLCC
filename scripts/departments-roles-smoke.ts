@@ -41,7 +41,7 @@ const base = { admin: {} as any, me: 'u1', id: '00000000-0000-0000-0000-00000000
 (async () => {
   assert.equal(await handleRolesAction('activity_create', { ...base, church: churchAccess('ADMIN') }), null, 'other actions pass through');
   const notAdmin = await handleRolesAction('role_create', { ...base, church: churchAccess('MEMBER'), body: { label: 'Coordinator' } });
-  assert.equal(notAdmin?.[0], 403, 'only admins create roles');
+  assert.equal(notAdmin?.[0], 403, 'plain members cannot create roles');
   const noSetup = await handleRolesAction('role_create', { ...base, church: churchAccess('ADMIN'), roles: null, body: { label: 'Coordinator' } });
   assert.equal(noSetup?.[0], 503, 'clear setup message before the SQL is run');
   const badName = await handleRolesAction('role_create', { ...base, church: churchAccess('ADMIN'), body: { label: 'x' } });
@@ -50,15 +50,13 @@ const base = { admin: {} as any, me: 'u1', id: '00000000-0000-0000-0000-00000000
   assert.equal(builtInName?.[0], 400, 'cannot reuse a built-in role name');
   const headLock = await handleRolesAction('dept_permission_set', { ...base, church: churchAccess('ADMIN'), body: { deptRole: 'HEAD', permission: 'finance.view', allowed: false } });
   assert.equal(headLock?.[0], 400, 'head rights are locked');
-  const moneyRole = await handleRolesAction('member_custom_role', {
-    ...base,
-    church: churchAccess('MEMBER'),
-    myRole: 'HEAD',
-    roles: [{ id: '00000000-0000-0000-0000-0000000000aa', label: 'Bursar', permissions: ['finance.view'] }],
-    members: [{ user_id: '00000000-0000-0000-0000-0000000000bb', dept_role: 'MEMBER', custom_role_id: null }],
-    body: { userId: '00000000-0000-0000-0000-0000000000bb', customRoleId: '00000000-0000-0000-0000-0000000000aa' },
-  });
-  assert.equal(moneyRole?.[0], 403, 'a Head cannot hand out money rights');
+  // Dec 4: the department's own Head manages roles & rights (reaches the setup check = guard passed).
+  const headCreates = await handleRolesAction('role_create', { ...base, church: churchAccess('MEMBER'), myRole: 'HEAD', roles: null, body: { label: 'Coordinator' } });
+  assert.equal(headCreates?.[0], 503, 'head may create roles');
+  const asstCreates = await handleRolesAction('role_create', { ...base, church: churchAccess('MEMBER'), myRole: 'ASSISTANT_HEAD', roles: null, body: { label: 'Coordinator' } });
+  assert.equal(asstCreates?.[0], 403, 'assistant head may not');
+  const headRights = await handleRolesAction('dept_permission_set', { ...base, church: churchAccess('MEMBER'), myRole: 'HEAD', body: { deptRole: 'HEAD', permission: 'finance.view', allowed: false } });
+  assert.equal(headRights?.[0], 400, 'head passes the guard but still cannot limit the Head');
 
   // Receipts are wired in the requisition actions and shown only through private links.
   const p3 = readFileSync(new URL('../api/_utils/departments/phase3.ts', import.meta.url), 'utf8');

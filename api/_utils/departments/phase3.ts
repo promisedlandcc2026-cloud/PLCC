@@ -475,6 +475,28 @@ export async function handlePhase3Action(action: string, ctx: Ctx): Promise<[num
     return [200, { ok: true }];
   }
 
+  // Dec 4 2026: delete a report (e.g. written twice or for the wrong month).
+  // The Head can delete one not yet reviewed; reviewed reports only by an admin.
+  if (action === 'report_delete') {
+    const reportId = String(body.reportId || '');
+    if (!UUID.test(reportId)) return [400, { ok: false, error: 'Unknown report.' }];
+    const { data: rep } = await admin.from('department_reports').select('id, title, status').eq('id', reportId).eq('department_id', id).maybeSingle();
+    if (!rep) return [404, { ok: false, error: 'Report not found.' }];
+    const structure = church.isStructureAdmin || church.isFullRights;
+    if (!structure && myRole !== 'HEAD') return [403, { ok: false, error: 'Only the Head or an admin can delete reports.' }];
+    if (rep.status === 'REVIEWED' && !structure) return [403, { ok: false, error: 'This report has been reviewed. Ask an admin to delete it.' }];
+    let files: string[] = [];
+    try {
+      const { data: withFiles } = await admin.from('department_reports').select('attachments').eq('id', reportId).maybeSingle();
+      files = (Array.isArray(withFiles?.attachments) ? withFiles.attachments : []).map((a: any) => String(a.path || '')).filter(Boolean);
+    } catch { /* no attachments column yet */ }
+    const { error } = await admin.from('department_reports').delete().eq('id', reportId).eq('department_id', id);
+    if (error) throw error;
+    if (files.length) await admin.storage.from(RECEIPT_BUCKET).remove(files).catch(() => undefined);
+    await audit(admin, id, me, 'report.deleted', { reportId, title: rep.title });
+    return [200, { ok: true }];
+  }
+
   if (action === 'report_review') {
     if (!church.isOversight) return [403, { ok: false, error: 'Only Pastors and the Apostle review reports.' }];
     const reportId = String(body.reportId || '');
@@ -621,7 +643,7 @@ export async function handlePhase3Action(action: string, ctx: Ctx): Promise<[num
     }
 
     if (action === 'req_cancel') {
-      if (!canCancelReq({ req, actorId: me, church })) return [403, { ok: false, error: 'You cannot cancel this requisition.' }];
+      if (!canCancelReq({ req, actorId: me, church, actorDeptRole: myRole })) return [403, { ok: false, error: 'You cannot cancel this requisition.' }];
       const { error } = await admin.from('department_requisitions').update({ status: 'CANCELLED', updated_at: now }).eq('id', reqId);
       if (error) throw error;
       await audit(admin, id, me, 'requisition.cancelled', { requisitionId: reqId, title: req.title });

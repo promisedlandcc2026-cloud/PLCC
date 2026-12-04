@@ -144,7 +144,7 @@ export function ReqCard({ r, data, onSave, onEdit, departmentId, actor }: {
   const priorActor = r.headBy === meId || r.financeBy === meId;
   const canDecide = !mine && !priorActor && ((r.status === 'PENDING_HEAD' && isHead) || (r.status === 'PENDING_FINANCE' && isFinance) || (r.status === 'PENDING_PASTOR' && isOversight));
   const canPay = r.status === 'APPROVED' && isFinance && !mine;
-  const canCancel = ['PENDING_HEAD', 'PENDING_FINANCE', 'PENDING_PASTOR', 'REJECTED'].includes(r.status) && (mine || isOversight);
+  const canCancel = ['PENDING_HEAD', 'PENDING_FINANCE', 'PENDING_PASTOR', 'REJECTED'].includes(r.status) && (mine || isOversight || isHead || Boolean(data?.me.isFullRights));
   const canResubmit = r.status === 'REJECTED' && mine && data?.can['requisitions.create'];
   const color = r.department?.color || data?.department.color || '#0f3d2c';
 

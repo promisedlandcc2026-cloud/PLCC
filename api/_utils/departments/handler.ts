@@ -180,6 +180,8 @@ async function handleGet(req: any, res: any, admin: any, me: string, church: Ret
   const myRole = (isDeptRole(myRow?.dept_role) ? myRow.dept_role : null) as DeptRole | null;
   const myCustom = myRow?.custom_role_id ? roleById.get(myRow.custom_role_id) : undefined;
   const perms = departmentPermissions(church, myRole, deptMatrix, myCustom?.permissions);
+  // Dec 4 2026: admins, and this department's own Head, manage its roles & rights in Settings.
+  const managesRoles = church.isStructureAdmin || Boolean(church.isFullRights) || myRole === 'HEAD';
 
   // Dec 4 2026: people search for "Add people". The chat member picker only answers chat admins,
   // so Heads got nothing back; this answers anyone who can manage this department's members.
@@ -257,7 +259,7 @@ async function handleGet(req: any, res: any, admin: any, me: string, church: Ret
     }
   }
 
-  const churchMatrixCache = church.isStructureAdmin ? { m: await loadMatrix(admin) } : null;
+  const churchMatrixCache = managesRoles ? { m: await loadMatrix(admin) } : null;
   const financeOfficer = await isFinanceOfficer(admin, me, role);
   const phase3 = await loadPhase3(admin, { departmentId: id, me, perms, church, myRole, financeOfficer });
   if (financeOfficer) perms['finance.view'] = true;
@@ -280,8 +282,8 @@ async function handleGet(req: any, res: any, admin: any, me: string, church: Ret
     audit: perms['audit.view'] ? auditRows : null,
     myCustomRole: myCustom ? { id: myCustom.id, label: myCustom.label } : null,
     // Dec 4: roles & rights for the Settings tab (admins), and custom role names for everyone.
-    customRoles: customRoles ? customRoles.map((r) => ({ id: r.id, label: r.label, ...(church.isStructureAdmin ? { permissions: r.permissions } : {}) })) : null,
-    rolesSetup: church.isStructureAdmin
+    customRoles: customRoles ? customRoles.map((r) => ({ id: r.id, label: r.label, ...(managesRoles ? { permissions: r.permissions } : {}) })) : null,
+    rolesSetup: managesRoles
       ? {
           ready: customRoles !== null,
           matrix: Object.fromEntries(DEPT_ROLES.map((r) => [r, [...deptMatrix[r]]])),
@@ -363,9 +365,11 @@ async function handlePost(req: any, res: any, admin: any, me: string, church: Re
       patch[col] = list;
       changed.push(key);
     }
-    // Name, colour and active state are structure: admins only.
+    // Name and colour: admins or the department's own Head (Dec 4 2026). Archiving: admins only.
     if (body.name !== undefined || body.color !== undefined || body.isActive !== undefined) {
-      if (!church.isStructureAdmin) return res.status(403).json({ ok: false, error: 'Only admins rename, recolour or archive a department.' });
+      const structure = church.isStructureAdmin || church.isFullRights;
+      if (body.isActive !== undefined && !structure) return res.status(403).json({ ok: false, error: 'Only an admin can archive or restore a department.' });
+      if (!structure && myRole !== 'HEAD') return res.status(403).json({ ok: false, error: 'Only the Head or an admin can rename or recolour the department.' });
       if (body.name !== undefined) {
         const name = String(body.name).trim().replace(/\s+/g, ' ');
         if (name.length < 2 || name.length > 80) return res.status(400).json({ ok: false, error: 'Name must be 2–80 characters.' });
@@ -404,7 +408,7 @@ async function handlePost(req: any, res: any, admin: any, me: string, church: Re
       .eq('user_id', userId)
       .maybeSingle();
     const current = (isDeptRole(target?.dept_role) ? target.dept_role : null) as DeptRole | null;
-    const decision = canAssignRole({ church, perms, actorId: me, targetId: userId, targetCurrentRole: current, next });
+    const decision = canAssignRole({ church, perms, actorId: me, targetId: userId, targetCurrentRole: current, next, actorRole: myRole });
     if ('reason' in decision) return res.status(403).json({ ok: false, error: decision.reason });
 
     if (!next) {
@@ -529,6 +533,20 @@ async function handlePost(req: any, res: any, admin: any, me: string, church: Re
       if (activity.status === 'APPROVED') {
         await notifyMany(admin, await deptMemberIds(admin, id), me, { title: `Cancelled: ${activity.title}`, body: reason || `${dept.name} · ${formatKampala(activity.starts_at)}`, link: link('activities'), sourceId: activityId });
       }
+      return res.status(200).json({ ok: true });
+    }
+
+    // Dec 4 2026: remove an activity entered by mistake. Only ones not (yet) happening:
+    // pending, sent back or cancelled. Approved/done ones stay as history (cancel first).
+    if (action === 'activity_delete') {
+      const mayDelete = church.isStructureAdmin || church.isFullRights || church.isOversight || myRole === 'HEAD';
+      if (!mayDelete) return res.status(403).json({ ok: false, error: 'Only the Head or an admin can delete activities.' });
+      if (!['PENDING', 'REJECTED', 'CANCELLED'].includes(activity.status)) return res.status(400).json({ ok: false, error: 'Approved or done activities stay as history. Cancel it first, then delete.' });
+      const { data: linked } = await admin.from('department_requisitions').select('id, status').eq('activity_id', activityId);
+      if ((linked || []).some((r: any) => r.status !== 'CANCELLED' && r.status !== 'REJECTED')) return res.status(400).json({ ok: false, error: 'This activity has a money request linked to it. Cancel the request first.' });
+      const { error } = await admin.from('department_activities').delete().eq('id', activityId).eq('department_id', id);
+      if (error) throw error;
+      await audit(admin, id, me, 'activity.deleted', { activityId, title: activity.title, status: activity.status });
       return res.status(200).json({ ok: true });
     }
 

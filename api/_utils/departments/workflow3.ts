@@ -66,9 +66,10 @@ export function canMarkPaid(opts: { req: ReqRow; actorId: string; isFinanceOffic
   return opts.req.status === 'APPROVED' && opts.isFinanceOfficer && opts.req.created_by !== opts.actorId;
 }
 
-export function canCancelReq(opts: { req: ReqRow; actorId: string; church: ChurchAccess }): boolean {
+export function canCancelReq(opts: { req: ReqRow; actorId: string; church: ChurchAccess; actorDeptRole?: string | null }): boolean {
   if (!['PENDING_HEAD', 'PENDING_FINANCE', 'PENDING_PASTOR', 'REJECTED'].includes(opts.req.status)) return false;
-  return opts.req.created_by === opts.actorId || opts.church.isOversight;
+  // Dec 4 2026: the Head can cancel any not-yet-approved request in their department.
+  return opts.req.created_by === opts.actorId || opts.church.isOversight || Boolean(opts.church.isFullRights) || opts.actorDeptRole === 'HEAD';
 }
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;

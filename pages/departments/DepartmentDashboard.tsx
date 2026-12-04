@@ -31,6 +31,7 @@ import {
   DEPT_ROLES,
   DEPT_ROLE_LABELS,
   LEADER_ASSIGNABLE,
+  HEAD_ASSIGNABLE,
   departmentsApi,
   describeAudit,
   searchPeople,
@@ -106,7 +107,7 @@ export default function DepartmentDashboard() {
     { key: 'requisitions', label: 'Requisitions', icon: <Wallet size={16} />, show: Boolean(data.requisitions) || (!data.phase3Ready && can['finance.view']) },
     { key: 'communication', label: 'Announcements', icon: <Megaphone size={16} />, show: Boolean(data.announcements) || !data.phase2Ready && (data.amIMember || me.isOversight || me.isStructureAdmin) },
     { key: 'audit', label: 'Audit trail', icon: <History size={16} />, show: can['audit.view'] },
-    { key: 'settings', label: 'Settings', icon: <Settings2 size={16} />, show: me.isStructureAdmin },
+    { key: 'settings', label: 'Settings', icon: <Settings2 size={16} />, show: me.isStructureAdmin || Boolean(me.isFullRights) || data.myRole === 'HEAD' },
   ];
   const visible = tabs.filter((t) => t.show);
   // Dec 4: links between related things (activity ⇄ attendance ⇄ requisition ⇄ announcement).
@@ -385,7 +386,8 @@ function Avatar({ name, color }: { name: string; color: string }) {
 function Members({ data, onSave }: { data: DepartmentDetail; onSave: (b: Record<string, unknown>, done?: string) => Promise<void> }) {
   const { can, me, department: d } = data;
   const members = data.members || [];
-  const assignable: readonly DeptRole[] = me.isStructureAdmin ? DEPT_ROLES : LEADER_ASSIGNABLE;
+  const fullAssign = me.isStructureAdmin || Boolean(me.isFullRights);
+  const assignable: readonly DeptRole[] = fullAssign ? DEPT_ROLES : data.myRole === 'HEAD' ? HEAD_ASSIGNABLE : LEADER_ASSIGNABLE;
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<{ id: string; name: string }[]>([]);
   const [searching, setSearching] = useState(false);
@@ -456,7 +458,7 @@ function Members({ data, onSave }: { data: DepartmentDetail; onSave: (b: Record<
         {shown.length ? (
           <ul className="divide-y divide-gray-50">
             {shown.map((m) => {
-              const editable = can['members.manage'] && (me.isStructureAdmin || (LEADER_ASSIGNABLE.includes(m.deptRole)));
+              const editable = can['members.manage'] && (fullAssign || (m.userId !== data.me_id && assignable.includes(m.deptRole)));
               return (
                 <li key={m.userId} className="flex flex-wrap items-center gap-3 py-3">
                   <Avatar name={m.name} color={d.color} />
@@ -544,8 +546,8 @@ function Members({ data, onSave }: { data: DepartmentDetail; onSave: (b: Record<
               </li>
             ))}
           </ul>
-          {!me.isStructureAdmin ? <p className="mt-3 text-xs text-gray-400">Heads, Assistant Heads and Treasurers are appointed by an admin.</p> : null}
-          {me.isStructureAdmin ? <p className="mt-3 text-xs text-gray-400">Naming a new Head moves the current Head to Assistant Head.</p> : null}
+          {!fullAssign ? <p className="mt-3 text-xs text-gray-400">{data.myRole === 'HEAD' ? 'You can appoint your Assistant Head, Treasurer and Secretary. Only an admin names the Head.' : 'The Head or an admin appoints the Assistant Head and Treasurer.'}</p> : null}
+          {fullAssign ? <p className="mt-3 text-xs text-gray-400">Naming a new Head moves the current Head to Assistant Head.</p> : null}
           {canGiveCustom ? <p className="mt-2 text-xs text-gray-400">Give someone an <b>extra role</b> from the dashed menu next to their name. Roles are set up in <b>Settings</b>.</p> : null}
         </Card>
       ) : null}
@@ -606,6 +608,7 @@ function SettingsTab({ data, onSave }: { data: DepartmentDetail; onSave: (b: Rec
     try { await onSave({ action: 'update', ...body }, done); } catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
   };
   const dirty = name !== d.name || color !== d.color;
+  const canArchive = data.me.isStructureAdmin || Boolean(data.me.isFullRights);
   return (
     <TabLayout
       color={d.color}
@@ -642,7 +645,7 @@ function SettingsTab({ data, onSave }: { data: DepartmentDetail; onSave: (b: Rec
           </div>
         </Card>
 
-        <section className={`rounded-3xl border p-5 ${d.isActive ? 'border-red-100 bg-red-50/40' : 'border-gray-100 bg-white'}`}>
+        {canArchive ? <section className={`rounded-3xl border p-5 ${d.isActive ? 'border-red-100 bg-red-50/40' : 'border-gray-100 bg-white'}`}>
           <p className={`text-[11px] font-black uppercase tracking-wider ${d.isActive ? 'text-red-600' : 'text-gray-400'}`}>{d.isActive ? 'Danger zone' : 'Archived'}</p>
           <h2 className="mt-1 flex items-center gap-2 text-base font-black text-[#0d1a14]"><Lock size={18} className="text-[#b8862f]" /> {d.isActive ? 'Archive department' : 'Restore department'}</h2>
           <p className="mt-2 text-sm text-gray-500">{d.isActive ? 'Archiving hides the department from members. Its people and history are kept and it can be restored.' : 'Restoring makes the department visible to members again.'}</p>
@@ -654,7 +657,19 @@ function SettingsTab({ data, onSave }: { data: DepartmentDetail; onSave: (b: Rec
           >
             {d.isActive ? 'Archive' : 'Restore'}
           </button>
-        </section>
+        </section> : (
+          <section className="rounded-3xl border border-gray-100 bg-white p-5">
+            <p className="text-[11px] font-black uppercase tracking-wider text-gray-400">As Head you can</p>
+            <ul className="mt-2 space-y-1.5 text-sm text-gray-600 list-disc pl-5">
+              <li>Add and remove members, and appoint your Assistant Head, Treasurer and Secretary</li>
+              <li>Plan, edit, cancel and delete activities</li>
+              <li>Record attendance, write and delete reports, post and remove announcements</li>
+              <li>Raise and cancel requisitions</li>
+              <li>Add roles and choose what each role can do (below)</li>
+            </ul>
+            <p className="mt-3 text-xs text-gray-400">Only an admin can name a new Head or archive the department.</p>
+          </section>
+        )}
       </div>
       {/* Dec 4: what each role can do in this department, and roles the department adds. */}
       <RolesRights data={data} onSave={onSave} />

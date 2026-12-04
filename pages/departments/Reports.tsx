@@ -235,12 +235,21 @@ export function ReviewActions({ r, data, onSave, onEdit, departmentId }: { r: Re
   const mine = data ? r.submittedBy === data.me_id : false;
   const canEdit = data && data.can['reports.submit'] && r.status !== 'REVIEWED';
   const canReview = isOversight && r.status === 'SUBMITTED' && !mine;
+  // Dec 4: the Head deletes a report not yet reviewed (e.g. a duplicate); admins any report.
+  const structure = Boolean(data && (data.me.isStructureAdmin || data.me.isFullRights));
+  const canDelete = Boolean(data) && (structure || (data!.myRole === 'HEAD' && r.status !== 'REVIEWED'));
+  const remove = async () => {
+    if (!window.confirm(`Delete “${r.title}”? Its receipts are deleted too. This cannot be undone.`)) return;
+    setBusy(true);
+    setErr('');
+    try { await onSave({ action: 'report_delete', reportId: r.id }, 'Report deleted'); } catch (e) { setErr((e as Error).message); setBusy(false); }
+  };
   const run = async (decision: 'REVIEWED' | 'RETURNED') => {
     setBusy(true);
     setErr('');
     try { await onSave({ action: 'report_review', reportId: r.id, decision, note, ...(departmentId ? { id: departmentId } : {}) }, decision === 'REVIEWED' ? 'Marked as reviewed' : 'Returned'); } catch (e) { setErr((e as Error).message); setBusy(false); }
   };
-  if (!canReview && !canEdit) return null;
+  if (!canReview && !canEdit && !canDelete) return null;
   return (
     <div className="mt-4 border-t border-gray-50 pt-3">
       {err ? <p className="mb-2 text-sm text-red-600">{err}</p> : null}
@@ -261,6 +270,7 @@ export function ReviewActions({ r, data, onSave, onEdit, departmentId }: { r: Re
             </>
           ) : null}
           {canEdit && onEdit ? <button type="button" onClick={onEdit} className="min-h-[44px] px-4 rounded-xl bg-gray-100 text-sm font-bold text-gray-700">{r.status === 'RETURNED' ? 'Update & resubmit' : 'Edit'}</button> : null}
+          {canDelete ? <button type="button" disabled={busy} onClick={() => void remove()} className="min-h-[44px] px-4 rounded-xl text-sm font-bold text-red-600 hover:bg-red-50 flex items-center gap-1.5 sm:ml-auto disabled:opacity-50"><Trash2 size={15} aria-hidden /> Delete</button> : null}
         </div>
       )}
     </div>
