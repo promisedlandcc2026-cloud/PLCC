@@ -38,6 +38,7 @@ import {
   type DeptRole,
 } from '../../lib/departments';
 import { DeptIcon } from './DeptIcon';
+import { NoteCard, TabLayout } from './TabKit';
 
 type Tab = 'overview' | 'members' | 'activities' | 'attendance' | 'reports' | 'requisitions' | 'communication' | 'audit' | 'settings';
 
@@ -518,34 +519,59 @@ function SettingsTab({ data, onSave }: { data: DepartmentDetail; onSave: (b: Rec
     setErr('');
     try { await onSave({ action: 'update', ...body }, done); } catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
   };
+  const dirty = name !== d.name || color !== d.color;
   return (
-    <div className="max-w-xl space-y-5">
-      <Card title="Name & colour" icon={<Settings2 size={18} className="text-[#b8862f]" />}>
-        <label className="block text-sm font-bold text-gray-700">Name
-          <input value={name} onChange={(e) => setName(e.target.value)} maxLength={80} className="mt-1 w-full min-h-[48px] rounded-xl border border-gray-200 px-3 text-base font-normal" />
-        </label>
-        <p className="mt-4 text-sm font-bold text-gray-700">Colour</p>
-        <div className="mt-2 flex flex-wrap gap-2">
-          {COLORS.map((c) => (
-            <button key={c} type="button" onClick={() => setColor(c)} className={`h-10 w-10 rounded-full flex items-center justify-center ring-offset-2 ${color === c ? 'ring-2 ring-[#0d1a14]' : ''}`} style={{ background: c }} aria-label={`Colour ${c}`}>
-              {color === c ? <Check size={16} className="text-white" aria-hidden /> : null}
-            </button>
-          ))}
-        </div>
-        {err ? <p className="mt-3 text-sm text-red-600">{err}</p> : null}
-        <button type="button" disabled={busy || (name === d.name && color === d.color)} onClick={() => void run({ ...(name !== d.name ? { name } : {}), ...(color !== d.color ? { color } : {}) }, 'Saved')} className="mt-4 min-h-[44px] px-5 rounded-xl bg-[#0f3d2c] text-sm font-bold text-white disabled:opacity-40">Save</button>
-      </Card>
-      <Card title={d.isActive ? 'Archive department' : 'Restore department'} icon={<Lock size={18} className="text-[#b8862f]" />}>
-        <p className="text-sm text-gray-500">{d.isActive ? 'Archiving hides the department from members. Its people and history are kept and it can be restored.' : 'Restoring makes the department visible to members again.'}</p>
-        <button
-          type="button"
-          disabled={busy}
-          onClick={() => { if (!d.isActive || window.confirm(`Archive ${d.name}?`)) void run({ isActive: !d.isActive }, d.isActive ? 'Archived' : 'Restored'); }}
-          className={`mt-4 min-h-[44px] px-5 rounded-xl text-sm font-bold disabled:opacity-40 ${d.isActive ? 'bg-red-50 text-red-700' : 'bg-[#0f3d2c] text-white'}`}
-        >
-          {d.isActive ? 'Archive' : 'Restore'}
-        </button>
-      </Card>
-    </div>
+    <TabLayout
+      color={d.color}
+      icon={<Settings2 size={22} />}
+      title="Settings"
+      subtitle="Name, colour and whether the department is shown to members."
+      aside={
+        <NoteCard icon={<Lock size={14} />}>Only structure admins see this tab. Every change is recorded in the <b>Audit trail</b> and cannot be edited.</NoteCard>
+      }
+    >
+      <div className="space-y-5">
+        <Card title="Name & colour" icon={<Settings2 size={18} className="text-[#b8862f]" />}>
+          {/* Dec 4: live preview of how the department header will look. */}
+          <div className="mb-5 flex items-center gap-3 rounded-2xl p-4 text-white transition-colors" style={{ background: color }} aria-label="Preview">
+            <span className="h-11 w-11 shrink-0 rounded-xl bg-white/15 flex items-center justify-center"><DeptIcon name={d.icon} size={22} /></span>
+            <span className="min-w-0">
+              <span className="block text-lg font-black truncate">{name.trim() || 'Department name'}</span>
+              <span className="block text-xs text-white/75">Preview</span>
+            </span>
+          </div>
+          <label className="block text-sm font-bold text-gray-700">Name
+            <input value={name} onChange={(e) => setName(e.target.value)} maxLength={80} className="mt-1 w-full min-h-[48px] rounded-xl border border-gray-200 px-3 text-base font-normal" />
+          </label>
+          <p className="mt-4 text-sm font-bold text-gray-700">Colour</p>
+          <div className="mt-2 flex flex-wrap gap-2">
+            {COLORS.map((c) => (
+              <button key={c} type="button" onClick={() => setColor(c)} className={`h-10 w-10 rounded-full flex items-center justify-center ring-offset-2 transition-transform hover:scale-105 ${color === c ? 'ring-2 ring-[#0d1a14]' : ''}`} style={{ background: c }} aria-label={`Colour ${c}`} aria-pressed={color === c}>
+                {color === c ? <Check size={16} className="text-white" aria-hidden /> : null}
+              </button>
+            ))}
+          </div>
+          {err ? <p className="mt-3 text-sm text-red-600">{err}</p> : null}
+          <div className="mt-5 flex flex-wrap items-center gap-3">
+            <button type="button" disabled={busy || !dirty} onClick={() => void run({ ...(name !== d.name ? { name } : {}), ...(color !== d.color ? { color } : {}) }, 'Saved')} className="min-h-[44px] px-5 rounded-xl bg-[#0f3d2c] text-sm font-bold text-white disabled:opacity-40">Save changes</button>
+            {dirty ? <button type="button" disabled={busy} onClick={() => { setName(d.name); setColor(d.color); }} className="min-h-[44px] px-4 rounded-xl text-sm font-bold text-gray-500">Undo</button> : null}
+          </div>
+        </Card>
+
+        <section className={`rounded-3xl border p-5 ${d.isActive ? 'border-red-100 bg-red-50/40' : 'border-gray-100 bg-white'}`}>
+          <p className={`text-[11px] font-black uppercase tracking-wider ${d.isActive ? 'text-red-600' : 'text-gray-400'}`}>{d.isActive ? 'Danger zone' : 'Archived'}</p>
+          <h2 className="mt-1 flex items-center gap-2 text-base font-black text-[#0d1a14]"><Lock size={18} className="text-[#b8862f]" /> {d.isActive ? 'Archive department' : 'Restore department'}</h2>
+          <p className="mt-2 text-sm text-gray-500">{d.isActive ? 'Archiving hides the department from members. Its people and history are kept and it can be restored.' : 'Restoring makes the department visible to members again.'}</p>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => { if (!d.isActive || window.confirm(`Archive ${d.name}?`)) void run({ isActive: !d.isActive }, d.isActive ? 'Archived' : 'Restored'); }}
+            className={`mt-4 min-h-[44px] px-5 rounded-xl text-sm font-bold disabled:opacity-40 ${d.isActive ? 'bg-white border border-red-200 text-red-700 hover:bg-red-50' : 'bg-[#0f3d2c] text-white'}`}
+          >
+            {d.isActive ? 'Archive' : 'Restore'}
+          </button>
+        </section>
+      </div>
+    </TabLayout>
   );
 }

@@ -1,7 +1,8 @@
 import React, { useMemo, useState } from 'react';
-import { CalendarCheck, Check, ChevronRight, Minus, Pencil, Trash2, UserCheck, X } from 'lucide-react';
+import { CalendarCheck, Check, ChevronRight, Info, Minus, Pencil, Trash2, UserCheck, X } from 'lucide-react';
 import { kampalaParts, pct, type AttStatus, type AttendanceSession, type DepartmentDetail } from '../../lib/departments';
 import { Notice } from './Activities';
+import { EmptyState, NoteCard, PrimaryAction, StatTile, StepsCard, TabLayout } from './TabKit';
 
 /** Department attendance (Phase 3, Nov 25 2026). Excused does not count against anyone. */
 
@@ -23,22 +24,41 @@ export default function Attendance({ data, onSave }: { data: DepartmentDetail; o
   const totals = sessions.reduce((t, s) => ({ p: t.p + s.present, a: t.a + s.absent }), { p: 0, a: 0 });
   const overall = totals.p + totals.a ? totals.p / (totals.p + totals.a) : null;
 
-  return (
-    <div className="max-w-3xl">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h2 className="text-xl font-black text-[#0d1a14]">Attendance</h2>
-          <p className="text-sm text-gray-500">Who came to meetings, rehearsals and activities.</p>
-        </div>
-        {can['attendance.record'] && d.isActive ? (
-          <button type="button" onClick={() => setTaking({ open: true })} className="min-h-[44px] px-4 rounded-xl text-white text-sm font-bold flex items-center justify-center gap-2" style={{ background: d.color }}>
-            <UserCheck size={16} aria-hidden /> Take attendance
-          </button>
-        ) : null}
-      </div>
+  const canRecord = Boolean(can['attendance.record'] && d.isActive);
+  const takeButton = canRecord ? <PrimaryAction color={d.color} icon={<UserCheck size={16} aria-hidden />} label="Take attendance" onClick={() => setTaking({ open: true })} /> : undefined;
+  const lastHeld = sessions[0] ? new Date(`${sessions[0].heldOn}T12:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' }) : '—';
 
+  return (
+    <TabLayout
+      color={d.color}
+      icon={<CalendarCheck size={22} />}
+      title="Attendance"
+      subtitle="Who came to meetings, rehearsals and activities."
+      action={takeButton}
+      stats={
+        data.attendance ? (
+          <>
+            <StatTile label="Sessions" value={sessions.length} />
+            <StatTile label="Attendance" value={pct(overall)} color={d.color} hint={totals.p + totals.a ? `${totals.p} present · ${totals.a} absent` : undefined} />
+            <StatTile label="Last session" value={lastHeld} />
+            {data.myAttendance ? <StatTile label="My attendance" value={pct(data.myAttendance.rate)} color={d.color} /> : <StatTile label="Excused" value={sessions.reduce((t, s) => t + s.excused, 0)} hint="Never counted against anyone" />}
+          </>
+        ) : undefined
+      }
+      aside={
+        <>
+          <StepsCard
+            title="How attendance works"
+            color={d.color}
+            steps={['After a meeting, tap Take attendance.', 'Pick the activity (or name the meeting) and the date.', 'Mark each person Present, Absent or Excused.']}
+          />
+          <NoteCard icon={<Info size={14} />}><b>Excused</b> never counts against anyone. The attendance rate only counts Present and Absent.</NoteCard>
+        </>
+      }
+    >
+    <div className="space-y-5">
       {data.myAttendance ? (
-        <section className="mt-5 rounded-3xl border border-gray-100 bg-white p-5 shadow-sm">
+        <section className="rounded-3xl border border-gray-100 bg-white p-5 shadow-[0_1px_2px_rgba(13,26,20,0.04)]">
           <div className="flex items-center justify-between">
             <h3 className="font-black text-[#0d1a14]">My attendance</h3>
             <span className="text-2xl font-black" style={{ color: d.color }}>{pct(data.myAttendance.rate)}</span>
@@ -58,13 +78,8 @@ export default function Attendance({ data, onSave }: { data: DepartmentDetail; o
 
       {data.attendance ? (
         <>
-          <div className="mt-5 grid grid-cols-3 gap-3">
-            <Stat label="Sessions" value={String(sessions.length)} />
-            <Stat label="Attendance" value={pct(overall)} color={d.color} />
-            <Stat label="Last" value={sessions[0] ? new Date(`${sessions[0].heldOn}T12:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' }) : '—'} />
-          </div>
           {sessions.length ? (
-            <ul className="mt-4 space-y-2">
+            <ul className="space-y-3">
               {sessions.map((s) => {
                 const counted = s.present + s.absent;
                 const rate = counted ? s.present / counted : null;
@@ -92,26 +107,20 @@ export default function Attendance({ data, onSave }: { data: DepartmentDetail; o
               })}
             </ul>
           ) : (
-            <div className="mt-5 rounded-3xl border border-dashed border-gray-200 bg-white p-8 text-center">
-              <span className="mx-auto h-14 w-14 rounded-2xl flex items-center justify-center" style={{ background: `${d.color}14`, color: d.color }}><CalendarCheck size={26} aria-hidden /></span>
-              <p className="mt-3 font-black text-[#0d1a14]">No attendance recorded yet</p>
-              <p className="text-sm text-gray-500 mt-1">{can['attendance.record'] ? 'Tap Take attendance after your next meeting.' : 'Your leaders record attendance here.'}</p>
-            </div>
+            <EmptyState
+              color={d.color}
+              icon={<CalendarCheck size={28} />}
+              title="No attendance recorded yet"
+              text={can['attendance.record'] ? 'Tap Take attendance after your next meeting.' : 'Your leaders record attendance here.'}
+              action={takeButton}
+            />
           )}
         </>
       ) : null}
 
+    </div>
       {taking.open ? <TakeAttendance data={data} edit={taking.edit} onClose={() => setTaking({ open: false })} onSave={onSave} /> : null}
-    </div>
-  );
-}
-
-function Stat({ label, value, color }: { label: string; value: string; color?: string }) {
-  return (
-    <div className="rounded-2xl border border-gray-100 bg-white p-3 sm:p-4">
-      <p className="text-xl sm:text-2xl font-black" style={{ color: color || '#0d1a14' }}>{value}</p>
-      <p className="text-[11px] sm:text-xs font-bold text-gray-400">{label}</p>
-    </div>
+    </TabLayout>
   );
 }
 

@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
-import { Megaphone, Pin, PinOff, Send, Trash2 } from 'lucide-react';
+import { Bell, Megaphone, Pin, PinOff, Send, Trash2 } from 'lucide-react';
 import type { DepartmentDetail } from '../../lib/departments';
 import { Notice } from './Activities';
+import { EmptyState, NoteCard, SectionHeading, StatTile, TabLayout } from './TabKit';
 
 /** Department announcements (Phase 2, Nov 25 2026). Everyone in the department is notified. */
 export default function Announcements({ data, onSave }: { data: DepartmentDetail; onSave: (b: Record<string, unknown>, done?: string) => Promise<void> }) {
@@ -22,19 +23,38 @@ export default function Announcements({ data, onSave }: { data: DepartmentDetail
     try { await onSave(payload, done); return true; } catch (e) { setErr((e as Error).message); return false; } finally { setBusy(''); }
   };
 
-  return (
-    <div className="max-w-3xl">
-      <h2 className="text-xl font-black text-[#0d1a14]">Announcements</h2>
-      <p className="text-sm text-gray-500">Messages for everyone in {d.name}. Each one rings their bell in Canaan.</p>
+  const latest = list.length ? [...list].sort((a, b) => +new Date(b.createdAt) - +new Date(a.createdAt))[0] : null;
 
+  return (
+    <TabLayout
+      color={d.color}
+      icon={<Megaphone size={22} />}
+      title="Announcements"
+      subtitle={<>Messages for everyone in {d.name}. Each one rings their bell in Canaan.</>}
+      stats={
+        <>
+          <StatTile label="Announcements" value={list.length} />
+          <StatTile label="Pinned" value={list.filter((a) => a.pinned).length} color={d.color} />
+          <StatTile label="Latest" value={latest ? new Date(latest.createdAt).toLocaleDateString('en-GB', { timeZone: 'Africa/Kampala', day: 'numeric', month: 'short' }) : '—'} hint={latest?.createdByName} />
+          <StatTile label="Last 30 days" value={list.filter((a) => Date.now() - +new Date(a.createdAt) < 30 * 864e5).length} />
+        </>
+      }
+      aside={
+        <>
+          <NoteCard icon={<Bell size={14} />}>Posting rings the bell in Canaan for <b>everyone in {d.name}</b>. Pin the important ones so they stay at the top.</NoteCard>
+          {mayModerate ? <NoteCard icon={<Pin size={14} />}>Leaders can pin, unpin or delete any announcement here.</NoteCard> : null}
+        </>
+      }
+    >
       {can['communication.post'] && d.isActive ? (
         <form
           onSubmit={async (e) => {
             e.preventDefault();
             if (await run('post', { action: 'announcement_post', title, body, pinned }, 'Posted')) { setTitle(''); setBody(''); setPinned(false); }
           }}
-          className="mt-4 rounded-3xl border border-gray-100 bg-white p-4 shadow-sm"
+          className="rounded-3xl border border-gray-100 bg-white p-4 shadow-[0_1px_2px_rgba(13,26,20,0.04)]"
         >
+          <p className="mb-2 text-xs font-black uppercase tracking-wider text-gray-400">New announcement</p>
           <input required minLength={2} maxLength={120} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Title" className="w-full min-h-[48px] rounded-xl border border-gray-200 px-3 text-base font-bold" />
           <textarea maxLength={2000} rows={3} value={body} onChange={(e) => setBody(e.target.value)} placeholder="Write your message" className="mt-2 w-full rounded-xl border border-gray-200 p-3 text-base" />
           <div className="mt-2 flex items-center justify-between gap-3">
@@ -51,7 +71,9 @@ export default function Announcements({ data, onSave }: { data: DepartmentDetail
       {err ? <p className="mt-3 text-sm text-red-600">{err}</p> : null}
 
       {list.length ? (
-        <ul className="mt-5 space-y-3">
+        <section className="mt-6">
+        <SectionHeading title="Posted" count={list.length} />
+        <ul className="mt-3 space-y-3">
           {list.map((a) => {
             const mine = a.createdBy === data.me_id;
             return (
@@ -78,13 +100,17 @@ export default function Announcements({ data, onSave }: { data: DepartmentDetail
             );
           })}
         </ul>
+        </section>
       ) : (
-        <div className="mt-5 rounded-3xl border border-dashed border-gray-200 bg-white p-8 text-center">
-          <span className="mx-auto h-14 w-14 rounded-2xl flex items-center justify-center" style={{ background: `${d.color}14`, color: d.color }}><Megaphone size={26} aria-hidden /></span>
-          <p className="mt-3 font-black text-[#0d1a14]">No announcements yet</p>
-          <p className="text-sm text-gray-500 mt-1">{can['communication.post'] ? 'Post the first one above.' : 'Messages from your leaders will show here.'}</p>
+        <div className="mt-6">
+          <EmptyState
+            color={d.color}
+            icon={<Megaphone size={28} />}
+            title="No announcements yet"
+            text={can['communication.post'] ? 'Post the first one above.' : 'Messages from your leaders will show here.'}
+          />
         </div>
       )}
-    </div>
+    </TabLayout>
   );
 }

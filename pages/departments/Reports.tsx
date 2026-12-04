@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
-import { BarChart3, CheckCircle2, ChevronDown, FilePlus2, Gauge, RotateCcw, X } from 'lucide-react';
+import { BarChart3, CheckCircle2, ChevronDown, FilePlus2, Gauge, Info, RotateCcw, X } from 'lucide-react';
 import { kampalaParts, pct, type DepartmentDetail, type Performance, type Report, type ReportType } from '../../lib/departments';
 import { Notice } from './Activities';
+import { EmptyState, NoteCard, PrimaryAction, StatTile, StepsCard, TabLayout } from './TabKit';
 
 /** Department reports & performance (Phase 3, Nov 25 2026). Reviewed by Pastors and the Apostle. */
 
@@ -78,26 +79,43 @@ export default function Reports({ data, onSave }: { data: DepartmentDetail; onSa
   if (!data.phase3Ready) return <Notice text="Reports need a one-time setup. Ask your developer to run plcc_departments_phase3.sql in Supabase." />;
   const reports = data.reports || [];
 
-  return (
-    <div className="max-w-3xl space-y-5">
-      {data.performance ? <PerformanceCard p={data.performance} color={d.color} /> : null}
+  const canWrite = Boolean(can['reports.submit'] && d.isActive);
+  const writeButton = canWrite ? <PrimaryAction color={d.color} icon={<FilePlus2 size={16} aria-hidden />} label="Write report" onClick={() => setForm({ open: true })} /> : undefined;
+  const count = (st: Report['status']) => reports.filter((r) => r.status === st).length;
 
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h2 className="text-xl font-black text-[#0d1a14]">Reports</h2>
-          <p className="text-sm text-gray-500">Monthly and quarterly reports to the Pastors and the Apostle.</p>
-        </div>
-        {can['reports.submit'] && d.isActive ? (
-          <button type="button" onClick={() => setForm({ open: true })} className="min-h-[44px] px-4 rounded-xl text-white text-sm font-bold flex items-center justify-center gap-2" style={{ background: d.color }}>
-            <FilePlus2 size={16} aria-hidden /> Write report
-          </button>
-        ) : null}
-      </div>
+  return (
+    <TabLayout
+      color={d.color}
+      icon={<BarChart3 size={22} />}
+      title="Reports"
+      subtitle="Monthly and quarterly reports to the Pastors and the Apostle."
+      action={writeButton}
+      stats={
+        <>
+          <StatTile label="Awaiting review" value={count('SUBMITTED')} highlight={count('SUBMITTED') > 0} />
+          <StatTile label="Reviewed" value={count('REVIEWED')} color={d.color} />
+          <StatTile label="Returned" value={count('RETURNED')} highlight={count('RETURNED') > 0} />
+          <StatTile label="Health score" value={data.performance?.score ?? '—'} color={data.performance?.score != null ? d.color : undefined} hint="Last 90 days" />
+        </>
+      }
+      aside={
+        <>
+          <StepsCard
+            title="How reports work"
+            color={d.color}
+            steps={['The Head writes a report each month (or quarter).', 'A Pastor or the Apostle reviews it.', 'If something is missing, it is returned with a note to fix and resend.']}
+          />
+          {me.isOversight ? <NoteCard icon={<Info size={14} />}>Review reports from every department at once in <b>Approvals</b>.</NoteCard> : null}
+        </>
+      }
+    >
+    <div className="space-y-5">
+      {data.performance ? <PerformanceCard p={data.performance} color={d.color} /> : null}
 
       {reports.length ? (
         <ul className="space-y-3">
           {reports.map((r) => (
-            <li key={r.id} className="rounded-2xl border border-gray-100 bg-white shadow-sm">
+            <li key={r.id} className="rounded-2xl border border-gray-100 bg-white shadow-[0_1px_2px_rgba(13,26,20,0.04)] hover:border-gray-200 transition-colors">
               <button type="button" onClick={() => setOpenId(openId === r.id ? '' : r.id)} className="w-full text-left p-4 flex items-center gap-3">
                 <span className="h-11 w-11 shrink-0 rounded-xl flex items-center justify-center" style={{ background: `${d.color}14`, color: d.color }}><BarChart3 size={20} aria-hidden /></span>
                 <span className="flex-1 min-w-0">
@@ -119,15 +137,17 @@ export default function Reports({ data, onSave }: { data: DepartmentDetail; onSa
           ))}
         </ul>
       ) : (
-        <div className="rounded-3xl border border-dashed border-gray-200 bg-white p-8 text-center">
-          <span className="mx-auto h-14 w-14 rounded-2xl flex items-center justify-center" style={{ background: `${d.color}14`, color: d.color }}><BarChart3 size={26} aria-hidden /></span>
-          <p className="mt-3 font-black text-[#0d1a14]">No reports yet</p>
-          <p className="text-sm text-gray-500 mt-1">{can['reports.submit'] ? 'Write your first monthly report.' : 'Reports from this department will show here.'}</p>
-        </div>
+        <EmptyState
+          color={d.color}
+          icon={<BarChart3 size={28} />}
+          title="No reports yet"
+          text={can['reports.submit'] ? 'Write your first monthly report.' : 'Reports from this department will show here.'}
+          action={writeButton}
+        />
       )}
-      {me.isOversight ? <p className="text-xs text-gray-400">Review reports from every department at once in Approvals.</p> : null}
-      {form.open ? <ReportForm color={d.color} edit={form.edit} onClose={() => setForm({ open: false })} onSave={onSave} /> : null}
     </div>
+      {form.open ? <ReportForm color={d.color} edit={form.edit} onClose={() => setForm({ open: false })} onSave={onSave} /> : null}
+    </TabLayout>
   );
 }
 
