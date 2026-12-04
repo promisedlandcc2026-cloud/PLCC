@@ -610,6 +610,16 @@ async function recentCodeSentAt(email: string): Promise<number | null> {
     }
 }
 
+/** How this session was started, from the (already validated) access token's `amr` claim. */
+function sessionAuthMethods(token: string): string[] {
+    try {
+        const payload = JSON.parse(Buffer.from(token.split('.')[1] || '', 'base64url').toString('utf8'));
+        return Array.isArray(payload?.amr) ? payload.amr.map((a: any) => String(a?.method || a || '').toLowerCase()) : [];
+    } catch {
+        return [];
+    }
+}
+
 const handleAuthOtp = async (req: any, res: any) => {
     if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
 
@@ -626,6 +636,32 @@ const handleAuthOtp = async (req: any, res: any) => {
 
     const body = req.body || {};
     const action = String(body.action || '').toLowerCase();
+
+    // Dec 4 2026: on slow networks the app verifies the code straight with Supabase (proxy timed
+    // out), so the server never saw it and no "verified" proof was saved (Naava Kayondo).
+    // The app now calls this with its session; we save the proof only if THIS session was
+    // started with an emailed code (JWT amr = otp/magiclink), never for a password sign-in.
+    if (action === 'record-proof') {
+        const admin = getSupabaseAdmin();
+        const token = String(req.headers?.authorization || '').replace(/^Bearer\s+/i, '').trim();
+        if (!admin || !token) return res.status(401).json({ ok: false });
+        const { data, error } = await admin.auth.getUser(token);
+        const user: any = data?.user;
+        if (error || !user?.id) return res.status(401).json({ ok: false });
+        const methods = sessionAuthMethods(token);
+        const byCode = methods.some((m) => m === 'otp' || m === 'magiclink');
+        const userEmail = String(user.email || '').trim().toLowerCase();
+        if (!byCode || !userEmail || /@phone\.awcvault\.invalid$|@awc-vault\.local$/i.test(userEmail)) {
+            return res.status(200).json({ ok: true, recorded: false });
+        }
+        try {
+            await saveSignupVerification(admin, user.id, 'email', userEmail);
+            return res.status(200).json({ ok: true, recorded: true });
+        } catch {
+            return res.status(200).json({ ok: true, recorded: false });
+        }
+    }
+
     const email = String(body.email || '').trim().toLowerCase();
     if (!email || !email.includes('@') || (email.match(/@/g) || []).length !== 1) {
         return res.status(400).json({ error: 'Enter a valid email address.', code: 'validation_failed' });

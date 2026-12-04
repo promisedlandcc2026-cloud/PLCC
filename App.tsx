@@ -202,6 +202,33 @@ const AuthBootScreen: React.FC = () => (
   </div>
 );
 
+/**
+ * Dec 4 2026: if this waiting member signed in with an emailed code but the app had to verify
+ * it straight with Supabase (slow network), the server never saved their "verified" proof.
+ * Ask the server once to check this session and save it. Password sign-ins are ignored server-side.
+ */
+const RecordCodeProofOnce: React.FC = () => {
+  useEffect(() => {
+    let done = false;
+    (async () => {
+      try {
+        const { getAuthHeaders } = await import('./lib/api');
+        const headers = await getAuthHeaders();
+        if (done) return;
+        await fetch('/api/vault?resource=auth-otp', {
+          method: 'POST',
+          headers: { ...headers, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'record-proof' }),
+        });
+      } catch {
+        /* best effort */
+      }
+    })();
+    return () => { done = true; };
+  }, []);
+  return null;
+};
+
 const ProtectedRoute: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { isAuthenticated, authReady, userRole, logout } = useNav();
   const location = useLocation();
@@ -217,6 +244,7 @@ const ProtectedRoute: React.FC<{ children: React.ReactNode }> = ({ children }) =
   if (userRole === Role.PENDING && location.pathname !== '/onboarding') {
     return (
       <main className="min-h-screen bg-[#f7f3ea] px-4 py-12 text-[#16251f]">
+        <RecordCodeProofOnce />
         <section className="mx-auto max-w-md rounded-2xl border border-black/10 bg-white p-6">
           <h1 className="text-2xl font-bold">Waiting for membership approval</h1>
           <p className="mt-3 text-sm">If you haven’t verified your contact yet, sign out and sign in using an email or text code. The admissions team will review your signup after verification.</p>

@@ -17,4 +17,9 @@ assert.match(core, /upstream\.status === 429 && \/over_email_send_rate_limit/);
 assert.match(otp, /alreadySent: json\?\.alreadySent === true/);
 assert.match(portal, /if \(sent\.alreadySent\) \{[\s\S]{0,200}setStage\('otp'\)/);
 assert.match(portal, /startSecs=\{method === 'email' \? resendWait : 60\}/);
+// Dec 4 2026: direct-to-Supabase code sign-ins still get their verified proof (only code sessions).
+const app = readFileSync('App.tsx', 'utf8');
+assert.match(core, /if \(action === 'record-proof'\)/);
+assert.match(core, /m === 'otp' \|\| m === 'magiclink'/);
+assert.match(app, /<RecordCodeProofOnce \/>/);
 console.log('auth email code reuse smoke: ok');
