@@ -7,6 +7,9 @@ import {
   startMfaEnroll,
   confirmMfaEnroll,
   removeMfaFactor,
+  needsMfaStepUp,
+  isMfaStepUpError,
+  verifyMfaStepUp,
   type PasskeyInfo,
   type MfaFactor,
   type MfaEnrollStart,
@@ -14,6 +17,9 @@ import {
 import { errorMessage } from './ui';
 
 export type SecurityPanel = 'mfa' | 'passkey';
+
+/** An action waiting for the authenticator code before Supabase will allow it. */
+type PendingAction = { label: string; task: () => Promise<void>; fallback: string };
 
 /** Passkeys + authenticator-app (TOTP) state for the signed-in user. */
 export function useAccountSecurity(userId: string | null | undefined) {
@@ -24,6 +30,7 @@ export function useAccountSecurity(userId: string | null | undefined) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [mfaEnroll, setMfaEnroll] = useState<MfaEnrollStart | null>(null);
+  const [stepUp, setStepUp] = useState<PendingAction | null>(null);
 
   useEffect(() => {
     if (!userId) return;
@@ -52,9 +59,68 @@ export function useAccountSecurity(userId: string | null | undefined) {
     }
   };
 
+  /**
+   * Runs a passkey / 2-step change. If 2-step is on and this session hasn't entered the
+   * authenticator code yet, asks for it first (Supabase requires it), then runs the change.
+   */
+  const runProtected = async (label: string, fallback: string, task: () => Promise<void>) => {
+    setError(null);
+    let ask = false;
+    try {
+      ask = await needsMfaStepUp();
+    } catch {
+      ask = false;
+    }
+    if (ask) {
+      setStepUp({ label, task, fallback });
+      return;
+    }
+    setBusy(true);
+    try {
+      await task();
+    } catch (err) {
+      if (isMfaStepUpError(err)) setStepUp({ label, task, fallback });
+      else setError(errorMessage(err, fallback));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  /** Returns true when the code worked and the waiting change went through. */
+  const confirmStepUp = async (code: string): Promise<boolean> => {
+    if (!stepUp || code.trim().length < 6) return false;
+    const pending = stepUp;
+    let ok = false;
+    setBusy(true);
+    setError(null);
+    try {
+      await verifyMfaStepUp(code);
+    } catch (err) {
+      setError(errorMessage(err, 'That code did not work'));
+      setBusy(false);
+      return false;
+    }
+    setStepUp(null);
+    try {
+      await pending.task();
+      ok = true;
+    } catch (err) {
+      setError(errorMessage(err, pending.fallback));
+    } finally {
+      setBusy(false);
+    }
+    return ok;
+  };
+
+  const cancelStepUp = () => {
+    setStepUp(null);
+    setError(null);
+  };
+
   const openPanel = async (next: SecurityPanel) => {
     setPanel(next);
     setError(null);
+    setStepUp(null);
     setMfaEnroll(null);
     setLoading(true);
     try {
@@ -72,7 +138,7 @@ export function useAccountSecurity(userId: string | null | undefined) {
   }, [busy]);
 
   const addPasskey = () =>
-    run('Could not add passkey. Check Supabase Passkeys settings (site address must match).', async () => {
+    runProtected('add a passkey', 'Could not add passkey. Check Supabase Passkeys settings (site address must match).', async () => {
       const label =
         typeof window !== 'undefined'
           ? `${window.navigator.platform || 'Device'} · ${new Date().toLocaleDateString()}`
@@ -83,7 +149,7 @@ export function useAccountSecurity(userId: string | null | undefined) {
 
   const removePasskey = async (id: string) => {
     if (!confirm('Remove this passkey from your account?')) return;
-    await run('Could not remove passkey', async () => {
+    await runProtected('remove this passkey', 'Could not remove passkey', async () => {
       await deletePasskey(id);
       setPasskeys(await listPasskeys());
     });
@@ -109,7 +175,7 @@ export function useAccountSecurity(userId: string | null | undefined) {
 
   const removeMfa = async (id: string) => {
     if (!confirm('Turn off 2-step authentication for this app?')) return;
-    await run('Could not turn off 2-step', async () => {
+    await runProtected('turn off 2-step', 'Could not turn off 2-step', async () => {
       await removeMfaFactor(id);
       setMfaFactors(await listMfaFactors());
     });
@@ -131,6 +197,9 @@ export function useAccountSecurity(userId: string | null | undefined) {
     startMfa,
     confirmMfa,
     removeMfa,
+    stepUp,
+    confirmStepUp,
+    cancelStepUp,
   };
 }
 

@@ -198,3 +198,35 @@ export async function removeMfaFactor(factorId: string): Promise<void> {
   const { error } = await client.auth.mfa.unenroll({ factorId });
   if (error) throw new Error(error.message || 'Could not turn off 2-step');
 }
+
+/**
+ * True when this account has 2-step turned on but this session hasn't entered an
+ * authenticator code yet (Supabase "aal1" → needs "aal2"). Supabase refuses passkey
+ * and 2-step changes until the code is entered.
+ */
+export async function needsMfaStepUp(): Promise<boolean> {
+  const client = requireClient();
+  const { data, error } = await client.auth.mfa.getAuthenticatorAssuranceLevel();
+  if (error || !data) return false;
+  return data.currentLevel !== 'aal2' && data.nextLevel === 'aal2';
+}
+
+/** True when Supabase rejected a request because the session needs the 2-step code. */
+export function isMfaStepUpError(err: unknown): boolean {
+  const msg = err instanceof Error ? err.message : String(err ?? '');
+  return /\baal2\b/i.test(msg);
+}
+
+/** Enter the 6-digit authenticator code to raise this session to 2-step (aal2). */
+export async function verifyMfaStepUp(code: string): Promise<void> {
+  const client = requireClient();
+  const { data, error } = await client.auth.mfa.listFactors();
+  if (error) throw new Error(error.message || 'Could not check 2-step');
+  const factor = (data?.totp || []).find((f: any) => f.status === 'verified');
+  if (!factor) throw new Error('No authenticator app is connected to this account.');
+  const { error: verifyError } = await client.auth.mfa.challengeAndVerify({
+    factorId: factor.id,
+    code: code.trim(),
+  });
+  if (verifyError) throw new Error('That code did not work. Check your authenticator app and try again.');
+}
