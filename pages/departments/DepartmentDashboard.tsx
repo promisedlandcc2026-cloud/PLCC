@@ -38,7 +38,8 @@ import {
   type DeptRole,
 } from '../../lib/departments';
 import { DeptIcon } from './DeptIcon';
-import { DeptNavContext, NoteCard, TabLayout, type DeptIntent, type DeptNav } from './TabKit';
+import { DeptNavContext, NoteCard, StatTile, TabLayout, type DeptIntent, type DeptNav } from './TabKit';
+import { RolesRights } from './RolesRights';
 
 type Tab = 'overview' | 'members' | 'activities' | 'attendance' | 'reports' | 'requisitions' | 'communication' | 'audit' | 'settings';
 
@@ -138,7 +139,7 @@ export default function DepartmentDashboard() {
               </div>
               <p className="mt-1 text-white/85 max-w-2xl text-sm sm:text-base">{d.mission || 'No mission written yet.'}</p>
               <div className="mt-3 flex flex-wrap gap-2 text-xs font-bold">
-                {data.myRole ? <span className="rounded-full bg-white px-3 py-1" style={{ color: d.color }}>You: {DEPT_ROLE_LABELS[data.myRole]}</span> : null}
+                {data.myRole ? <span className="rounded-full bg-white px-3 py-1" style={{ color: d.color }}>You: {DEPT_ROLE_LABELS[data.myRole]}{data.myCustomRole ? ` · ${data.myCustomRole.label}` : ''}</span> : null}
                 {me.isOversight ? <span className="inline-flex items-center gap-1 rounded-full bg-white/15 px-3 py-1"><ShieldCheck size={13} /> Oversight</span> : null}
                 <span className="rounded-full bg-white/15 px-3 py-1">{head ? `Head: ${head.name}` : 'No head yet'}</span>
                 <span className="rounded-full bg-white/15 px-3 py-1">{data.memberCount} {data.memberCount === 1 ? 'person' : 'people'}</span>
@@ -393,6 +394,9 @@ function Members({ data, onSave }: { data: DepartmentDetail; onSave: (b: Record<
   const [busyId, setBusyId] = useState('');
   const [filter, setFilter] = useState('');
   const inDept = useMemo(() => new Set(members.map((m) => m.userId)), [members]);
+  // Dec 4: custom roles (set up in Settings); the Head or an admin hands them out.
+  const customRoles = data.customRoles || [];
+  const canGiveCustom = customRoles.length > 0 && (me.isStructureAdmin || data.myRole === 'HEAD');
 
   useEffect(() => {
     if (query.trim().length < 2) { setResults([]); return; }
@@ -411,7 +415,23 @@ function Members({ data, onSave }: { data: DepartmentDetail; onSave: (b: Record<
 
   const shown = members.filter((m) => !filter || m.name.toLowerCase().includes(filter.toLowerCase()));
 
+  const leaders = members.filter((m) => m.deptRole !== 'MEMBER').length;
+  const withCustom = members.filter((m) => m.customRoleId).length;
   return (
+    <TabLayout
+      color={d.color}
+      icon={<Users size={22} />}
+      title="Members"
+      subtitle={can['members.manage'] ? 'Everyone in the department and their roles. Add people, change roles, or give an extra role.' : 'Everyone in the department and their roles.'}
+      stats={
+        <>
+          <StatTile label="People" value={members.length} color={d.color} />
+          <StatTile label="Leaders" value={leaders} hint="Head, assistants, secretary, treasurer" />
+          <StatTile label="Members" value={members.length - leaders} />
+          <StatTile label="Extra roles" value={withCustom} hint={customRoles.length ? `${customRoles.length} role${customRoles.length === 1 ? '' : 's'} set up` : 'Set up in Settings'} />
+        </>
+      }
+    >
     <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_340px]">
       <Card title={`People · ${members.length}`} icon={<Users size={18} className="text-[#b8862f]" />}>
         {members.length > 8 ? (
@@ -429,9 +449,25 @@ function Members({ data, onSave }: { data: DepartmentDetail; onSave: (b: Record<
                 <li key={m.userId} className="flex flex-wrap items-center gap-3 py-3">
                   <Avatar name={m.name} color={d.color} />
                   <span className="flex-1 min-w-[8rem]">
-                    <span className="block font-bold text-sm text-[#0d1a14] truncate">{m.name}</span>
+                    <span className="flex items-center gap-2 font-bold text-sm text-[#0d1a14]">
+                      <span className="truncate">{m.name}</span>
+                      {m.customRoleLabel && !canGiveCustom ? <span className="shrink-0 rounded-full px-2 py-0.5 text-[10px] font-black" style={{ background: `${d.color}14`, color: d.color }}>{m.customRoleLabel}</span> : null}
+                    </span>
                     <span className="block text-xs text-gray-400">Joined {new Date(m.joinedAt).toLocaleDateString(undefined, { month: 'short', year: 'numeric' })}</span>
                   </span>
+                  {canGiveCustom ? (
+                    <select
+                      value={m.customRoleId || ''}
+                      disabled={busyId === m.userId}
+                      onChange={(e) => void act(m.userId, { action: 'member_custom_role', customRoleId: e.target.value || null }, e.target.value ? 'Role given' : 'Role removed')}
+                      className="min-h-[40px] max-w-[11rem] rounded-xl border border-dashed bg-white px-2 text-sm font-bold"
+                      style={{ borderColor: `${d.color}55`, color: m.customRoleId ? d.color : '#9ca3af' }}
+                      aria-label={`Extra role for ${m.name}`}
+                    >
+                      <option value="">No extra role</option>
+                      {customRoles.map((r) => <option key={r.id} value={r.id}>{r.label}</option>)}
+                    </select>
+                  ) : null}
                   {editable ? (
                     <>
                       <select
@@ -496,31 +532,51 @@ function Members({ data, onSave }: { data: DepartmentDetail; onSave: (b: Record<
           </ul>
           {!me.isStructureAdmin ? <p className="mt-3 text-xs text-gray-400">Heads, Assistant Heads and Treasurers are appointed by an admin.</p> : null}
           {me.isStructureAdmin ? <p className="mt-3 text-xs text-gray-400">Naming a new Head moves the current Head to Assistant Head.</p> : null}
+          {canGiveCustom ? <p className="mt-2 text-xs text-gray-400">Give someone an <b>extra role</b> from the dashed menu next to their name. Roles are set up in <b>Settings</b>.</p> : null}
         </Card>
       ) : null}
     </div>
+    </TabLayout>
   );
 }
 
 function Audit({ data }: { data: DepartmentDetail }) {
+  const d = data.department;
   const names = new Map((data.members || data.leadership).map((m) => [m.userId, m.name]));
   const nameOf = (uid: string) => names.get(uid) || 'a former member';
   const rows = data.audit || [];
+  const week = rows.filter((r) => Date.now() - +new Date(r.at) < 7 * 864e5).length;
+  const people = new Set(rows.map((r) => r.actor)).size;
   return (
-    <Card title="Audit trail" icon={<History size={18} className="text-[#b8862f]" />}>
-      {rows.length ? (
-        <ol className="relative border-l-2 border-gray-100 ml-2 space-y-4">
-          {rows.map((r) => (
-            <li key={r.id} className="pl-4 relative">
-              <span className="absolute -left-[7px] top-1.5 h-3 w-3 rounded-full bg-[#b8862f]" aria-hidden />
-              <p className="text-sm text-gray-700"><b className="text-[#0d1a14]">{r.actor}</b> {describeAudit(r, nameOf)}</p>
-              <p className="text-xs text-gray-400">{new Date(r.at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}</p>
-            </li>
-          ))}
-        </ol>
-      ) : <p className="text-sm text-gray-400">No changes recorded yet.</p>}
-      <p className="mt-4 text-xs text-gray-400">Every change to this department is recorded here and cannot be edited.</p>
-    </Card>
+    <TabLayout
+      color={d.color}
+      icon={<History size={22} />}
+      title="Audit trail"
+      subtitle="Every change to this department, newest first. Entries cannot be edited or deleted."
+      stats={
+        <>
+          <StatTile label="Recent changes" value={rows.length} hint="Last 50 shown" />
+          <StatTile label="This week" value={week} color={d.color} />
+          <StatTile label="People" value={people} hint="Who made changes" />
+          <StatTile label="Last change" value={rows[0] ? new Date(rows[0].at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) : '—'} />
+        </>
+      }
+      aside={<NoteCard icon={<Lock size={14} />}>The audit trail keeps the department accountable. Only leaders, Pastors, the Apostle and admins can see it.</NoteCard>}
+    >
+      <section className="rounded-3xl border border-gray-100 bg-white p-5 shadow-[0_1px_2px_rgba(13,26,20,0.04)]">
+        {rows.length ? (
+          <ol className="relative border-l-2 border-gray-100 ml-2 space-y-5">
+            {rows.map((r) => (
+              <li key={r.id} className="pl-5 relative">
+                <span className="absolute -left-[7px] top-1.5 h-3 w-3 rounded-full ring-4 ring-white" style={{ background: d.color }} aria-hidden />
+                <p className="text-sm text-gray-700"><b className="text-[#0d1a14]">{r.actor}</b> {describeAudit(r, nameOf)}</p>
+                <p className="text-xs text-gray-400">{new Date(r.at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}</p>
+              </li>
+            ))}
+          </ol>
+        ) : <p className="py-6 text-center text-sm text-gray-400">No changes recorded yet.</p>}
+      </section>
+    </TabLayout>
   );
 }
 
@@ -541,12 +597,10 @@ function SettingsTab({ data, onSave }: { data: DepartmentDetail; onSave: (b: Rec
       color={d.color}
       icon={<Settings2 size={22} />}
       title="Settings"
-      subtitle="Name, colour and whether the department is shown to members."
-      aside={
-        <NoteCard icon={<Lock size={14} />}>Only structure admins see this tab. Every change is recorded in the <b>Audit trail</b> and cannot be edited.</NoteCard>
-      }
+      subtitle="Name, colour, roles & rights, and whether the department is shown to members. Every change is kept in the Audit trail."
     >
       <div className="space-y-5">
+      <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
         <Card title="Name & colour" icon={<Settings2 size={18} className="text-[#b8862f]" />}>
           {/* Dec 4: live preview of how the department header will look. */}
           <div className="mb-5 flex items-center gap-3 rounded-2xl p-4 text-white transition-colors" style={{ background: color }} aria-label="Preview">
@@ -587,6 +641,9 @@ function SettingsTab({ data, onSave }: { data: DepartmentDetail; onSave: (b: Rec
             {d.isActive ? 'Archive' : 'Restore'}
           </button>
         </section>
+      </div>
+      {/* Dec 4: what each role can do in this department, and roles the department adds. */}
+      <RolesRights data={data} onSave={onSave} />
       </div>
     </TabLayout>
   );

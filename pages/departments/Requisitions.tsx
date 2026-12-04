@@ -1,5 +1,5 @@
-import React, { useEffect, useState } from 'react';
-import { Banknote, CalendarDays, Check, CircleDollarSign, Lock, Plus, RotateCcw, X, XCircle } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { Banknote, CalendarDays, Check, CircleDollarSign, FileText, Loader2, Lock, Paperclip, Plus, RotateCcw, Trash2, X, XCircle } from 'lucide-react';
 import { fmtUgx, kampalaParts, type DepartmentDetail, type ReqStatus, type Requisition } from '../../lib/departments';
 import { Notice } from './Activities';
 import { EmptyState, NoteCard, PrimaryAction, RelatedLink, SectionHeading, StatTile, StepsCard, TabLayout, useDeptNav, useFocusTarget } from './TabKit';
@@ -182,6 +182,7 @@ export function ReqCard({ r, data, onSave, onEdit, departmentId, actor }: {
       {r.financeNote ? <p className="mt-3 rounded-xl bg-[#f7f6f2] px-3 py-2 text-xs text-gray-600"><b>Finance:</b> {r.financeNote}</p> : null}
       {r.status === 'REJECTED' && r.rejectNote ? <p className="mt-3 rounded-xl bg-red-50 px-3 py-2 text-sm text-red-800"><b>{r.rejectedByName}:</b> {r.rejectNote}</p> : null}
       {r.status === 'PAID' ? <p className="mt-3 rounded-xl bg-emerald-50 px-3 py-2 text-xs text-emerald-800">Paid by {r.paidByName} · ref <b>{r.paidReference}</b></p> : null}
+      <ReceiptRow r={r} color={color} mayAttach={Boolean(data && (r.createdBy === data.me_id || data.me.isFinanceOfficer || data.me.isOversight || data.me.isFullRights || data.can['finance.view']))} run={run} busy={busy} />
       {err ? <p className="mt-3 text-sm text-red-600">{err}</p> : null}
 
       {mode ? (
@@ -208,6 +209,101 @@ export function ReqCard({ r, data, onSave, onEdit, departmentId, actor }: {
         </div>
       ) : null}
     </li>
+  );
+}
+
+/** Shrink a photo on the phone before upload (mobile data); PDFs go as they are. */
+async function readReceipt(file: File): Promise<{ mime: string; fileName: string; dataBase64: string }> {
+  const toB64 = (blob: Blob) =>
+    new Promise<string>((resolve, reject) => {
+      const fr = new FileReader();
+      fr.onload = () => resolve(String(fr.result).replace(/^data:[^,]+,/, ''));
+      fr.onerror = () => reject(new Error('The file could not be read.'));
+      fr.readAsDataURL(blob);
+    });
+  if (file.type === 'application/pdf') {
+    if (file.size > 3 * 1024 * 1024) throw new Error('That PDF is too large. Keep receipts under 3 MB.');
+    return { mime: 'application/pdf', fileName: file.name, dataBase64: await toB64(file) };
+  }
+  if (!file.type.startsWith('image/')) throw new Error('Upload a photo or a PDF.');
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const i = new Image();
+      i.onload = () => resolve(i);
+      i.onerror = () => reject(new Error('This phone cannot open that photo type. Take a screenshot of it and upload that instead.'));
+      i.src = url;
+    });
+    const scale = Math.min(1, 1800 / Math.max(img.naturalWidth || 1, img.naturalHeight || 1));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.round(img.naturalWidth * scale);
+    canvas.height = Math.round(img.naturalHeight * scale);
+    const ctx = canvas.getContext('2d');
+    if (!ctx) throw new Error('The photo could not be prepared.');
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+    const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.82));
+    if (!blob) throw new Error('The photo could not be prepared.');
+    return { mime: 'image/jpeg', fileName: file.name.replace(/\.[^.]+$/, '') + '.jpg', dataBase64: await toB64(blob) };
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+/** Dec 4 2026: the receipt for a requisition — view it, or add / replace / remove it. */
+function ReceiptRow({ r, color, mayAttach, run, busy }: { r: Requisition; color: string; mayAttach: boolean; run: (body: Record<string, unknown>, done: string) => Promise<void>; busy: boolean }) {
+  const input = useRef<HTMLInputElement | null>(null);
+  const [reading, setReading] = useState(false);
+  const [localErr, setLocalErr] = useState('');
+  const canAdd = mayAttach && (r.status === 'APPROVED' || r.status === 'PAID');
+  if (!r.receipt && !canAdd) return null;
+
+  const pick = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setLocalErr('');
+    setReading(true);
+    try {
+      const payload = await readReceipt(file);
+      await run({ action: 'req_receipt', ...payload }, r.receipt ? 'Receipt replaced' : 'Receipt added');
+    } catch (err) {
+      setLocalErr((err as Error).message);
+    } finally {
+      setReading(false);
+    }
+  };
+  const working = busy || reading;
+
+  return (
+    <div className="mt-3 rounded-xl border border-dashed px-3 py-2.5" style={{ borderColor: `${color}40`, background: `${color}08` }}>
+      <input ref={input} type="file" accept="image/*,application/pdf" className="hidden" onChange={(e) => void pick(e)} />
+      {r.receipt ? (
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="h-8 w-8 shrink-0 rounded-lg bg-white flex items-center justify-center" style={{ color }} aria-hidden><FileText size={16} /></span>
+          <span className="min-w-0 flex-1">
+            <span className="block text-sm font-bold text-[#0d1a14] truncate">{r.receipt.name}</span>
+            <span className="block text-[11px] text-gray-500">Receipt · added by {r.receipt.uploadedByName || 'someone'} · {new Date(r.receipt.uploadedAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}</span>
+          </span>
+          {r.receipt.url ? (
+            <a href={r.receipt.url} target="_blank" rel="noopener noreferrer" className="min-h-[36px] px-3 rounded-lg bg-white text-xs font-bold flex items-center" style={{ color }}>View</a>
+          ) : null}
+          {canAdd ? (
+            <>
+              <button type="button" disabled={working} onClick={() => input.current?.click()} className="min-h-[36px] px-3 rounded-lg text-xs font-bold text-gray-600 hover:bg-white disabled:opacity-40">Replace</button>
+              <button type="button" disabled={working} onClick={() => { if (window.confirm('Remove this receipt?')) void run({ action: 'req_receipt_remove' }, 'Receipt removed'); }} className="h-9 w-9 rounded-lg text-gray-400 hover:bg-white hover:text-red-600 flex items-center justify-center disabled:opacity-40" aria-label="Remove receipt"><Trash2 size={15} /></button>
+            </>
+          ) : null}
+        </div>
+      ) : (
+        <button type="button" disabled={working} onClick={() => input.current?.click()} className="w-full min-h-[40px] flex items-center justify-center gap-2 text-sm font-bold disabled:opacity-50" style={{ color }}>
+          {working ? <Loader2 size={16} className="animate-spin" aria-hidden /> : <Paperclip size={16} aria-hidden />}
+          {working ? 'Uploading receipt…' : 'Add receipt (photo or PDF)'}
+        </button>
+      )}
+      {localErr ? <p className="mt-2 text-xs text-red-600">{localErr}</p> : null}
+    </div>
   );
 }
 

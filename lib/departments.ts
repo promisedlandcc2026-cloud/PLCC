@@ -11,7 +11,7 @@ export {
 } from '../api/_utils/departments/access';
 export type { DeptPermission, DeptRole };
 
-export type ChurchAccess = { isStructureAdmin: boolean; isOversight: boolean; isFinance: boolean; isFinanceOfficer?: boolean };
+export type ChurchAccess = { isStructureAdmin: boolean; isOversight: boolean; isFinance: boolean; isFinanceOfficer?: boolean; isFullRights?: boolean };
 
 export type DepartmentSummary = {
   id: string;
@@ -29,7 +29,11 @@ export type DepartmentSummary = {
   myRole: DeptRole | null;
 };
 
-export type DepartmentMember = { userId: string; name: string; deptRole: DeptRole; title: string | null; joinedAt: string };
+export type DepartmentMember = { userId: string; name: string; deptRole: DeptRole; title: string | null; joinedAt: string; customRoleId?: string | null; customRoleLabel?: string | null };
+/** Dec 4 2026: a role a department adds itself, with its own rights (rights shown to admins). */
+export type CustomRoleInfo = { id: string; label: string; permissions?: DeptPermission[] };
+export type RolesSetup = { ready: boolean; matrix: Record<DeptRole, DeptPermission[]>; churchMatrix: Record<DeptRole, DeptPermission[]>; overrides: { dept_role: string; permission: string; allowed: boolean }[] };
+export type ReqReceipt = { name: string; uploadedByName: string | null; uploadedAt: string; url: string | null };
 export type AuditEntry = { id: number; actor: string; action: string; details: Record<string, any>; at: string };
 
 export type ActivityStatus = 'PENDING' | 'APPROVED' | 'REJECTED' | 'CANCELLED' | 'COMPLETED';
@@ -70,6 +74,7 @@ export type Requisition = {
   status: ReqStatus; createdBy: string | null; createdByName: string | null; headBy: string | null; headByName: string | null; headAt: string | null;
   financeBy: string | null; financeByName: string | null; financeAt: string | null; financeNote: string | null; pastorByName: string | null; pastorAt: string | null;
   rejectedByName: string | null; rejectedStage: string | null; rejectNote: string | null; paidByName: string | null; paidAt: string | null; paidReference: string | null; createdAt: string;
+  receipt?: ReqReceipt | null;
   department?: { id: string; name: string; color: string; icon: string };
 };
 export type Performance = {
@@ -97,6 +102,9 @@ export type DepartmentDetail = {
   memberCount: number;
   amIMember: boolean;
   audit: AuditEntry[] | null;
+  myCustomRole?: { id: string; label: string } | null;
+  customRoles?: CustomRoleInfo[] | null;
+  rolesSetup?: RolesSetup | null;
 };
 
 const URL_BASE = '/api/vault?resource=departments';
@@ -186,6 +194,16 @@ export function describeAudit(e: AuditEntry, nameOf: (userId: string) => string)
     case 'announcement.deleted': return `deleted the announcement “${d.title}”`;
     case 'announcement.pinned': return `pinned “${d.title}”`;
     case 'announcement.unpinned': return `unpinned “${d.title}”`;
+    // Dec 4 2026: roles & rights per department, custom roles, receipts.
+    case 'department.permission_changed': return `${d.allowed ? 'turned on' : 'turned off'} “${d.right}” for ${d.role}`;
+    case 'department.permissions_reset': return `reset roles & rights to the church-wide settings`;
+    case 'department.role_created': return `added the role “${d.role}”`;
+    case 'department.role_updated': return d.renamedFrom ? `renamed the role “${d.renamedFrom}” to “${d.role}”` : `changed the rights of “${d.role}”`;
+    case 'department.role_deleted': return `deleted the role “${d.role}”`;
+    case 'member.custom_role': return d.role ? `gave ${nameOf(d.userId)} the role “${d.role}”` : `removed ${nameOf(d.userId)}'s extra role${d.previous ? ` “${d.previous}”` : ''}`;
+    case 'requisition.receipt_added': return `added a receipt to “${d.title}”`;
+    case 'requisition.receipt_replaced': return `replaced the receipt on “${d.title}”`;
+    case 'requisition.receipt_removed': return `removed the receipt from “${d.title}”`;
     default: return e.action.replace(/[._]/g, ' ');
   }
 }
