@@ -48,7 +48,8 @@ export async function handleRolesAction(action: string, ctx: Ctx): Promise<Resul
   if (!ACTIONS.has(action)) return null;
   const { admin, me, id, church, myRole, body } = ctx;
   const now = new Date().toISOString();
-  const adminOnly = (): Result => (church.isStructureAdmin ? null : [403, { ok: false, error: 'Only admins change roles and rights.' }]);
+  // Dec 4 2026: the department's own Head manages its roles and rights too (admins everywhere).
+  const adminOnly = (): Result => (church.isStructureAdmin || church.isFullRights || myRole === 'HEAD' ? null : [403, { ok: false, error: 'Only the Head or an admin changes roles and rights.' }]);
   const setup = (e: any): Result => (isMissingTable(e) || String(e?.message || '').includes('custom_role_id') ? [503, { ok: false, setupNeeded: true, error: ROLES_SETUP_MSG }] : null);
 
   try {
@@ -127,7 +128,7 @@ export async function handleRolesAction(action: string, ctx: Ctx): Promise<Resul
 
     if (action === 'member_custom_role') {
       // Admins, and the department's own Head, hand out custom roles.
-      if (!church.isStructureAdmin && myRole !== 'HEAD') return [403, { ok: false, error: 'Only the Head or an admin gives custom roles.' }];
+      if (!church.isStructureAdmin && !church.isFullRights && myRole !== 'HEAD') return [403, { ok: false, error: 'Only the Head or an admin gives custom roles.' }];
       if (ctx.roles === null) return [503, { ok: false, setupNeeded: true, error: ROLES_SETUP_MSG }];
       const userId = String(body.userId || '');
       const target = ctx.members.find((m) => m.user_id === userId);
@@ -135,10 +136,8 @@ export async function handleRolesAction(action: string, ctx: Ctx): Promise<Resul
       const roleId = body.customRoleId == null || body.customRoleId === '' ? null : String(body.customRoleId);
       const role = roleId ? ctx.roles.find((r) => r.id === roleId) : null;
       if (roleId && !role) return [404, { ok: false, error: 'That role no longer exists.' }];
-      // Money rights stay with admins: a Head cannot hand out a role that sees or raises money.
-      if (role && !church.isStructureAdmin && role.permissions.some((p) => DEPT_PERMISSION_LABELS[p].financial)) {
-        return [403, { ok: false, error: 'Only an admin can give a role that includes money rights.' }];
-      }
+      // Dec 4 2026: the Head appoints the Treasurer, so they may also give roles with money rights.
+      // Money still moves only through Finance and Pastor approval.
       const { error } = await admin
         .from('department_members')
         .update({ custom_role_id: roleId, updated_at: now })

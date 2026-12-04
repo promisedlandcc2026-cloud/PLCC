@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { CalendarCheck, CalendarDays, CalendarPlus, Check, CheckCircle2, ChevronDown, Clock, Info, MapPin, Megaphone, Pencil, RotateCcw, UserCheck, Wallet, X, XCircle } from 'lucide-react';
+import { CalendarCheck, CalendarDays, CalendarPlus, Check, CheckCircle2, ChevronDown, Clock, Info, MapPin, Megaphone, Pencil, RotateCcw, Trash2, UserCheck, Wallet, X, XCircle } from 'lucide-react';
 import { EmptyState, NoteCard, PrimaryAction, RelatedLink, SectionHeading, StatTile, StepsCard, TabLayout, useDeptNav, useFocusTarget } from './TabKit';
 import { REQ_STATUS } from './Requisitions';
 import { fmtDay, fmtTime, fmtUgx, kampalaParts, type Activity, type ActivityStatus, type DepartmentDetail } from '../../lib/departments';
@@ -157,6 +157,8 @@ function ActivityCard({ a, data, onSave, onEdit }: { a: Activity; data: Departme
   const isLeader = can['members.manage'];
   const canEdit = (a.status === 'PENDING' || a.status === 'REJECTED') && (me.isOversight || isLeader || (mine && can['activities.plan']));
   const canCancel = ['PENDING', 'APPROVED', 'REJECTED'].includes(a.status) && (me.isOversight || isLeader || mine);
+  // Dec 4: the Head (or an admin/Pastor) can delete an activity that is not happening.
+  const canDelete = ['PENDING', 'REJECTED', 'CANCELLED'].includes(a.status) && (data.myRole === 'HEAD' || me.isOversight || me.isStructureAdmin || Boolean(me.isFullRights));
   const started = +new Date(a.startsAt) <= Date.now();
   const canComplete = a.status === 'APPROVED' && started && (me.isOversight || can['activities.plan'] || isLeader);
   const canApprove = a.status === 'PENDING' && me.isOversight && !mine;
@@ -225,7 +227,7 @@ function ActivityCard({ a, data, onSave, onEdit }: { a: Activity; data: Departme
             <button type="button" disabled={busy || note.trim().length < 3} onClick={() => void run({ action: 'activity_decide', decision: 'REJECTED', note }, 'Sent back')} className="min-h-[40px] px-4 rounded-xl bg-red-600 text-sm font-bold text-white disabled:opacity-40">Send back</button>
           </div>
         </div>
-      ) : (canApprove || canEdit || canCancel || canComplete) ? (
+      ) : (canApprove || canEdit || canCancel || canComplete || canDelete) ? (
         <div className="mt-3 flex flex-wrap gap-2 border-t border-gray-50 pt-3">
           {canApprove ? (
             <>
@@ -236,6 +238,7 @@ function ActivityCard({ a, data, onSave, onEdit }: { a: Activity; data: Departme
           {canComplete ? <button type="button" disabled={busy} onClick={() => { const n = window.prompt('How did it go? (optional)') ?? null; if (n !== null) void run({ action: 'activity_complete', note: n }, 'Marked as done'); }} className="min-h-[40px] px-4 rounded-xl bg-[#0f3d2c] text-sm font-bold text-white flex items-center gap-1.5 disabled:opacity-50"><CheckCircle2 size={16} aria-hidden /> Mark as done</button> : null}
           {canEdit ? <button type="button" disabled={busy} onClick={() => onEdit(a)} className="min-h-[40px] px-4 rounded-xl bg-gray-100 text-sm font-bold text-gray-700 flex items-center gap-1.5"><Pencil size={14} aria-hidden /> {a.status === 'REJECTED' ? 'Fix & resubmit' : 'Edit'}</button> : null}
           {canCancel ? <button type="button" disabled={busy} onClick={() => { const n = window.prompt(`Cancel “${a.title}”? Add a reason (optional)`); if (n !== null) void run({ action: 'activity_cancel', note: n }, 'Cancelled'); }} className="min-h-[40px] px-4 rounded-xl text-sm font-bold text-gray-500 flex items-center gap-1.5"><XCircle size={15} aria-hidden /> Cancel</button> : null}
+          {canDelete ? <button type="button" disabled={busy} onClick={() => { if (window.confirm(`Delete “${a.title}”? This cannot be undone.`)) void run({ action: 'activity_delete' }, 'Activity deleted'); }} className="min-h-[40px] px-4 rounded-xl text-sm font-bold text-red-600 hover:bg-red-50 flex items-center gap-1.5 sm:ml-auto"><Trash2 size={15} aria-hidden /> Delete</button> : null}
         </div>
       ) : null}
     </li>

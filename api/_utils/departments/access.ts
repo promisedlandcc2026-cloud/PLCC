@@ -61,6 +61,8 @@ export const DEFAULT_MATRIX: Record<DeptRole, readonly DeptPermission[]> = {
 
 /** Roles a department leader with members.manage may hand out; the rest are admin-only. */
 export const LEADER_ASSIGNABLE: readonly DeptRole[] = ['MEMBER', 'SECRETARY'];
+/** Dec 4 2026: the Head also appoints their own Assistant Head and Treasurer (never another Head). */
+export const HEAD_ASSIGNABLE: readonly DeptRole[] = ['MEMBER', 'SECRETARY', 'ASSISTANT_HEAD', 'TREASURER'];
 
 export type MatrixOverride = { dept_role: string; permission: string; allowed: boolean };
 export type Matrix = Record<DeptRole, Set<DeptPermission>>;
@@ -163,14 +165,22 @@ export function canAssignRole(opts: {
   targetId: string;
   targetCurrentRole: DeptRole | null;
   next: DeptRole | null;
+  /** The actor's own role in this department (the Head may appoint more). */
+  actorRole?: DeptRole | null;
 }): { ok: true } | { ok: false; reason: string } {
-  if (opts.church.isStructureAdmin) return { ok: true };
+  if (opts.church.isStructureAdmin || opts.church.isFullRights) return { ok: true };
   if (!opts.perms['members.manage']) return { ok: false, reason: 'You cannot manage members in this department.' };
   if (opts.actorId === opts.targetId) return { ok: false, reason: 'Ask an admin to change your own role.' };
+  const allowed = opts.actorRole === 'HEAD' ? HEAD_ASSIGNABLE : LEADER_ASSIGNABLE;
   const touchesLeadership =
-    (opts.targetCurrentRole && !LEADER_ASSIGNABLE.includes(opts.targetCurrentRole)) ||
-    (opts.next && !LEADER_ASSIGNABLE.includes(opts.next));
-  if (touchesLeadership) return { ok: false, reason: 'Only an admin can change the Head, Assistant Head or Treasurer.' };
+    (opts.targetCurrentRole && !allowed.includes(opts.targetCurrentRole)) ||
+    (opts.next && !allowed.includes(opts.next));
+  if (touchesLeadership) {
+    return {
+      ok: false,
+      reason: opts.actorRole === 'HEAD' ? 'Only an admin can name or change the Head.' : 'Only the Head or an admin can change the Assistant Head or Treasurer.',
+    };
+  }
   return { ok: true };
 }
 

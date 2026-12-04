@@ -216,7 +216,7 @@ export function RolesRights({ data, onSave }: { data: DepartmentDetail; onSave: 
 
       <p className="mt-4 flex items-start gap-2 rounded-2xl bg-[#f1efe8] px-4 py-3 text-xs text-gray-600">
         <Lock size={14} className="mt-0.5 shrink-0 text-[#7a5c1e]" aria-hidden />
-        <span>Pastors and the Apostle can always see everything here, including money. Only an admin can give a role that includes <b>money rights</b>. Every change is kept in the Audit trail.</span>
+        <span>Pastors and the Apostle can always see everything here, including money. Money still moves only through Finance and Pastor approval. Every change is kept in the Audit trail.</span>
       </p>
 
       {renaming ? (

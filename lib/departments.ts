@@ -8,6 +8,7 @@ export {
   DEPT_PERMISSIONS,
   DEPT_PERMISSION_LABELS,
   LEADER_ASSIGNABLE,
+  HEAD_ASSIGNABLE,
 } from '../api/_utils/departments/access';
 export type { DeptPermission, DeptRole };
 
@@ -211,6 +212,8 @@ export function describeAudit(e: AuditEntry, nameOf: (userId: string) => string)
     case 'requisition.receipt_added': return `added a receipt to “${d.title}”`;
     case 'requisition.receipt_replaced': return `replaced the receipt on “${d.title}”`;
     case 'requisition.receipt_removed': return `removed the receipt from “${d.title}”`;
+    case 'report.deleted': return `deleted the report “${d.title}”`;
+    case 'activity.deleted': return `deleted the activity “${d.title}”`;
     case 'report.attachment_added': return `added a receipt to the report “${d.title}”`;
     case 'report.attachment_removed': return `removed a receipt from the report “${d.title}”`;
     default: return e.action.replace(/[._]/g, ' ');
