@@ -14,6 +14,7 @@ import { getSupabaseAdmin, verifyAuth } from '../auth.js';
 import { toE164Intl } from '../ugPhone.js';
 import { phoneLookupValues } from '../authPhone.js';
 import { isValidTimeZone, parseOfficeInstant } from './workflow.js';
+import { canaanOrigin } from '../plccOrigins.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const EMAIL = /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]{2,}$/;
@@ -21,7 +22,7 @@ const RESTRICTED = new Set(['PENDING', 'GUEST', 'KIOSK', 'ACCOUNTANT']);
 export const WEBSITE_SERVICES = ['baptism', 'dedication', 'wedding', 'counseling', 'other'] as const;
 export type WebsiteService = (typeof WEBSITE_SERVICES)[number];
 const STATUSES = new Set(['new', 'contacted', 'closed']);
-const CANAAN_ORIGIN = (process.env.VAULT_PUBLIC_ORIGIN || 'https://plcc-opal.vercel.app').replace(/\/+$/, '');
+const CANAAN_ORIGIN = (process.env.VAULT_PUBLIC_ORIGIN || canaanOrigin()).replace(/\/+$/, '');
 export const OFFICE_LINK = `${CANAAN_ORIGIN}/#/pastors-office`;
 
 // ---------------------------------------------------------------------------

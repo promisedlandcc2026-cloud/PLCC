@@ -12,13 +12,14 @@
  *
  * Env (Vercel):
  * - AWC_TITHE_VAULT_KEY — shared HMAC key (Tithe: AWC_VAULT_KEY)
- * - AWC_TITHE_API_URL   — optional, defaults to https://plcc-tithe.vercel.app
+ * - AWC_TITHE_API_URL   — optional, defaults to the Firstfruits address (plccOrigins.ts)
  */
 
 import crypto from 'crypto';
 import { postRsvpGiftToGivingTransactions, rsvpGiftReferenceId } from './rsvpGiftPayment.js';
 
 import { formatCurrency } from '../../utils/formatters.js';
+import { firstfruitsOrigin } from './plccOrigins.js';
 type SupabaseLike = { from: (table: string) => any };
 
 export type TitheRefStatus = {
@@ -37,7 +38,7 @@ function titheKey(): string {
 }
 
 function titheBaseUrl(): string {
-  return String(process.env.AWC_TITHE_API_URL || 'https://plcc-tithe.vercel.app').trim().replace(/\/$/, '');
+  return String(process.env.AWC_TITHE_API_URL || firstfruitsOrigin()).trim().replace(/\/$/, '');
 }
 
 export function isTitheSyncConfigured(): boolean {

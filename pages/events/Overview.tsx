@@ -55,6 +55,7 @@ import { buildStartsAtFromDateAndTime, toEventYmd } from '../../lib/eventDate';
 import { weeklyEventDates } from '../../api/_utils/eventApprovalLogic';
 
 import { formatCurrency } from '../../utils/formatters';
+import { canaanOrigin } from '../../api/_utils/plccOrigins';
 interface ChurchEvent {
   id: string;
   title: string;
@@ -124,7 +125,7 @@ function publicEventRsvpShareUrl(eventId: string): string {
   if (typeof window !== 'undefined' && window.location?.origin) {
     return `${window.location.origin}/api/share-rsvp?id=${id}`;
   }
-  return `https://plcc-opal.vercel.app/api/share-rsvp?id=${id}`;
+  return `${canaanOrigin()}/api/share-rsvp?id=${id}`;
 }
 
 async function fileToCompressedDataUrl(file: File, maxWidth = 900, quality = 0.72): Promise<string> {

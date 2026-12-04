@@ -17,6 +17,7 @@ import { createHmac } from 'node:crypto';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { pushChatAlert } from './pushAlerts.js';
 import { normalizeVisibility } from './communityChatSecurity.js';
+import { kaLinkOrigin } from './plccOrigins.js';
 
 const BROADCAST_TIMEOUT_MS = 3_000;
 
@@ -230,7 +231,7 @@ export async function alertChatMessage(
 // Email fallback for direct messages
 // ---------------------------------------------------------------------------
 
-const KA_LINK_ORIGIN = String(process.env.KA_LINK_PUBLIC_ORIGIN || process.env.CHAT_PUBLIC_ORIGIN || 'https://plcc-chat.vercel.app').replace(/\/+$/, '');
+const KA_LINK_ORIGIN = String(process.env.KA_LINK_PUBLIC_ORIGIN || process.env.CHAT_PUBLIC_ORIGIN || kaLinkOrigin()).replace(/\/+$/, '');
 
 function escapeHtml(s: string): string {
   return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');

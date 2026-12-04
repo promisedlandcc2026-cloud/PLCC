@@ -21,6 +21,7 @@
  */
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { vaultFrom } from './emailFrom.js';
+import { canaanOrigin } from './plccOrigins.js';
 
 export const CELEBRATION_ROLES = new Set(['SUPER_ADMIN', 'PASTOR']);
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -433,7 +434,7 @@ function escapeHtml(s: string) {
   return s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
 }
 
-const VAULT_ORIGIN = (process.env.VAULT_PUBLIC_ORIGIN || 'https://plcc-opal.vercel.app').replace(/\/+$/, '');
+const VAULT_ORIGIN = (process.env.VAULT_PUBLIC_ORIGIN || canaanOrigin()).replace(/\/+$/, '');
 /** The church seal, hosted with the Vault so email apps can load it. */
 export const CHURCH_SEAL_URL = `${VAULT_ORIGIN}/images/awc-seal.png`;
 

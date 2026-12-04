@@ -35,7 +35,7 @@ Already have an account? Use **Sign in** (email code or passkey) — this guide 
 ## Part 1 · Create your login
 
 ### 1. Open the PLCC website
-Go to [sanctum-live-nine.vercel.app](https://sanctum-live-nine.vercel.app). In the top navigation, select **PLCC Canaan**.
+Go to [www.plccone.org](https://www.plccone.org). In the top navigation, select **PLCC Canaan**.
 
 ![PLCC website home page](/docs/guides/member-setup/step-01.jpg)
 

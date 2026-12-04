@@ -2,6 +2,7 @@ import { getResend } from './deps.js';
 import { vaultFrom } from './emailFrom.js';
 
 import { formatCurrency } from '../../utils/formatters.js';
+import { canaanOrigin } from './plccOrigins.js';
 export type StoreOrderNotifyPayload = {
   id?: string;
   customer_name?: string;
@@ -49,7 +50,7 @@ export async function notifyStoreOrderEmails(order: StoreOrderNotifyPayload): Pr
   const vaultUrl =
     process.env.STORE_ORDERS_VAULT_URL ||
     process.env.VITE_APP_URL ||
-    'https://plcc-opal.vercel.app';
+    canaanOrigin();
   const ordersLink = `${vaultUrl.replace(/\/$/, '')}/#/store/orders`;
 
   const name = order.customer_name || 'Customer';

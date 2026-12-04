@@ -1,4 +1,5 @@
 import { formatCurrency } from '../utils/formatters.js';
+import { firstfruitsUrl } from '../api/_utils/plccOrigins.js';
 /**
  * Fundraiser calculator — pure functions shared by the Vault API and the page.
  *
@@ -277,7 +278,7 @@ export function allocatePayment(items: OpenItem[], amountCents: number): {
 // "Pay my balance" — a link to Firstfruits that Tithe hands back with the gift
 // ---------------------------------------------------------------------------
 
-export const AWC_TITHE_GIVE_URL = 'https://plcc-tithe.vercel.app/';
+export const AWC_TITHE_GIVE_URL = firstfruitsUrl();
 
 /** frm:<fundraiser>.<member> for members; fre:<fundraiser>.<entry> for visitors. */
 export function fundraiserBalanceRef(fundraiserId: string, person: { memberId: string | null; firstEntryId: string }): string {

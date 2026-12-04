@@ -4,13 +4,18 @@
 <head>
   <meta charset="UTF-8" />
   <script>
-    // The church website is the home page. A bare visit to this address (no #/page, no sign-in
-    // or hand-off parameters) goes there; PLCC ONE itself lives at /#/login and /#/.
+    // The church website is the home page of the old Vercel address: a bare visit to plcc-opal.vercel.app (or a preview)
+    // (no #/page, no sign-in or hand-off parameters, not the installed app) goes there.
+    // one.plccone.org is PLCC ONE's own address, so a bare visit there opens PLCC ONE.
+    // Website address: VITE_SITE_ORIGIN at build time, else the website's Vercel address.
     (function () {
       var l = window.location;
+      if (l.hostname === 'one.plccone.org') return;
       var standalone = window.matchMedia && window.matchMedia('(display-mode: standalone)').matches;
       if (l.pathname === '/' && !l.hash && !l.search && !standalone) {
-        l.replace('https://sanctum-live-nine.vercel.app/');
+        var site = '%VITE_SITE_ORIGIN%';
+        if (!/^https:\/\/[a-z0-9.-]+$/i.test(site.replace(/\/+$/, ''))) site = 'https://sanctum-live-nine.vercel.app';
+        l.replace(site.replace(/\/+$/, '') + '/');
       }
     })();
   </script>

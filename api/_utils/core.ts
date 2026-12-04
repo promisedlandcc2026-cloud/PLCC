@@ -335,6 +335,7 @@ import {
 import { vaultFrom } from './emailFrom.js';
 
 import { formatCurrency } from '../../utils/formatters.js';
+import { canaanOrigin } from './plccOrigins.js';
 const COMMUNITY_ALLOWED_MIME = new Set([
     'image/jpeg',
     'image/png',
@@ -1417,7 +1418,7 @@ const handleEvents = async (req: any, res: any) => {
                 const host = String(req.headers?.['x-forwarded-host'] || req.headers?.host || '').split(',')[0].trim();
                 const origin = host
                     ? `${host.startsWith('localhost') || host.startsWith('127.0.0.1') ? 'http' : 'https'}://${host}`
-                    : 'https://plcc-opal.vercel.app';
+                    : canaanOrigin();
                 payUrl = buildTitheRsvpPayUrl({
                     registrationId: reg.id,
                     amount,
@@ -9905,7 +9906,7 @@ const handleMinutes = async (req: any, res: any) => {
                                     <p style="margin: 0; font-size: 12px; color: ${isOverdue ? '#dc2626' : '#d97706'}; font-weight: 700;">⏱ Deadline: ${deadlineStr}</p>
                                 </div>
                                 <div style="text-align: center; margin: 28px 0;">
-                                    <a href="https://plcc-opal.vercel.app/#/communication/minutes" style="background: #0d1a14; color: #C9A35A; padding: 14px 32px; text-decoration: none; border-radius: 10px; font-weight: 900; font-size: 13px; display: inline-block; letter-spacing: 2px;">SIGN NOW →</a>
+                                    <a href="${canaanOrigin()}/#/communication/minutes" style="background: #0d1a14; color: #C9A35A; padding: 14px 32px; text-decoration: none; border-radius: 10px; font-weight: 900; font-size: 13px; display: inline-block; letter-spacing: 2px;">SIGN NOW →</a>
                                 </div>
                                 <p style="color: #999; font-size: 11px; text-align: center;">This is an automated reminder from PLCC Canaan Leadership System.</p>
                             </div>
@@ -10084,7 +10085,7 @@ const handleMinutes = async (req: any, res: any) => {
                                         ${deadlineStr}
                                     </div>
                                     <div style="text-align: center; margin: 28px 0;">
-                                        <a href="https://plcc-opal.vercel.app/#/communication/minutes/${data.id}" style="background: #0d1a14; color: #C9A35A; padding: 14px 32px; text-decoration: none; border-radius: 10px; font-weight: 900; font-size: 13px; display: inline-block; letter-spacing: 2px;">VIEW, SIGN & DOWNLOAD PDF →</a>
+                                        <a href="${canaanOrigin()}/#/communication/minutes/${data.id}" style="background: #0d1a14; color: #C9A35A; padding: 14px 32px; text-decoration: none; border-radius: 10px; font-weight: 900; font-size: 13px; display: inline-block; letter-spacing: 2px;">VIEW, SIGN & DOWNLOAD PDF →</a>
                                     </div>
                                 </div>
                             </div>

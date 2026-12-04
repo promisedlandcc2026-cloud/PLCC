@@ -59,7 +59,7 @@
         {
             "source": "/ka-link-workspace",
             "headers": [
-                { "key": "Content-Security-Policy", "value": "frame-ancestors https://plcc-chat.vercel.app" },
+                { "key": "Content-Security-Policy", "value": "frame-ancestors https://kalink.plccone.org https://plcc-chat.vercel.app" },
                 { "key": "Referrer-Policy", "value": "no-referrer" }
             ]
         }

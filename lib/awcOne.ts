@@ -8,6 +8,14 @@
  * The Digital Contribution Book is intentionally not on the launcher.
  */
 import { authedFetch } from './authedFetch';
+import {
+  firstfruitsUrl,
+  kaLinkEmbedOrigins,
+  kaLinkMessageTargets,
+  kaLinkOrigin,
+  siteOrigin,
+  tribesOrigin,
+} from '../api/_utils/plccOrigins';
 
 export type AwcOneAppId = 'chat' | 'vault' | 'connect' | 'sanctum' | 'tithe' | 'ark';
 
@@ -24,16 +32,27 @@ export interface AwcOneApp {
 const env = import.meta.env;
 const trimSlash = (s: string) => s.replace(/\/+$/, '');
 
-export const CONNECT_ORIGIN = trimSlash(env.VITE_CONNECT_ORIGIN || 'https://plcc-connect.vercel.app');
+// Addresses come from api/_utils/plccOrigins.ts: Vercel defaults, switched by env (VITE_CONNECT_ORIGIN, ...).
+export const CONNECT_ORIGIN = tribesOrigin();
 /** The church website (Bible reader, sermons, events). */
-export const SITE_ORIGIN = trimSlash(env.VITE_SITE_ORIGIN || 'https://sanctum-live-nine.vercel.app');
+export const SITE_ORIGIN = siteOrigin();
 export const BIBLE_URL = `${SITE_ORIGIN}/bible`;
-export const CHAT_ORIGIN = trimSlash(env.VITE_CHAT_ORIGIN || 'https://plcc-chat.vercel.app');
+export const CHAT_ORIGIN = kaLinkOrigin();
 
-/** Hand control back to the call that opened this Canaan workspace. */
+/**
+ * Hand control back to the Ka Link call that opened this Canaan workspace.
+ * Ka Link may be on plcc-chat.vercel.app or kalink.plccone.org during the move; the message only
+ * goes to an allowed Ka Link origin (see kaLinkMessageTargets), never to '*'.
+ */
 export function returnFromKaLinkWorkspace(): boolean {
   if (window.location.pathname !== '/ka-link-workspace' || window.parent === window) return false;
-  window.parent.postMessage({ type: 'plcc-expand-ka-link' }, CHAT_ORIGIN);
+  const ancestors = window.location.ancestorOrigins;
+  const parent = ancestors && typeof ancestors.length === 'number' ? (ancestors[0] ?? null) : undefined;
+  const targets = kaLinkMessageTargets(parent, kaLinkEmbedOrigins(CHAT_ORIGIN));
+  if (!targets.length) return false;
+  for (const origin of targets) {
+    window.parent.postMessage({ type: 'plcc-expand-ka-link' }, origin);
+  }
   return true;
 }
 /**
@@ -42,7 +61,7 @@ export function returnFromKaLinkWorkspace(): boolean {
  * and watch the counter (Nov 25 2026). Sanctum has its own sign-in for now.
  */
 export const SANCTUM_URL = env.VITE_SANCTUM_URL || 'https://plcc-sanctum.onrender.com/dashboard/prayer-rooms';
-export const TITHE_URL = env.VITE_TITHE_URL || 'https://plcc-tithe.vercel.app/';
+export const TITHE_URL = firstfruitsUrl();
 /** Set VITE_AWC_ONE_SSO=false to open the apps without the sign-on handoff. */
 const SSO_ENABLED = env.VITE_AWC_ONE_SSO !== 'false';
 

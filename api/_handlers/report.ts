@@ -1,6 +1,7 @@
 import { getSupabaseAdmin, requireAuth } from '../_utils/auth.js';
 import { getResend } from '../_utils/deps.js';
 import { vaultFrom } from '../_utils/emailFrom.js';
+import { canaanOrigin } from '../_utils/plccOrigins.js';
 
 /**
  * POST /api/vault?resource=report
@@ -255,7 +256,7 @@ function recipients(): string[] {
 }
 
 function appUrl(): string {
-  return (process.env.VITE_APP_URL || 'https://plcc-opal.vercel.app').replace(/\/$/, '');
+  return (process.env.VITE_APP_URL || canaanOrigin()).replace(/\/$/, '');
 }
 
 function safePageUrl(v: unknown): string {

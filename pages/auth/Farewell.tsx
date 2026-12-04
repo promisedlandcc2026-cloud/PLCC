@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { BookOpen, Home, LogIn } from 'lucide-react';
+import { siteOrigin } from '../../api/_utils/plccOrigins';
 
 /**
  * Post-logout landing. Session is already cleared before this route loads.
@@ -78,7 +79,7 @@ const Farewell: React.FC = () => {
 
           <div className="flex flex-col sm:flex-row gap-3 justify-center">
             <a
-              href="https://sanctum-live-nine.vercel.app"
+              href={siteOrigin()}
               target="_blank"
               rel="noopener noreferrer"
               className="inline-flex items-center justify-center gap-2 min-h-[48px] px-6 rounded-xl border border-gray-200 bg-white text-[#0d1a14] text-[11px] font-black uppercase tracking-widest hover:border-[#0d1a14]/25 transition-colors"

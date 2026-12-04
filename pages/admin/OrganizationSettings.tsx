@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { logActivity } from '../../lib/logger';
 import { supabase } from '@/lib/supabase';
+import { canaanOrigin, hostOf } from '../../api/_utils/plccOrigins';
 
 const OrganizationSettingsPage: React.FC = () => {
    const [name, setName] = React.useState("Promised Land Christian Center");
@@ -208,7 +209,7 @@ const OrganizationSettingsPage: React.FC = () => {
                         </div>
                         <div>
                            <h4 className="font-bold text-[#0d1a14] text-sm">Primary Domain</h4>
-                           <p className="text-xs text-gray-500">plcc-opal.vercel.app</p>
+                           <p className="text-xs text-gray-500">{hostOf(canaanOrigin())}</p>
                         </div>
                      </div>
                      <div className="flex items-center gap-3 text-left">

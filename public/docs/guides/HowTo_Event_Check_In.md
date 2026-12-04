@@ -25,7 +25,7 @@ That's it! The system handles the rest.
 ### Opening the Check-In Page
 
 **Step 1:** Log in to Tribes
-- Go to https://plcc-opal.vercel.app
+- Go to https://one.plccone.org/#/login
 - Enter your email and password
 - Click "Sign In"
 
