@@ -1,8 +1,8 @@
-import React, { useState } from 'react';
-import { Banknote, Check, CircleDollarSign, Lock, Plus, RotateCcw, X, XCircle } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { Banknote, CalendarDays, Check, CircleDollarSign, Lock, Plus, RotateCcw, X, XCircle } from 'lucide-react';
 import { fmtUgx, kampalaParts, type DepartmentDetail, type ReqStatus, type Requisition } from '../../lib/departments';
 import { Notice } from './Activities';
-import { EmptyState, NoteCard, PrimaryAction, SectionHeading, StatTile, StepsCard, TabLayout } from './TabKit';
+import { EmptyState, NoteCard, PrimaryAction, RelatedLink, SectionHeading, StatTile, StepsCard, TabLayout, useDeptNav, useFocusTarget } from './TabKit';
 
 /** Requisitions (Phase 3, Nov 25 2026): Head → Finance → Pastor → Paid. UGX. Every step recorded. */
 
@@ -48,7 +48,14 @@ export function ReqTracker({ r }: { r: Requisition }) {
 
 export default function Requisitions({ data, onSave }: { data: DepartmentDetail; onSave: Save }) {
   const { can, department: d } = data;
-  const [form, setForm] = useState<{ open: boolean; edit?: Requisition }>({ open: false });
+  const [form, setForm] = useState<{ open: boolean; edit?: Requisition; activityId?: string }>({ open: false });
+  // Dec 4: "Request money" tapped on an activity opens the form filled in for that activity.
+  const nav = useDeptNav();
+  useEffect(() => {
+    if (nav?.intent?.kind !== 'request-money') return;
+    setForm({ open: true, activityId: nav.intent.activityId });
+    nav.clearIntent();
+  }, [nav]);
   if (!data.phase3Ready) return <Notice text="Requisitions need a one-time setup. Ask your developer to run plcc_departments_phase3.sql in Supabase." />;
   const list = data.requisitions || [];
   const open = list.filter((r) => ['PENDING_HEAD', 'PENDING_FINANCE', 'PENDING_PASTOR', 'APPROVED', 'REJECTED'].includes(r.status));
@@ -112,7 +119,7 @@ export default function Requisitions({ data, onSave }: { data: DepartmentDetail;
           action={newButton}
         />
       )}
-      {form.open ? <ReqForm color={d.color} data={data} edit={form.edit} onClose={() => setForm({ open: false })} onSave={onSave} /> : null}
+      {form.open ? <ReqForm color={d.color} data={data} edit={form.edit} presetActivityId={form.activityId} onClose={() => setForm({ open: false })} onSave={onSave} /> : null}
     </TabLayout>
   );
 }
@@ -147,8 +154,13 @@ export function ReqCard({ r, data, onSave, onEdit, departmentId, actor }: {
     try { await onSave({ requisitionId: r.id, ...(departmentId ? { id: departmentId } : {}), ...body }, done); setMode(''); setText(''); } catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
   };
 
+  // Dec 4: highlight when linked to from an activity, and link back to the activity.
+  const nav = useDeptNav();
+  const { ref, ring } = useFocusTarget(r.id);
+  const activity = data && r.activityId ? (data.activities || []).find((a) => a.id === r.activityId) : undefined;
+
   return (
-    <li className="rounded-2xl border border-gray-100 bg-white p-4 shadow-sm">
+    <li ref={ref} className={`rounded-2xl border border-gray-100 bg-white p-4 shadow-[0_1px_2px_rgba(13,26,20,0.04)] ${ring}`}>
       <div className="flex items-start gap-3">
         <span className="h-11 w-11 shrink-0 rounded-xl flex items-center justify-center" style={{ background: `${color}14`, color }}><Banknote size={20} aria-hidden /></span>
         <div className="flex-1 min-w-0">
@@ -159,6 +171,11 @@ export function ReqCard({ r, data, onSave, onEdit, departmentId, actor }: {
           <p className="text-lg font-black mt-0.5" style={{ color }}>{fmtUgx(r.amountUgx)}</p>
           <p className="text-[11px] text-gray-400">Raised by {r.createdByName} · {new Date(r.createdAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}{r.neededBy ? ` · needed by ${new Date(`${r.neededBy}T12:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' })}` : ''}</p>
           {r.purpose ? <p className="mt-2 text-sm text-gray-600 whitespace-pre-line">{r.purpose}</p> : null}
+          {activity && nav?.visible.has('activities') ? (
+            <div className="mt-2">
+              <RelatedLink color={color} icon={<CalendarDays size={13} />} label={`For: ${activity.title}`} onClick={() => nav.open('activities', { kind: 'focus', id: activity.id })} />
+            </div>
+          ) : null}
         </div>
       </div>
       {r.status !== 'CANCELLED' ? <ReqTracker r={r} /> : null}
@@ -194,15 +211,18 @@ export function ReqCard({ r, data, onSave, onEdit, departmentId, actor }: {
   );
 }
 
-function ReqForm({ color, data, edit, onClose, onSave }: { color: string; data: DepartmentDetail; edit?: Requisition; onClose: () => void; onSave: Save }) {
-  const [title, setTitle] = useState(edit?.title || '');
-  const [amount, setAmount] = useState(edit ? edit.amountUgx.toLocaleString('en-US') : '');
+function ReqForm({ color, data, edit, presetActivityId, onClose, onSave }: { color: string; data: DepartmentDetail; edit?: Requisition; presetActivityId?: string; onClose: () => void; onSave: Save }) {
+  const preset = !edit && presetActivityId ? (data.activities || []).find((a) => a.id === presetActivityId) : undefined;
+  const [title, setTitle] = useState(edit?.title || (preset ? preset.title : ''));
+  const [amount, setAmount] = useState(edit ? edit.amountUgx.toLocaleString('en-US') : preset?.budgetUgx ? preset.budgetUgx.toLocaleString('en-US') : '');
   const [purpose, setPurpose] = useState(edit?.purpose || '');
-  const [neededBy, setNeededBy] = useState(edit?.neededBy || '');
-  const [activityId, setActivityId] = useState(edit?.activityId || '');
+  const [neededBy, setNeededBy] = useState(edit?.neededBy || (preset ? kampalaParts(preset.startsAt).date : ''));
+  const [activityId, setActivityId] = useState(edit?.activityId || preset?.id || '');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
-  const acts = (data.activities || []).filter((a) => a.status === 'APPROVED' || a.status === 'PENDING').slice(0, 15);
+  const firstActs = (data.activities || []).filter((a) => a.status === 'APPROVED' || a.status === 'PENDING').slice(0, 15);
+  // The activity this request was started from is always in the list.
+  const acts = preset && !firstActs.some((a) => a.id === preset.id) ? [preset, ...firstActs] : firstActs;
   const today = kampalaParts(new Date().toISOString()).date;
   const fmt = (v: string) => { const n = v.replace(/\D/g, ''); return n ? Number(n).toLocaleString('en-US') : ''; };
 

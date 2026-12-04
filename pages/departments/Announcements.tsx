@@ -1,8 +1,8 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Bell, Megaphone, Pin, PinOff, Send, Trash2 } from 'lucide-react';
-import type { DepartmentDetail } from '../../lib/departments';
+import { fmtDay, fmtTime, type DepartmentDetail } from '../../lib/departments';
 import { Notice } from './Activities';
-import { EmptyState, NoteCard, SectionHeading, StatTile, TabLayout } from './TabKit';
+import { EmptyState, NoteCard, SectionHeading, StatTile, TabLayout, useDeptNav } from './TabKit';
 
 /** Department announcements (Phase 2, Nov 25 2026). Everyone in the department is notified. */
 export default function Announcements({ data, onSave }: { data: DepartmentDetail; onSave: (b: Record<string, unknown>, done?: string) => Promise<void> }) {
@@ -14,6 +14,25 @@ export default function Announcements({ data, onSave }: { data: DepartmentDetail
   const [busy, setBusy] = useState('');
   const [err, setErr] = useState('');
   const mayModerate = can['members.manage'] || me.isOversight || me.isStructureAdmin;
+
+  // Dec 4: "Announce it" tapped on an activity fills in this form, ready to post.
+  const nav = useDeptNav();
+  const titleRef = useRef<HTMLInputElement | null>(null);
+  useEffect(() => {
+    if (nav?.intent?.kind !== 'announce') return;
+    const a = (data.activities || []).find((x) => x.id === (nav.intent as { activityId: string }).activityId);
+    nav.clearIntent();
+    if (!a) return;
+    setTitle(a.title.slice(0, 120));
+    setBody(
+      [
+        `${fmtDay(a.startsAt)} · ${fmtTime(a.startsAt)}${a.endsAt ? `–${fmtTime(a.endsAt)}` : ''} (Uganda time)`,
+        a.location ? `Where: ${a.location}` : '',
+        a.description || '',
+      ].filter(Boolean).join('\n').slice(0, 2000)
+    );
+    window.setTimeout(() => titleRef.current?.focus(), 50);
+  }, [nav, data.activities]);
 
   if (!data.phase2Ready) return <Notice text="Announcements need a one-time setup. Ask your developer to run plcc_departments_phase2.sql in Supabase." />;
 
@@ -55,7 +74,7 @@ export default function Announcements({ data, onSave }: { data: DepartmentDetail
           className="rounded-3xl border border-gray-100 bg-white p-4 shadow-[0_1px_2px_rgba(13,26,20,0.04)]"
         >
           <p className="mb-2 text-xs font-black uppercase tracking-wider text-gray-400">New announcement</p>
-          <input required minLength={2} maxLength={120} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Title" className="w-full min-h-[48px] rounded-xl border border-gray-200 px-3 text-base font-bold" />
+          <input ref={titleRef} required minLength={2} maxLength={120} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Title" className="w-full min-h-[48px] rounded-xl border border-gray-200 px-3 text-base font-bold" />
           <textarea maxLength={2000} rows={3} value={body} onChange={(e) => setBody(e.target.value)} placeholder="Write your message" className="mt-2 w-full rounded-xl border border-gray-200 p-3 text-base" />
           <div className="mt-2 flex items-center justify-between gap-3">
             <label className="flex items-center gap-2 text-sm font-bold text-gray-600 min-h-[40px]">

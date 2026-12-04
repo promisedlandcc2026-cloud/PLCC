@@ -1,8 +1,8 @@
 import React, { useState } from 'react';
-import { BarChart3, CheckCircle2, ChevronDown, FilePlus2, Gauge, Info, RotateCcw, X } from 'lucide-react';
-import { kampalaParts, pct, type DepartmentDetail, type Performance, type Report, type ReportType } from '../../lib/departments';
+import { BarChart3, CalendarCheck, CalendarDays, CheckCircle2, ChevronDown, ChevronRight, FilePlus2, Gauge, Info, RotateCcw, Wallet, X } from 'lucide-react';
+import { fmtUgx, kampalaParts, pct, type DepartmentDetail, type Performance, type Report, type ReportType } from '../../lib/departments';
 import { Notice } from './Activities';
-import { EmptyState, NoteCard, PrimaryAction, StatTile, StepsCard, TabLayout } from './TabKit';
+import { EmptyState, NoteCard, PrimaryAction, StatTile, StepsCard, TabLayout, useDeptNav } from './TabKit';
 
 /** Department reports & performance (Phase 3, Nov 25 2026). Reviewed by Pastors and the Apostle. */
 
@@ -106,6 +106,7 @@ export default function Reports({ data, onSave }: { data: DepartmentDetail; onSa
             steps={['The Head writes a report each month (or quarter).', 'A Pastor or the Apostle reviews it.', 'If something is missing, it is returned with a note to fix and resend.']}
           />
           {me.isOversight ? <NoteCard icon={<Info size={14} />}>Review reports from every department at once in <b>Approvals</b>.</NoteCard> : null}
+          <ThisMonth data={data} />
         </>
       }
     >
@@ -251,5 +252,51 @@ function ReportForm({ color, edit, onClose, onSave }: { color: string; edit?: Re
         <p className="mt-2 text-center text-xs text-gray-400">Goes to the Pastors and the Apostle for review.</p>
       </form>
     </div>
+  );
+}
+
+/** Dec 4: this month's numbers, each linking to its tab — handy when writing a report. */
+function ThisMonth({ data }: { data: DepartmentDetail }) {
+  const nav = useDeptNav();
+  if (!nav) return null;
+  const d = data.department;
+  const month = kampalaParts(new Date().toISOString()).date.slice(0, 7);
+  const inMonth = (iso?: string | null) => Boolean(iso) && kampalaParts(String(iso)).date.slice(0, 7) === month;
+  const rows: { key: 'activities' | 'attendance' | 'requisitions'; icon: React.ReactNode; label: string; value: string }[] = [];
+  if (nav.visible.has('activities') && data.activities) {
+    const done = data.activities.filter((a) => a.status === 'COMPLETED' && inMonth(a.startsAt)).length;
+    const planned = data.activities.filter((a) => (a.status === 'APPROVED' || a.status === 'COMPLETED') && inMonth(a.startsAt)).length;
+    rows.push({ key: 'activities', icon: <CalendarDays size={16} />, label: 'Activities', value: `${done} done of ${planned}` });
+  }
+  if (nav.visible.has('attendance') && data.attendance) {
+    const ss = data.attendance.filter((x) => x.heldOn.slice(0, 7) === month);
+    const p = ss.reduce((t, x) => t + x.present, 0);
+    const a = ss.reduce((t, x) => t + x.absent, 0);
+    rows.push({ key: 'attendance', icon: <CalendarCheck size={16} />, label: 'Attendance', value: ss.length ? `${pct(p + a ? p / (p + a) : null)} · ${ss.length} session${ss.length === 1 ? '' : 's'}` : 'No sessions yet' });
+  }
+  if (nav.visible.has('requisitions') && data.requisitions) {
+    const paid = data.requisitions.filter((r) => r.status === 'PAID' && inMonth(r.paidAt));
+    rows.push({ key: 'requisitions', icon: <Wallet size={16} />, label: 'Money paid', value: fmtUgx(paid.reduce((t, r) => t + r.amountUgx, 0)) });
+  }
+  if (!rows.length) return null;
+  return (
+    <section className="rounded-3xl border border-gray-100 bg-white p-2 shadow-[0_1px_2px_rgba(13,26,20,0.04)]">
+      <p className="px-3 pt-3 pb-1 text-sm font-black text-[#0d1a14]">Helpful when writing your report</p>
+      <p className="px-3 pb-2 text-xs text-gray-400">This month so far</p>
+      <ul>
+        {rows.map((r) => (
+          <li key={r.key}>
+            <button type="button" onClick={() => nav.open(r.key)} className="w-full min-h-[52px] flex items-center gap-3 rounded-2xl px-3 py-2 text-left hover:bg-gray-50">
+              <span className="h-9 w-9 shrink-0 rounded-xl flex items-center justify-center" style={{ background: `${d.color}14`, color: d.color }} aria-hidden>{r.icon}</span>
+              <span className="min-w-0 flex-1">
+                <span className="block text-xs font-bold text-gray-500">{r.label}</span>
+                <span className="block text-sm font-black text-[#0d1a14] truncate">{r.value}</span>
+              </span>
+              <ChevronRight size={16} className="shrink-0 text-gray-300" aria-hidden />
+            </button>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }

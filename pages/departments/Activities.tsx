@@ -1,6 +1,7 @@
-import React, { useMemo, useState } from 'react';
-import { CalendarDays, CalendarPlus, Check, CheckCircle2, ChevronDown, Clock, Info, MapPin, Pencil, RotateCcw, Wallet, X, XCircle } from 'lucide-react';
-import { EmptyState, NoteCard, PrimaryAction, SectionHeading, StatTile, StepsCard, TabLayout } from './TabKit';
+import React, { useEffect, useMemo, useState } from 'react';
+import { CalendarCheck, CalendarDays, CalendarPlus, Check, CheckCircle2, ChevronDown, Clock, Info, MapPin, Megaphone, Pencil, RotateCcw, UserCheck, Wallet, X, XCircle } from 'lucide-react';
+import { EmptyState, NoteCard, PrimaryAction, RelatedLink, SectionHeading, StatTile, StepsCard, TabLayout, useDeptNav, useFocusTarget } from './TabKit';
+import { REQ_STATUS } from './Requisitions';
 import { fmtDay, fmtTime, fmtUgx, kampalaParts, type Activity, type ActivityStatus, type DepartmentDetail } from '../../lib/departments';
 
 /** Department activities: plan → Pastor approves or sends back → done (Phase 2, Nov 25 2026). */
@@ -56,6 +57,13 @@ export default function Activities({ data, onSave }: { data: DepartmentDetail; o
       past: by(['COMPLETED', 'CANCELLED']),
     };
   }, [all, now]);
+
+  // Dec 4: a link to a past activity opens the folded "Past & cancelled" list first.
+  const nav = useDeptNav();
+  const focusId = nav?.intent?.kind === 'focus' ? nav.intent.id : '';
+  useEffect(() => {
+    if (focusId && groups.past.some((a) => a.id === focusId)) setShowOld(true);
+  }, [focusId, groups.past]);
 
   if (!data.phase2Ready) {
     return <Notice text="Activities need a one-time setup. Ask your developer to run plcc_departments_phase2.sql in Supabase." />;
@@ -159,8 +167,35 @@ function ActivityCard({ a, data, onSave, onEdit }: { a: Activity; data: Departme
     try { await onSave({ activityId: a.id, ...body }, done); } catch (e) { setErr((e as Error).message); setBusy(false); }
   };
 
+  // Dec 4: links to this activity's attendance, money request and announcement.
+  const nav = useDeptNav();
+  const { ref, ring } = useFocusTarget(a.id);
+  const has = (tab: string) => Boolean(nav?.visible.has(tab));
+  const session = (data.attendance || []).find((x) => x.activityId === a.id);
+  const reqs = (data.requisitions || []).filter((r) => r.activityId === a.id && r.status !== 'CANCELLED');
+  const live = a.status === 'APPROVED' || a.status === 'COMPLETED';
+  const upcoming = +new Date(a.endsAt || a.startsAt) >= Date.now();
+  const related: React.ReactNode[] = [];
+  if (nav && has('attendance')) {
+    if (session) {
+      const counted = session.present + session.absent;
+      related.push(<RelatedLink key="att" color={d.color} icon={<CalendarCheck size={13} />} label={`Attendance${counted ? ` · ${Math.round((session.present / counted) * 100)}%` : ''}`} onClick={() => nav.open('attendance', { kind: 'focus', id: session.id })} />);
+    } else if (live && started && can['attendance.record'] && d.isActive) {
+      related.push(<RelatedLink key="att" color={d.color} icon={<UserCheck size={13} />} label="Take attendance" onClick={() => nav.open('attendance', { kind: 'take-attendance', activityId: a.id })} />);
+    }
+  }
+  if (nav && has('requisitions')) {
+    reqs.forEach((r) => related.push(<RelatedLink key={r.id} color={d.color} icon={<Wallet size={13} />} label={`Requisition · ${fmtUgx(r.amountUgx)} · ${REQ_STATUS[r.status].label}`} onClick={() => nav.open('requisitions', { kind: 'focus', id: r.id })} />));
+    if (!reqs.length && (a.status === 'PENDING' || a.status === 'APPROVED') && upcoming && can['requisitions.create'] && d.isActive) {
+      related.push(<RelatedLink key="req" color={d.color} icon={<Wallet size={13} />} label={a.budgetUgx ? `Request ${fmtUgx(a.budgetUgx)}` : 'Request money'} onClick={() => nav.open('requisitions', { kind: 'request-money', activityId: a.id })} />);
+    }
+  }
+  if (nav && has('communication') && a.status === 'APPROVED' && upcoming && can['communication.post'] && d.isActive) {
+    related.push(<RelatedLink key="ann" color={d.color} icon={<Megaphone size={13} />} label="Announce it" onClick={() => nav.open('communication', { kind: 'announce', activityId: a.id })} />);
+  }
+
   return (
-    <li className="rounded-2xl border border-gray-100 bg-white p-4 shadow-[0_1px_2px_rgba(13,26,20,0.04)] hover:border-gray-200 transition-colors">
+    <li ref={ref} className={`rounded-2xl border border-gray-100 bg-white p-4 shadow-[0_1px_2px_rgba(13,26,20,0.04)] hover:border-gray-200 transition-colors ${ring}`}>
       <div className="flex gap-3">
         <DateBlock iso={a.startsAt} color={d.color} />
         <div className="flex-1 min-w-0">
@@ -176,6 +211,7 @@ function ActivityCard({ a, data, onSave, onEdit }: { a: Activity; data: Departme
           ) : null}
           {a.status === 'CANCELLED' && a.decisionNote ? <p className="mt-2 text-xs text-gray-500">Reason: {a.decisionNote}</p> : null}
           {a.status === 'COMPLETED' && a.completionNote ? <p className="mt-2 rounded-xl bg-[#f7f6f2] px-3 py-2 text-sm text-gray-600">{a.completionNote}</p> : null}
+          {related.length ? <div className="mt-3 flex flex-wrap gap-2" aria-label="Related">{related}</div> : null}
         </div>
       </div>
 
