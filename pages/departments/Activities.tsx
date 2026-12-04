@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
-import { CalendarDays, CalendarPlus, Check, CheckCircle2, ChevronDown, Clock, MapPin, Pencil, RotateCcw, Wallet, X, XCircle } from 'lucide-react';
+import { CalendarDays, CalendarPlus, Check, CheckCircle2, ChevronDown, Clock, Info, MapPin, Pencil, RotateCcw, Wallet, X, XCircle } from 'lucide-react';
+import { EmptyState, NoteCard, PrimaryAction, SectionHeading, StatTile, StepsCard, TabLayout } from './TabKit';
 import { fmtDay, fmtTime, fmtUgx, kampalaParts, type Activity, type ActivityStatus, type DepartmentDetail } from '../../lib/departments';
 
 /** Department activities: plan → Pastor approves or sends back → done (Phase 2, Nov 25 2026). */
@@ -62,58 +63,76 @@ export default function Activities({ data, onSave }: { data: DepartmentDetail; o
 
   const mayBudget = can['finance.view'] || can['requisitions.create'];
   const nothing = !all.length;
+  const canPlan = Boolean(can['activities.plan'] && d.isActive);
+  const plan = () => setForm({ open: true });
+  const edit = (a: Activity) => setForm({ open: true, edit: a });
+  const planButton = canPlan ? <PrimaryAction color={d.color} icon={<CalendarPlus size={16} aria-hidden />} label="Plan activity" onClick={plan} /> : undefined;
 
   return (
-    <div className="max-w-3xl">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h2 className="text-xl font-black text-[#0d1a14]">Activities</h2>
-          <p className="text-sm text-gray-500">Planned activities go to a Pastor for approval. Times are Uganda time (EAT).</p>
-        </div>
-        {can['activities.plan'] && d.isActive ? (
-          <button type="button" onClick={() => setForm({ open: true })} className="min-h-[44px] px-4 rounded-xl text-white text-sm font-bold flex items-center justify-center gap-2" style={{ background: d.color }}>
-            <CalendarPlus size={16} aria-hidden /> Plan activity
-          </button>
-        ) : null}
-      </div>
-
+    <TabLayout
+      color={d.color}
+      icon={<CalendarDays size={22} />}
+      title="Activities"
+      subtitle="Planned activities go to a Pastor for approval. Times are Uganda time (EAT)."
+      action={planButton}
+      stats={
+        <>
+          <StatTile label="Awaiting approval" value={groups.pending.length} highlight={groups.pending.length > 0} />
+          <StatTile label="Coming up" value={groups.upcoming.length} color={d.color} hint={groups.upcoming[0] ? `Next: ${fmtDay(groups.upcoming[0].startsAt)}` : undefined} />
+          <StatTile label="Changes needed" value={groups.needsChanges.length} highlight={groups.needsChanges.length > 0} />
+          <StatTile label="Done" value={all.filter((a) => a.status === 'COMPLETED').length} />
+        </>
+      }
+      aside={
+        <>
+          <StepsCard
+            title="How activities work"
+            color={d.color}
+            steps={['A leader plans the activity.', 'A Pastor or the Apostle approves it, or sends it back with a note.', 'The department is notified once it is approved.', 'Afterwards, mark it as done and add how it went.']}
+          />
+          {me.isOversight ? (
+            <NoteCard icon={<Info size={14} />}>You can approve activities here, or every department at once from <b>Approvals</b>.</NoteCard>
+          ) : null}
+        </>
+      }
+    >
       {nothing ? (
-        <div className="mt-6 rounded-3xl border border-dashed border-gray-200 bg-white p-8 text-center">
-          <span className="mx-auto h-14 w-14 rounded-2xl flex items-center justify-center" style={{ background: `${d.color}14`, color: d.color }}><CalendarDays size={26} aria-hidden /></span>
-          <p className="mt-3 font-black text-[#0d1a14]">No activities yet</p>
-          <p className="text-sm text-gray-500 mt-1">{can['activities.plan'] ? 'Plan the first one. It goes to a Pastor for approval.' : 'Approved activities will show here.'}</p>
-        </div>
+        <EmptyState
+          color={d.color}
+          icon={<CalendarDays size={28} />}
+          title="No activities yet"
+          text={can['activities.plan'] ? 'Plan the first one. It goes to a Pastor for approval.' : 'Approved activities will show here.'}
+          action={planButton}
+        />
       ) : null}
 
-      <Group title="Changes needed" items={groups.needsChanges} data={data} onSave={onSave} onEdit={(a) => setForm({ open: true, edit: a })} />
-      <Group title="Awaiting approval" items={groups.pending} data={data} onSave={onSave} onEdit={(a) => setForm({ open: true, edit: a })} />
-      <Group title="Coming up" items={groups.upcoming} data={data} onSave={onSave} onEdit={(a) => setForm({ open: true, edit: a })} />
-      <Group title="Took place: mark as done" items={groups.toClose} data={data} onSave={onSave} onEdit={(a) => setForm({ open: true, edit: a })} />
+      <div className="space-y-6">
+        <Group title="Changes needed" tone="warn" items={groups.needsChanges} data={data} onSave={onSave} onEdit={edit} />
+        <Group title="Awaiting approval" tone="warn" items={groups.pending} data={data} onSave={onSave} onEdit={edit} />
+        <Group title="Coming up" items={groups.upcoming} data={data} onSave={onSave} onEdit={edit} />
+        <Group title="Took place: mark as done" items={groups.toClose} data={data} onSave={onSave} onEdit={edit} />
+      </div>
 
       {groups.past.length ? (
         <div className="mt-6">
-          <button type="button" onClick={() => setShowOld((v) => !v)} className="flex items-center gap-1 text-sm font-bold text-gray-500 min-h-[40px]">
+          <button type="button" onClick={() => setShowOld((v) => !v)} className="flex items-center gap-1 text-sm font-bold text-gray-500 min-h-[40px]" aria-expanded={showOld}>
             <ChevronDown size={16} className={showOld ? 'rotate-180 transition-transform' : 'transition-transform'} aria-hidden /> Past & cancelled ({groups.past.length})
           </button>
           {showOld ? <Group title="" items={groups.past} data={data} onSave={onSave} onEdit={() => {}} /> : null}
         </div>
       ) : null}
 
-      {me.isOversight && groups.pending.length ? (
-        <p className="mt-4 text-xs text-gray-400">You can approve these here, or all departments at once from Approvals.</p>
-      ) : null}
-
       {form.open ? <ActivityForm color={d.color} edit={form.edit} mayBudget={mayBudget} onClose={() => setForm({ open: false })} onSave={onSave} /> : null}
-    </div>
+    </TabLayout>
   );
 }
 
-function Group({ title, items, data, onSave, onEdit }: { title: string; items: Activity[]; data: DepartmentDetail; onSave: Save; onEdit: (a: Activity) => void }) {
+function Group({ title, items, data, onSave, onEdit, tone }: { title: string; items: Activity[]; data: DepartmentDetail; onSave: Save; onEdit: (a: Activity) => void; tone?: 'warn' }) {
   if (!items.length) return null;
   return (
-    <section className="mt-6">
-      {title ? <h3 className="text-xs font-black uppercase tracking-wider text-gray-500">{title} <span className="text-gray-400">· {items.length}</span></h3> : null}
-      <ul className="mt-2 space-y-3">
+    <section>
+      {title ? <SectionHeading title={title} count={items.length} tone={tone} /> : null}
+      <ul className={`${title ? 'mt-3' : 'mt-2'} space-y-3`}>
         {items.map((a) => <ActivityCard key={a.id} a={a} data={data} onSave={onSave} onEdit={onEdit} />)}
       </ul>
     </section>
@@ -141,7 +160,7 @@ function ActivityCard({ a, data, onSave, onEdit }: { a: Activity; data: Departme
   };
 
   return (
-    <li className="rounded-2xl border border-gray-100 bg-white p-4 shadow-sm">
+    <li className="rounded-2xl border border-gray-100 bg-white p-4 shadow-[0_1px_2px_rgba(13,26,20,0.04)] hover:border-gray-200 transition-colors">
       <div className="flex gap-3">
         <DateBlock iso={a.startsAt} color={d.color} />
         <div className="flex-1 min-w-0">

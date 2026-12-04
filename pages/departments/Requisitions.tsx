@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Banknote, Check, CircleDollarSign, Lock, Plus, RotateCcw, X, XCircle } from 'lucide-react';
 import { fmtUgx, kampalaParts, type DepartmentDetail, type ReqStatus, type Requisition } from '../../lib/departments';
 import { Notice } from './Activities';
+import { EmptyState, NoteCard, PrimaryAction, SectionHeading, StatTile, StepsCard, TabLayout } from './TabKit';
 
 /** Requisitions (Phase 3, Nov 25 2026): Head → Finance → Pastor → Paid. UGX. Every step recorded. */
 
@@ -56,45 +57,63 @@ export default function Requisitions({ data, onSave }: { data: DepartmentDetail;
   const yearStart = `${kampalaParts(new Date().toISOString()).date.slice(0, 4)}-01-01`;
   const paidThisYear = list.filter((r) => r.status === 'PAID' && (r.paidAt || '') >= yearStart);
 
+  const canCreate = Boolean(can['requisitions.create'] && d.isActive);
+  const newButton = canCreate ? <PrimaryAction color={d.color} icon={<Plus size={16} aria-hidden />} label="New requisition" onClick={() => setForm({ open: true })} /> : undefined;
+  const inProgress = open.filter((r) => r.status !== 'REJECTED');
+  const sentBack = open.filter((r) => r.status === 'REJECTED');
+
   return (
-    <div className="max-w-3xl">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h2 className="text-xl font-black text-[#0d1a14]">Requisitions</h2>
-          <p className="text-sm text-gray-500">Money requests in UGX. Each goes Head → Finance → Pastor, then Finance pays.</p>
-        </div>
-        {can['requisitions.create'] && d.isActive ? (
-          <button type="button" onClick={() => setForm({ open: true })} className="min-h-[44px] px-4 rounded-xl text-white text-sm font-bold flex items-center justify-center gap-2" style={{ background: d.color }}>
-            <Plus size={16} aria-hidden /> New requisition
-          </button>
-        ) : null}
-      </div>
-
-      <div className="mt-5 grid grid-cols-2 gap-3">
-        <div className="rounded-2xl border border-gray-100 bg-white p-4"><p className="text-lg sm:text-xl font-black text-[#0d1a14]">{fmtUgx(sum(open.filter((r) => r.status !== 'REJECTED')))}</p><p className="text-xs font-bold text-gray-400">In progress</p></div>
-        <div className="rounded-2xl border border-gray-100 bg-white p-4"><p className="text-lg sm:text-xl font-black" style={{ color: d.color }}>{fmtUgx(sum(paidThisYear))}</p><p className="text-xs font-bold text-gray-400">Paid this year</p></div>
-      </div>
-
-      {list.length ? (
+    <TabLayout
+      color={d.color}
+      icon={<CircleDollarSign size={22} />}
+      title="Requisitions"
+      subtitle="Money requests in UGX. Each goes Head → Finance → Pastor, then Finance pays."
+      action={newButton}
+      stats={
         <>
-          {open.length ? <ul className="mt-5 space-y-3">{open.map((r) => <ReqCard key={r.id} r={r} data={data} onSave={onSave} onEdit={() => setForm({ open: true, edit: r })} />)}</ul> : null}
-          {done.length ? (
-            <>
-              <h3 className="mt-6 text-xs font-black uppercase tracking-wider text-gray-500">Paid & cancelled · {done.length}</h3>
-              <ul className="mt-2 space-y-3">{done.map((r) => <ReqCard key={r.id} r={r} data={data} onSave={onSave} onEdit={() => {}} />)}</ul>
-            </>
-          ) : null}
+          <StatTile label="In progress" value={fmtUgx(sum(inProgress))} hint={`${inProgress.length} request${inProgress.length === 1 ? '' : 's'}`} />
+          <StatTile label="Paid this year" value={fmtUgx(sum(paidThisYear))} color={d.color} hint={`${paidThisYear.length} paid`} />
+          <StatTile label="Sent back" value={sentBack.length} highlight={sentBack.length > 0} />
+          <StatTile label="All time" value={list.length} hint={`${done.length} closed`} />
         </>
-      ) : (
-        <div className="mt-5 rounded-3xl border border-dashed border-gray-200 bg-white p-8 text-center">
-          <span className="mx-auto h-14 w-14 rounded-2xl flex items-center justify-center" style={{ background: `${d.color}14`, color: d.color }}><CircleDollarSign size={26} aria-hidden /></span>
-          <p className="mt-3 font-black text-[#0d1a14]">No requisitions yet</p>
-          <p className="text-sm text-gray-500 mt-1">{can['requisitions.create'] ? 'Raise one when the department needs funds.' : 'Requisitions from this department will show here.'}</p>
+      }
+      aside={
+        <>
+          <StepsCard
+            title="How requisitions work"
+            color={d.color}
+            steps={['A leader raises the request with the amount in UGX.', 'The Head approves it.', 'Finance checks it.', 'A Pastor gives final approval.', 'Finance pays and records the payment.']}
+          />
+          <NoteCard icon={<Lock size={14} />}>Only the Head, Treasurer, Finance, the Pastors and the Apostle can see this tab. Every step is recorded.</NoteCard>
+        </>
+      }
+    >
+      {list.length ? (
+        <div className="space-y-6">
+          {open.length ? (
+            <section>
+              <SectionHeading title="Open" count={open.length} tone={sentBack.length ? 'warn' : undefined} />
+              <ul className="mt-3 space-y-3">{open.map((r) => <ReqCard key={r.id} r={r} data={data} onSave={onSave} onEdit={() => setForm({ open: true, edit: r })} />)}</ul>
+            </section>
+          ) : null}
+          {done.length ? (
+            <section>
+              <SectionHeading title="Paid & cancelled" count={done.length} />
+              <ul className="mt-3 space-y-3">{done.map((r) => <ReqCard key={r.id} r={r} data={data} onSave={onSave} onEdit={() => {}} />)}</ul>
+            </section>
+          ) : null}
         </div>
+      ) : (
+        <EmptyState
+          color={d.color}
+          icon={<CircleDollarSign size={28} />}
+          title="No requisitions yet"
+          text={can['requisitions.create'] ? 'Raise one when the department needs funds.' : 'Requisitions from this department will show here.'}
+          action={newButton}
+        />
       )}
-      <p className="mt-5 flex items-start gap-2 text-xs text-gray-400"><Lock size={13} className="shrink-0 mt-0.5" aria-hidden /> Only the Head, Treasurer, Finance, the Pastors and the Apostle can see this tab.</p>
       {form.open ? <ReqForm color={d.color} data={data} edit={form.edit} onClose={() => setForm({ open: false })} onSave={onSave} /> : null}
-    </div>
+    </TabLayout>
   );
 }
 
