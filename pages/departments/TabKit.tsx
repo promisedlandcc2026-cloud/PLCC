@@ -1,53 +1,60 @@
-import React, { createContext, useContext } from 'react';
-import { ChevronRight, MapPin } from 'lucide-react';
+import React, { createContext, useContext, useEffect, useRef } from 'react';
+import { ArrowUpRight } from 'lucide-react';
 
-/** Dec 4 2026: the department's tabs, so every tab can show "Where to find things". */
-export type DeptNavItem = { key: string; label: string; icon: React.ReactNode; hint: string };
-export const DeptNavContext = createContext<{ items: DeptNavItem[]; current: string; open: (key: string) => void } | null>(null);
+/**
+ * Dec 4 2026: links between related things in a department (an activity's attendance,
+ * money request and announcement, and back). open() switches tab and can ask the new tab
+ * to scroll to an item (focusId) or start something (take attendance, request money,
+ * announce an activity).
+ */
+export type DeptIntent =
+  | { kind: 'focus'; id: string }
+  | { kind: 'take-attendance'; activityId: string }
+  | { kind: 'request-money'; activityId: string }
+  | { kind: 'announce'; activityId: string };
+export type DeptTabKey = 'overview' | 'members' | 'activities' | 'attendance' | 'reports' | 'requisitions' | 'communication' | 'audit' | 'settings';
+export type DeptNav = {
+  visible: Set<string>;
+  intent: DeptIntent | null;
+  open: (tab: DeptTabKey, intent?: DeptIntent) => void;
+  clearIntent: () => void;
+};
+export const DeptNavContext = createContext<DeptNav | null>(null);
+export function useDeptNav(): DeptNav | null {
+  return useContext(DeptNavContext);
+}
 
-/** Side-panel card listing every section of the department; tap to go there. */
-export function WhereToFind({ color }: { color: string }) {
-  const nav = useContext(DeptNavContext);
-  if (!nav || nav.items.length < 2) return null;
+/** Small link chip to a related item in another tab. */
+export function RelatedLink({ icon, label, onClick, color }: { icon: React.ReactNode; label: string; onClick: () => void; color: string }) {
   return (
-    <nav aria-label="Where to find things" className="rounded-3xl border border-gray-100 bg-white p-2 shadow-[0_1px_2px_rgba(13,26,20,0.04)]">
-      <p className="flex items-center gap-1.5 px-3 pt-3 pb-2 text-sm font-black text-[#0d1a14]">
-        <MapPin size={15} className="text-[#b8862f]" aria-hidden /> Where to find things
-      </p>
-      <ul>
-        {nav.items.map((t) => {
-          const here = t.key === nav.current;
-          return (
-            <li key={t.key}>
-              <button
-                type="button"
-                onClick={() => (here ? undefined : nav.open(t.key))}
-                aria-current={here ? 'page' : undefined}
-                className={`w-full min-h-[52px] flex items-center gap-3 rounded-2xl px-3 py-2 text-left transition-colors ${here ? '' : 'hover:bg-gray-50'}`}
-                style={here ? { background: `${color}12` } : undefined}
-              >
-                <span
-                  className="h-9 w-9 shrink-0 rounded-xl flex items-center justify-center"
-                  style={{ background: here ? color : `${color}14`, color: here ? '#fff' : color }}
-                  aria-hidden
-                >
-                  {t.icon}
-                </span>
-                <span className="min-w-0 flex-1">
-                  <span className="flex items-center gap-2 text-sm font-bold text-[#0d1a14]">
-                    {t.label}
-                    {here ? <span className="rounded-full bg-white px-1.5 py-px text-[10px] font-black uppercase tracking-wide" style={{ color }}>You are here</span> : null}
-                  </span>
-                  <span className="block text-xs text-gray-500 leading-snug">{t.hint}</span>
-                </span>
-                {here ? null : <ChevronRight size={16} className="shrink-0 text-gray-300" aria-hidden />}
-              </button>
-            </li>
-          );
-        })}
-      </ul>
-    </nav>
+    <button
+      type="button"
+      onClick={onClick}
+      className="inline-flex max-w-full items-center gap-1.5 min-h-[34px] rounded-full border px-3 text-xs font-bold transition-colors hover:brightness-95"
+      style={{ borderColor: `${color}33`, background: `${color}0d`, color }}
+    >
+      <span className="shrink-0" aria-hidden>{icon}</span>
+      <span className="truncate">{label}</span>
+      <ArrowUpRight size={12} className="shrink-0 opacity-60" aria-hidden />
+    </button>
   );
+}
+
+/** Scroll to and briefly highlight the item another tab linked to. */
+export function useFocusTarget(id: string) {
+  const nav = useDeptNav();
+  const ref = useRef<HTMLLIElement | null>(null);
+  const focused = nav?.intent?.kind === 'focus' && nav.intent.id === id;
+  const clearRef = useRef<(() => void) | undefined>(undefined);
+  clearRef.current = nav?.clearIntent;
+  // Runs once when this item becomes the target (not on every refresh of the page).
+  useEffect(() => {
+    if (!focused || !ref.current) return;
+    ref.current.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    const t = window.setTimeout(() => clearRef.current?.(), 2600);
+    return () => window.clearTimeout(t);
+  }, [focused]);
+  return { ref, focused, ring: focused ? 'ring-2 ring-[#b8862f] ring-offset-2 transition-shadow' : '' };
 }
 
 /**
@@ -97,12 +104,9 @@ export function TabLayout({
 
       {stats ? <div className="mt-5 grid grid-cols-2 gap-3 md:grid-cols-4">{stats}</div> : null}
 
-      <div className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1fr)_300px]">
+      <div className={`mt-6 grid gap-6 ${aside ? 'lg:grid-cols-[minmax(0,1fr)_300px]' : ''}`}>
         <div className="min-w-0">{children}</div>
-        <aside className="space-y-4 self-start">
-          {aside}
-          <WhereToFind color={color} />
-        </aside>
+        {aside ? <aside className="space-y-4 self-start">{aside}</aside> : null}
       </div>
     </div>
   );

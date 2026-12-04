@@ -1,8 +1,8 @@
-import React, { useMemo, useState } from 'react';
-import { CalendarCheck, Check, ChevronRight, Info, Minus, Pencil, Trash2, UserCheck, X } from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { CalendarCheck, CalendarDays, Check, ChevronRight, Info, Minus, Pencil, Trash2, UserCheck, X } from 'lucide-react';
 import { kampalaParts, pct, type AttStatus, type AttendanceSession, type DepartmentDetail } from '../../lib/departments';
 import { Notice } from './Activities';
-import { EmptyState, NoteCard, PrimaryAction, StatTile, StepsCard, TabLayout } from './TabKit';
+import { EmptyState, NoteCard, PrimaryAction, RelatedLink, StatTile, StepsCard, TabLayout, useDeptNav, useFocusTarget } from './TabKit';
 
 /** Department attendance (Phase 3, Nov 25 2026). Excused does not count against anyone. */
 
@@ -17,7 +17,14 @@ type Save = (b: Record<string, unknown>, done?: string) => Promise<void>;
 
 export default function Attendance({ data, onSave }: { data: DepartmentDetail; onSave: Save }) {
   const { can, department: d } = data;
-  const [taking, setTaking] = useState<{ open: boolean; edit?: AttendanceSession }>({ open: false });
+  const [taking, setTaking] = useState<{ open: boolean; edit?: AttendanceSession; activityId?: string }>({ open: false });
+  // Dec 4: "Take attendance" tapped on an activity opens the form with that activity chosen.
+  const nav = useDeptNav();
+  useEffect(() => {
+    if (nav?.intent?.kind !== 'take-attendance') return;
+    setTaking({ open: true, activityId: nav.intent.activityId });
+    nav.clearIntent();
+  }, [nav]);
   if (!data.phase3Ready) return <Notice text="Attendance needs a one-time setup. Ask your developer to run plcc_departments_phase3.sql in Supabase." />;
 
   const sessions = data.attendance || [];
@@ -80,31 +87,9 @@ export default function Attendance({ data, onSave }: { data: DepartmentDetail; o
         <>
           {sessions.length ? (
             <ul className="space-y-3">
-              {sessions.map((s) => {
-                const counted = s.present + s.absent;
-                const rate = counted ? s.present / counted : null;
-                return (
-                  <li key={s.id} className="rounded-2xl border border-gray-100 bg-white p-4 shadow-sm">
-                    <div className="flex items-center gap-3">
-                      <span className="flex-1 min-w-0">
-                        <span className="block font-black text-[#0d1a14] truncate">{s.title}</span>
-                        <span className="block text-xs text-gray-400">{fmtDate(s.heldOn)} · recorded by {s.recordedByName}</span>
-                      </span>
-                      <span className="text-right shrink-0">
-                        <span className="block text-lg font-black" style={{ color: d.color }}>{pct(rate)}</span>
-                        <span className="block text-[11px] text-gray-400">{s.present} present · {s.absent} absent{s.excused ? ` · ${s.excused} excused` : ''}</span>
-                      </span>
-                      {can['attendance.record'] && s.marks ? (
-                        <button type="button" onClick={() => setTaking({ open: true, edit: s })} className="h-10 w-10 shrink-0 rounded-xl bg-gray-50 text-gray-500 flex items-center justify-center" aria-label={`Edit ${s.title}`}><ChevronRight size={18} /></button>
-                      ) : null}
-                    </div>
-                    <div className="mt-3 h-2 rounded-full bg-gray-100 overflow-hidden flex" aria-hidden>
-                      <span style={{ width: `${(s.present / Math.max(1, s.present + s.absent + s.excused)) * 100}%`, background: d.color }} />
-                      <span className="bg-amber-300" style={{ width: `${(s.excused / Math.max(1, s.present + s.absent + s.excused)) * 100}%` }} />
-                    </div>
-                  </li>
-                );
-              })}
+              {sessions.map((s) => (
+                <SessionCard key={s.id} s={s} data={data} onEdit={() => setTaking({ open: true, edit: s })} />
+              ))}
             </ul>
           ) : (
             <EmptyState
@@ -119,12 +104,48 @@ export default function Attendance({ data, onSave }: { data: DepartmentDetail; o
       ) : null}
 
     </div>
-      {taking.open ? <TakeAttendance data={data} edit={taking.edit} onClose={() => setTaking({ open: false })} onSave={onSave} /> : null}
+      {taking.open ? <TakeAttendance data={data} edit={taking.edit} presetActivityId={taking.activityId} onClose={() => setTaking({ open: false })} onSave={onSave} /> : null}
     </TabLayout>
   );
 }
 
-function TakeAttendance({ data, edit, onClose, onSave }: { data: DepartmentDetail; edit?: AttendanceSession; onClose: () => void; onSave: Save }) {
+function SessionCard({ s, data, onEdit }: { s: AttendanceSession; data: DepartmentDetail; onEdit: () => void }) {
+  const { can, department: d } = data;
+  const nav = useDeptNav();
+  const { ref, ring } = useFocusTarget(s.id);
+  const counted = s.present + s.absent;
+  const rate = counted ? s.present / counted : null;
+  const total = Math.max(1, s.present + s.absent + s.excused);
+  const activity = s.activityId ? (data.activities || []).find((a) => a.id === s.activityId) : undefined;
+  return (
+    <li ref={ref} className={`rounded-2xl border border-gray-100 bg-white p-4 shadow-[0_1px_2px_rgba(13,26,20,0.04)] ${ring}`}>
+      <div className="flex items-center gap-3">
+        <span className="flex-1 min-w-0">
+          <span className="block font-black text-[#0d1a14] truncate">{s.title}</span>
+          <span className="block text-xs text-gray-400">{fmtDate(s.heldOn)} · recorded by {s.recordedByName}</span>
+        </span>
+        <span className="text-right shrink-0">
+          <span className="block text-lg font-black" style={{ color: d.color }}>{pct(rate)}</span>
+          <span className="block text-[11px] text-gray-400">{s.present} present · {s.absent} absent{s.excused ? ` · ${s.excused} excused` : ''}</span>
+        </span>
+        {can['attendance.record'] && s.marks ? (
+          <button type="button" onClick={onEdit} className="h-10 w-10 shrink-0 rounded-xl bg-gray-50 text-gray-500 flex items-center justify-center" aria-label={`Edit ${s.title}`}><ChevronRight size={18} /></button>
+        ) : null}
+      </div>
+      <div className="mt-3 h-2 rounded-full bg-gray-100 overflow-hidden flex" aria-hidden>
+        <span style={{ width: `${(s.present / total) * 100}%`, background: d.color }} />
+        <span className="bg-amber-300" style={{ width: `${(s.excused / total) * 100}%` }} />
+      </div>
+      {activity && nav?.visible.has('activities') ? (
+        <div className="mt-3">
+          <RelatedLink color={d.color} icon={<CalendarDays size={13} />} label={`Activity: ${activity.title}`} onClick={() => nav.open('activities', { kind: 'focus', id: activity.id })} />
+        </div>
+      ) : null}
+    </li>
+  );
+}
+
+function TakeAttendance({ data, edit, presetActivityId, onClose, onSave }: { data: DepartmentDetail; edit?: AttendanceSession; presetActivityId?: string; onClose: () => void; onSave: Save }) {
   const d = data.department;
   const people = data.members || data.leadership;
   const used = new Set((data.attendance || []).map((s) => s.activityId).filter(Boolean));
@@ -133,9 +154,10 @@ function TakeAttendance({ data, edit, onClose, onSave }: { data: DepartmentDetai
     .sort((a, b) => +new Date(b.startsAt) - +new Date(a.startsAt))
     .slice(0, 10);
   const today = kampalaParts(new Date().toISOString()).date;
-  const [activityId, setActivityId] = useState(edit?.activityId || '');
-  const [title, setTitle] = useState(edit?.title || '');
-  const [heldOn, setHeldOn] = useState(edit?.heldOn || today);
+  const preset = !edit && presetActivityId ? activities.find((a) => a.id === presetActivityId) : undefined;
+  const [activityId, setActivityId] = useState(edit?.activityId || preset?.id || '');
+  const [title, setTitle] = useState(edit?.title || preset?.title || '');
+  const [heldOn, setHeldOn] = useState(edit?.heldOn || (preset ? kampalaParts(preset.startsAt).date : today));
   const [marks, setMarks] = useState<Record<string, AttStatus | undefined>>(() => Object.fromEntries((edit?.marks || []).map((m) => [m.userId, m.status])));
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');

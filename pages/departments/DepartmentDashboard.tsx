@@ -38,7 +38,7 @@ import {
   type DeptRole,
 } from '../../lib/departments';
 import { DeptIcon } from './DeptIcon';
-import { DeptNavContext, NoteCard, TabLayout } from './TabKit';
+import { DeptNavContext, NoteCard, TabLayout, type DeptIntent, type DeptNav } from './TabKit';
 
 type Tab = 'overview' | 'members' | 'activities' | 'attendance' | 'reports' | 'requisitions' | 'communication' | 'audit' | 'settings';
 
@@ -61,6 +61,7 @@ export default function DepartmentDashboard() {
   const [params, setParams] = useSearchParams();
   const tab = (params.get('tab') as Tab) || 'overview';
   const setTab = (t: Tab) => setParams(t === 'overview' ? {} : { tab: t }, { replace: true });
+  const [intent, setIntent] = useState<DeptIntent | null>(null);
   const [toast, setToast] = useState('');
 
   const load = useCallback(async () => {
@@ -107,25 +108,18 @@ export default function DepartmentDashboard() {
     { key: 'settings', label: 'Settings', icon: <Settings2 size={16} />, show: me.isStructureAdmin },
   ];
   const visible = tabs.filter((t) => t.show);
-  // Dec 4: one line per section for the "Where to find things" card on every tab.
-  const HINTS: Record<Tab, string> = {
-    overview: 'Mission, leaders and what is coming up',
-    members: 'Who is in the department and their roles',
-    activities: 'Plan events and get them approved',
-    attendance: 'Record and see who came',
-    reports: 'Monthly reports to the Pastors',
-    requisitions: 'Ask for money (UGX) and track approval',
-    communication: 'Messages for everyone in the department',
-    audit: 'Every change, recorded',
-    settings: 'Name, colour and archive',
-  };
-  const navValue = {
-    items: visible.map((t) => ({ key: t.key, label: t.label, icon: t.icon, hint: HINTS[t.key] })),
-    current: tab,
-    open: (key: string) => {
+  // Dec 4: links between related things (activity ⇄ attendance ⇄ requisition ⇄ announcement).
+  const navValue: DeptNav = {
+    visible: new Set(visible.map((t) => t.key)),
+    intent,
+    open: (key, next) => {
+      setIntent(next || null);
       setTab(key as Tab);
-      try { window.scrollTo({ top: 0, behavior: 'smooth' }); } catch { /* old browsers */ }
+      if (!next || next.kind !== 'focus') {
+        try { window.scrollTo({ top: 0, behavior: 'smooth' }); } catch { /* old browsers */ }
+      }
     },
+    clearIntent: () => setIntent(null),
   };
   const head = data.leadership.find((l) => l.deptRole === 'HEAD');
 
