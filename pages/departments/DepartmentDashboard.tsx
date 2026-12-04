@@ -38,7 +38,7 @@ import {
   type DeptRole,
 } from '../../lib/departments';
 import { DeptIcon } from './DeptIcon';
-import { NoteCard, TabLayout } from './TabKit';
+import { DeptNavContext, NoteCard, TabLayout } from './TabKit';
 
 type Tab = 'overview' | 'members' | 'activities' | 'attendance' | 'reports' | 'requisitions' | 'communication' | 'audit' | 'settings';
 
@@ -107,6 +107,26 @@ export default function DepartmentDashboard() {
     { key: 'settings', label: 'Settings', icon: <Settings2 size={16} />, show: me.isStructureAdmin },
   ];
   const visible = tabs.filter((t) => t.show);
+  // Dec 4: one line per section for the "Where to find things" card on every tab.
+  const HINTS: Record<Tab, string> = {
+    overview: 'Mission, leaders and what is coming up',
+    members: 'Who is in the department and their roles',
+    activities: 'Plan events and get them approved',
+    attendance: 'Record and see who came',
+    reports: 'Monthly reports to the Pastors',
+    requisitions: 'Ask for money (UGX) and track approval',
+    communication: 'Messages for everyone in the department',
+    audit: 'Every change, recorded',
+    settings: 'Name, colour and archive',
+  };
+  const navValue = {
+    items: visible.map((t) => ({ key: t.key, label: t.label, icon: t.icon, hint: HINTS[t.key] })),
+    current: tab,
+    open: (key: string) => {
+      setTab(key as Tab);
+      try { window.scrollTo({ top: 0, behavior: 'smooth' }); } catch { /* old browsers */ }
+    },
+  };
   const head = data.leadership.find((l) => l.deptRole === 'HEAD');
 
   return (
@@ -151,6 +171,7 @@ export default function DepartmentDashboard() {
         </div>
       </div>
 
+      <DeptNavContext.Provider value={navValue}>
       <div className="max-w-6xl mx-auto px-4 pt-6">
         {tab === 'overview' ? <Overview data={data} onSave={save} onOpen={setTab} /> : null}
         {tab === 'activities' ? <Activities data={data} onSave={save} /> : null}
@@ -162,6 +183,7 @@ export default function DepartmentDashboard() {
         {tab === 'reports' ? <Reports data={data} onSave={save} /> : null}
         {tab === 'requisitions' ? <Requisitions data={data} onSave={save} /> : null}
       </div>
+      </DeptNavContext.Provider>
 
       {toast ? (
         <div role="status" className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 rounded-full bg-[#0d1a14] px-5 py-3 text-sm font-bold text-white shadow-lg flex items-center gap-2">
