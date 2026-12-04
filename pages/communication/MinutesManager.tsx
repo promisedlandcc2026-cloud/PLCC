@@ -198,7 +198,7 @@ const MinutesManager: React.FC = () => {
 
             {/* ── Delete Confirmation Modal ─────────────────────────────── */}
             {confirmDelete && (
-                <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4 animate-in fade-in duration-150">
+                <div className="fixed inset-0 z-[160] flex items-center justify-center bg-black/50 backdrop-blur-sm p-4 animate-in fade-in duration-150">
                     <div className="bg-white rounded-[2rem] shadow-2xl shadow-red-900/10 w-full max-w-sm overflow-hidden">
                         <div className="bg-red-700 p-6">
                             <div className="w-12 h-12 rounded-2xl bg-white/10 flex items-center justify-center mb-3">

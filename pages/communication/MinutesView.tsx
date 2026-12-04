@@ -84,7 +84,7 @@ const SignaturePad: React.FC<SignaturePadProps> = ({ onSave, onClose }) => {
     };
 
     return (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-in fade-in duration-200">
+        <div className="fixed inset-0 z-[160] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-in fade-in duration-200">
             <div className="bg-white rounded-[2.5rem] shadow-2xl shadow-burgundy/20 w-full max-w-xl overflow-hidden">
                 {/* Header */}
                 <div className="bg-[#0d1a14] p-6 flex items-center justify-between">

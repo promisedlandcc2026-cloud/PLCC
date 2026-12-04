@@ -165,7 +165,7 @@ export const PlccMobileDrawer: React.FC<{ open: boolean; onClose: () => void; it
   }, [open, onClose]);
   if (!open) return null;
   return (
-    <div className="lg:hidden fixed inset-0 z-50" role="dialog" aria-modal="true" aria-label="PLCC ONE menu">
+    <div className="lg:hidden fixed inset-0 z-[160]" role="dialog" aria-modal="true" aria-label="PLCC ONE menu">
       <button type="button" aria-label="Close menu" onClick={onClose} className="absolute inset-0 bg-black/45" tabIndex={-1} />
       <div
         className="absolute left-0 top-0 bottom-0 w-[82vw] max-w-[300px] flex flex-col text-white shadow-2xl"

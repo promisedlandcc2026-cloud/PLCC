@@ -518,7 +518,7 @@ const ContributionManagerPage: React.FC = () => {
       </div>
 
       {showAddModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#0d1a14]/40 backdrop-blur-sm">
+        <div className="fixed inset-0 z-[160] flex items-center justify-center p-4 bg-[#0d1a14]/40 backdrop-blur-sm">
           <div className="w-full max-w-md bg-white rounded-2xl shadow-2xl border border-gray-100 overflow-hidden animate-in zoom-in-95 duration-200 max-h-[85vh] overflow-y-auto">
             <div className="px-6 py-5 border-b border-gray-100 flex items-center justify-between bg-[#F9F9F7]">
               <h2 className="text-base font-black text-[#0d1a14]">Add New Batch</h2>
@@ -579,7 +579,7 @@ const ContributionManagerPage: React.FC = () => {
       )}
 
       {showPostConfirm && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#0d1a14]/40 backdrop-blur-sm">
+        <div className="fixed inset-0 z-[160] flex items-center justify-center p-4 bg-[#0d1a14]/40 backdrop-blur-sm">
           <div className="w-full max-w-lg bg-white rounded-2xl shadow-2xl border border-gray-100 overflow-hidden max-h-[85vh] overflow-y-auto">
             <div className="px-6 py-5 border-b border-gray-100 bg-[#F9F9F7]">
               <h2 className="text-base font-black text-[#0d1a14]">Post and Finalize</h2>

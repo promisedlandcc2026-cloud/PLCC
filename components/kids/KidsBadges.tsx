@@ -172,7 +172,7 @@ function BadgeDialog({ badge, tone, onClose }: { badge: KidsBadge; tone: Tone; o
     return () => window.removeEventListener('keydown', onKey);
   }, [onClose]);
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40" onClick={onClose}>
+    <div className="fixed inset-0 z-[160] flex items-center justify-center p-4 bg-black/40" onClick={onClose}>
       <div
         role="dialog"
         aria-modal="true"
@@ -256,7 +256,7 @@ export function NewBadgeCelebration({ childId, badges, tone }: { childId: string
   const more = fresh.length - shown.length;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50">
+    <div className="fixed inset-0 z-[160] flex items-center justify-center p-4 bg-black/50">
       <div
         role="dialog"
         aria-modal="true"

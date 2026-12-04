@@ -180,6 +180,29 @@ async function handleGet(req: any, res: any, admin: any, me: string, church: Ret
   const myRole = (isDeptRole(myRow?.dept_role) ? myRow.dept_role : null) as DeptRole | null;
   const myCustom = myRow?.custom_role_id ? roleById.get(myRow.custom_role_id) : undefined;
   const perms = departmentPermissions(church, myRole, deptMatrix, myCustom?.permissions);
+
+  // Dec 4 2026: people search for "Add people". The chat member picker only answers chat admins,
+  // so Heads got nothing back; this answers anyone who can manage this department's members.
+  if (view === 'people') {
+    if (!perms['members.manage']) return res.status(403).json({ ok: false, error: 'You cannot add people to this department.' });
+    const term = String(Array.isArray(q.q) ? q.q[0] : q.q || '').trim().slice(0, 60);
+    if (term.length < 2) return res.status(200).json({ ok: true, people: [] });
+    const safe = term.replace(/[%_\\,()]/g, ' ').trim();
+    const { data: rows, error: pErr } = await admin
+      .from('users')
+      .select('id, name, role')
+      .neq('role', 'PENDING')
+      .ilike('name', `%${safe}%`)
+      .order('name', { ascending: true })
+      .limit(40);
+    if (pErr) throw pErr;
+    const people = (rows || [])
+      .filter((u: any) => u.name && !isBlockedRole(u.role) && !/^(guest|kalink|ka-link)[-_ ]/i.test(String(u.name)))
+      .slice(0, 12)
+      .map((u: any) => ({ id: u.id, name: u.name }));
+    return res.status(200).json({ ok: true, people });
+  }
+
   const names = await namesFor(admin, members.map((m: any) => m.user_id));
   const order = (r: string) => DEPT_ROLES.indexOf(r as DeptRole);
   const shaped = members

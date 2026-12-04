@@ -681,7 +681,7 @@ const StaffRolesPage: React.FC<{ embedded?: boolean }> = ({ embedded = false }) 
         )}
       </div>
       {resetTarget ? (
-        <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-label="Reset password">
+        <div className="fixed inset-0 z-[160] bg-black/40 flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-label="Reset password">
           <div className="w-full max-w-md rounded-3xl bg-white p-6 shadow-xl">
             <h2 className="text-xl font-bold text-[#0d1a14]">Reset password?</h2>
             <p className="mt-2 text-sm text-gray-600">
@@ -705,7 +705,7 @@ const StaffRolesPage: React.FC<{ embedded?: boolean }> = ({ embedded = false }) 
         </div>
       ) : null}
       {resetResult ? (
-        <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-label="New temporary password">
+        <div className="fixed inset-0 z-[160] bg-black/40 flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-label="New temporary password">
           <div className="w-full max-w-md rounded-3xl bg-white p-6 shadow-xl">
             <h2 className="text-xl font-bold text-[#0d1a14]">New temporary password</h2>
             <p className="mt-1 text-sm text-gray-600">For {resetResult.name}. It is shown only now.</p>

@@ -273,7 +273,7 @@ const EventsVolunteers: React.FC = () => {
 
       {/* ROSTER MODAL */}
       {isRosterOpen && activeTeam && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm animate-in fade-in">
+        <div className="fixed inset-0 z-[160] flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm animate-in fade-in">
           <div className="bg-white w-full max-w-2xl rounded-[2.5rem] shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
             <div className="p-8 border-b border-gray-50 flex items-center justify-between bg-gray-50/50">
               <div>

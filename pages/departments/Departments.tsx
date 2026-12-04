@@ -160,7 +160,7 @@ export default function DepartmentsPage() {
       )}
 
       {creating ? (
-        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/40 p-0 sm:p-6" onClick={() => !busy && setCreating(false)}>
+        <div className="fixed inset-0 z-[160] flex items-end sm:items-center justify-center bg-black/40 p-0 sm:p-6" onClick={() => !busy && setCreating(false)}>
           <form onSubmit={create} onClick={(e) => e.stopPropagation()} className="w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl bg-white p-6 pb-[calc(1.5rem+env(safe-area-inset-bottom))]">
             <div className="flex items-center justify-between">
               <h2 className="text-xl font-black text-[#0d1a14]">New department</h2>

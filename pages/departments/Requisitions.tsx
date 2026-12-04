@@ -213,7 +213,7 @@ export function ReqCard({ r, data, onSave, onEdit, departmentId, actor }: {
 }
 
 /** Shrink a photo on the phone before upload (mobile data); PDFs go as they are. */
-async function readReceipt(file: File): Promise<{ mime: string; fileName: string; dataBase64: string }> {
+export async function readReceipt(file: File): Promise<{ mime: string; fileName: string; dataBase64: string }> {
   const toB64 = (blob: Blob) =>
     new Promise<string>((resolve, reject) => {
       const fr = new FileReader();
@@ -336,9 +336,9 @@ function ReqForm({ color, data, edit, presetActivityId, onClose, onSave }: { col
   };
   const input = 'mt-1 w-full min-h-[48px] rounded-xl border border-gray-200 px-3 text-base font-normal bg-white';
   return (
-    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/40" onClick={() => !busy && onClose()}>
+    <div className="fixed inset-0 z-[160] flex items-end sm:items-center justify-center bg-black/40" onClick={() => !busy && onClose()}>
       <form onSubmit={submit} onClick={(e) => e.stopPropagation()} className="w-full sm:max-w-lg max-h-[94vh] overflow-y-auto rounded-t-3xl sm:rounded-3xl bg-white p-6 pb-[calc(1.5rem+env(safe-area-inset-bottom))]">
-        <div className="flex items-center justify-between">
+        <div className="sticky -top-6 z-10 -mx-6 -mt-6 mb-1 flex items-center justify-between bg-white px-6 pt-6 pb-3 border-b border-gray-50">
           <h2 className="text-xl font-black text-[#0d1a14]">{edit ? 'Fix & resubmit' : 'New requisition'}</h2>
           <button type="button" onClick={onClose} className="h-10 w-10 rounded-full bg-gray-100 flex items-center justify-center" aria-label="Close"><X size={18} /></button>
         </div>

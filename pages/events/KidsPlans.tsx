@@ -307,7 +307,7 @@ const KidsPlansPage: React.FC = () => {
       ) : null}
 
       {showUpload ? (
-        <div className="fixed inset-0 z-50 bg-black/40 flex items-end sm:items-center justify-center p-4">
+        <div className="fixed inset-0 z-[160] bg-black/40 flex items-end sm:items-center justify-center p-4">
           <div className="bg-white rounded-3xl w-full max-w-md p-5 space-y-4 shadow-xl">
             <div className="flex items-center justify-between">
               <h2 className="text-lg font-black text-[#0d1a14]">Upload Sunday plan</h2>
@@ -381,7 +381,7 @@ const KidsPlansPage: React.FC = () => {
 
       {preview?.signedUrl ? (
         <div
-          className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4"
+          className="fixed inset-0 z-[160] bg-black/70 flex items-center justify-center p-4"
           onClick={() => setPreview(null)}
         >
           <div

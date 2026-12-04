@@ -66,8 +66,10 @@ export type Report = {
   summary: string; achievements: string; challenges: string; plans: string; supportNeeded: string;
   status: 'SUBMITTED' | 'REVIEWED' | 'RETURNED'; submittedBy: string | null; submittedByName: string; submittedAt: string;
   reviewedByName: string | null; reviewedAt: string | null; reviewNote: string | null;
+  attachments?: ReportAttachment[];
   department?: { id: string; name: string; color: string; icon: string };
 };
+export type ReportAttachment = { id: string; name: string; mime: string; url: string | null; uploadedByName: string; uploadedAt: string | null };
 export type ReqStatus = 'PENDING_HEAD' | 'PENDING_FINANCE' | 'PENDING_PASTOR' | 'APPROVED' | 'PAID' | 'REJECTED' | 'CANCELLED';
 export type Requisition = {
   id: string; departmentId: string; activityId: string | null; title: string; purpose: string; amountUgx: number; neededBy: string | null;
@@ -133,8 +135,13 @@ export const departmentsApi = {
   post: (body: Record<string, unknown>) => request<{ ok: true; id?: string }>(URL_BASE, { method: 'POST', body: JSON.stringify(body) }),
 };
 
-export async function searchPeople(q: string): Promise<{ id: string; name: string; role?: string }[]> {
+export async function searchPeople(q: string, departmentId?: string): Promise<{ id: string; name: string; role?: string }[]> {
   if (q.trim().length < 2) return [];
+  if (departmentId) {
+    // Dec 4 2026: department search works for Heads (the chat picker is admin-only).
+    const data = await request<{ people: { id: string; name: string }[] }>(`${URL_BASE}&id=${encodeURIComponent(departmentId)}&view=people&q=${encodeURIComponent(q.trim())}`);
+    return data.people || [];
+  }
   const res = await fetch(`/api/vault?resource=community&subResource=chat&subResource=member-picker&q=${encodeURIComponent(q.trim())}`, {
     headers: await getAuthHeaders(),
   });
@@ -204,6 +211,8 @@ export function describeAudit(e: AuditEntry, nameOf: (userId: string) => string)
     case 'requisition.receipt_added': return `added a receipt to “${d.title}”`;
     case 'requisition.receipt_replaced': return `replaced the receipt on “${d.title}”`;
     case 'requisition.receipt_removed': return `removed the receipt from “${d.title}”`;
+    case 'report.attachment_added': return `added a receipt to the report “${d.title}”`;
+    case 'report.attachment_removed': return `removed a receipt from the report “${d.title}”`;
     default: return e.action.replace(/[._]/g, ' ');
   }
 }
