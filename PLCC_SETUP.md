@@ -10,7 +10,7 @@ its own Supabase project, its own Vercel project, its own keys. Nothing here tal
 - Fonts: Fraunces (headings) + Manrope (body), same as the PLCC website
 - Logos/icons: PLCC sunrise mark, new PLCC ONE seal + wordmark (file names kept as `awc-*` so code paths still work)
 - Address: Kira-Kitukutwe Trading Center, Wakiso District, Uganda; time zone `Africa/Kampala`
-- Links: plcc-vault / plcc-connect / plcc-chat / plcc-tithe `.vercel.app`; church website → sanctum-live-nine.vercel.app
+- Links (official, Dec 2026): PLCC ONE/Canaan one.plccone.org · Ka Link kalink.plccone.org · Tribes tribes.plccone.org · Firstfruits give.plccone.org · website www.plccone.org (plccone.org → www). Old `.vercel.app` addresses stay attached and keep working. Overflow stays on plcc-sanctum.onrender.com.
 
 ## Still AWC-shaped (to decide)
 - Phone sign-in assumes US numbers (`normalizeUsPhone`); PLCC members use +256
@@ -33,10 +33,17 @@ VITE_SUPABASE_URL=
 VITE_SUPABASE_ANON_KEY=
 SUPABASE_URL=
 SUPABASE_SERVICE_ROLE_KEY=
-VAULT_PUBLIC_ORIGIN=https://plcc-opal.vercel.app
-CONNECT_PUBLIC_ORIGIN=https://plcc-connect.vercel.app
-VITE_APP_URL=https://plcc-opal.vercel.app
-VITE_AUTH_REDIRECT_URL=https://plcc-opal.vercel.app
+# Suite addresses (api/_utils/plccOrigins.ts). Unset = old .vercel.app address.
+VITE_APP_URL=https://one.plccone.org
+VITE_CHAT_ORIGIN=https://kalink.plccone.org
+VITE_CONNECT_ORIGIN=https://tribes.plccone.org
+VITE_TITHE_URL=https://give.plccone.org
+VITE_SITE_ORIGIN=https://www.plccone.org
+# Leave unset (or set to the new address) so code emails return to the address the member used.
+# VITE_AUTH_REDIRECT_URL=
+# Older names; if set they win over the VITE_ values above, so update or remove them.
+# VAULT_PUBLIC_ORIGIN=https://one.plccone.org
+# CONNECT_PUBLIC_ORIGIN=https://tribes.plccone.org
 RESEND_API_KEY=
 REPORT_NOTIFY_EMAILS=   # comma-separated inbox(es) for Report a problem + content reports
 VAPID_PUBLIC_KEY=
