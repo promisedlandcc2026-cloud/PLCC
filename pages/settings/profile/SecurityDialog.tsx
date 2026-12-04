@@ -7,6 +7,57 @@ import { EmptyState, InlineError } from './ui';
 const primaryBtn =
   'w-full h-12 rounded-xl bg-burgundy text-gold font-black text-xs uppercase tracking-widest flex items-center justify-center gap-2 disabled:opacity-60';
 
+/** Asks for the authenticator code when Supabase needs it before a security change. */
+const StepUpPanel: React.FC<{ security: AccountSecurity }> = ({ security }) => {
+  const [code, setCode] = useState('');
+  const { busy, stepUp } = security;
+  if (!stepUp) return null;
+  return (
+    <form
+      className="space-y-4"
+      onSubmit={(e) => {
+        e.preventDefault();
+        void security.confirmStepUp(code).then((ok) => {
+          if (!ok) setCode('');
+        });
+      }}
+    >
+      <div className="rounded-xl border border-gold/30 bg-gold-cream px-4 py-3">
+        <p className="flex items-center gap-2 text-sm font-bold text-[#0d1a14]">
+          <ShieldCheck size={18} className="text-burgundy" /> Confirm it's you
+        </p>
+        <p className="mt-1 text-sm text-gray-600 font-medium leading-relaxed">
+          2-step is on for your account. Enter the 6-digit code from your authenticator app to {stepUp.label}.
+        </p>
+      </div>
+      <input
+        type="text"
+        inputMode="numeric"
+        autoComplete="one-time-code"
+        aria-label="6-digit authenticator code"
+        maxLength={6}
+        autoFocus
+        value={code}
+        onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+        placeholder="6-digit code"
+        className="w-full h-12 rounded-xl border border-gray-200 px-4 font-bold text-center text-lg tracking-[0.3em] text-[#0d1a14] outline-none focus:border-burgundy/40"
+      />
+      <button type="submit" disabled={busy || code.length < 6} className={primaryBtn}>
+        {busy ? <Loader2 size={18} className="animate-spin" /> : <ShieldCheck size={18} />}
+        Confirm
+      </button>
+      <button
+        type="button"
+        disabled={busy}
+        onClick={security.cancelStepUp}
+        className="w-full text-[10px] font-black uppercase tracking-widest text-gray-500 hover:text-[#0d1a14]"
+      >
+        Cancel
+      </button>
+    </form>
+  );
+};
+
 const PasskeyPanel: React.FC<{ security: AccountSecurity }> = ({ security }) => (
   <>
     <p className="text-sm text-gray-600 font-medium leading-relaxed">
@@ -226,6 +277,8 @@ const SecurityDialog: React.FC<{ security: AccountSecurity }> = ({ security }) =
             <div className="flex justify-center py-10 text-burgundy">
               <Loader2 className="animate-spin" size={28} />
             </div>
+          ) : security.stepUp ? (
+            <StepUpPanel security={security} />
           ) : panel === 'passkey' ? (
             <PasskeyPanel security={security} />
           ) : (
