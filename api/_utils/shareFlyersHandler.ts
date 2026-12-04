@@ -29,7 +29,7 @@ function requestOrigin(req: any): string {
     const proto = protoHeader === 'http' ? 'http' : 'https';
     return `${proto}://${hostHeader}`;
   }
-  return 'https://app.plccone.org';
+  return 'https://one.plccone.org';
 }
 
 function serializeFlyer(row: any, origin: string) {

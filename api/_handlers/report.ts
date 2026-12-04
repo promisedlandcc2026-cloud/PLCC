@@ -255,7 +255,7 @@ function recipients(): string[] {
 }
 
 function appUrl(): string {
-  return (process.env.VITE_APP_URL || 'https://app.plccone.org').replace(/\/$/, '');
+  return (process.env.VITE_APP_URL || 'https://one.plccone.org').replace(/\/$/, '');
 }
 
 function safePageUrl(v: unknown): string {

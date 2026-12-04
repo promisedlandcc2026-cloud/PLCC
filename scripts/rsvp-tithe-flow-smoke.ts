@@ -29,8 +29,8 @@ function assert(cond: unknown, label: string, detail?: unknown) {
 const REG = '0b9f2a3e-1c4d-4e5f-8a6b-7c8d9e0f1a2b';
 
 // Pay link carries everything Tithe needs to pre-fill and send the guest back.
-const back = rsvpReturnUrl('https://app.plccone.org/', THANKSGIVING_2026_EVENT_ID, REG);
-assert(back === `https://app.plccone.org/#/events/${THANKSGIVING_2026_EVENT_ID}/rsvp?r=${REG}`, 'return address is the RSVP page with r=', back);
+const back = rsvpReturnUrl('https://one.plccone.org/', THANKSGIVING_2026_EVENT_ID, REG);
+assert(back === `https://one.plccone.org/#/events/${THANKSGIVING_2026_EVENT_ID}/rsvp?r=${REG}`, 'return address is the RSVP page with r=', back);
 const url = new URL(
   buildTitheRsvpPayUrl({
     registrationId: REG,

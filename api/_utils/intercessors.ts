@@ -18,7 +18,7 @@ import {
 } from './prayerAccess.js';
 import { vaultFrom } from './emailFrom.js';
 
-const VAULT_ORIGIN = (process.env.VAULT_PUBLIC_ORIGIN || 'https://app.plccone.org').replace(/\/+$/, '');
+const VAULT_ORIGIN = (process.env.VAULT_PUBLIC_ORIGIN || 'https://one.plccone.org').replace(/\/+$/, '');
 
 function escapeHtml(s: string): string {
     return String(s || '')

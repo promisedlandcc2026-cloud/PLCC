@@ -28,7 +28,7 @@ function requestOrigin(req: VercelRequest): string {
     const proto = protoHeader === 'http' ? 'http' : 'https';
     return `${proto}://${hostHeader}`;
   }
-  return 'https://app.plccone.org';
+  return 'https://one.plccone.org';
 }
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {

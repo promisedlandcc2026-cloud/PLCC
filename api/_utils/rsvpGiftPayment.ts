@@ -111,7 +111,7 @@ export function buildTitheRsvpPayUrl(input: {
 
 /** The RSVP confirmation address Tithe sends guests back to after paying. */
 export function rsvpReturnUrl(origin: string, eventId: string, registrationId: string): string {
-  const base = String(origin || 'https://app.plccone.org').replace(/\/$/, '');
+  const base = String(origin || 'https://one.plccone.org').replace(/\/$/, '');
   return `${base}/#/events/${encodeURIComponent(eventId)}/rsvp?r=${encodeURIComponent(registrationId)}`;
 }
 

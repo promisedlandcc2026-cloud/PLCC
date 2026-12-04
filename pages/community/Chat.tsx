@@ -960,7 +960,7 @@ const ChatPage: React.FC = () => {
     const origin =
       typeof window !== 'undefined' && window.location?.origin
         ? window.location.origin
-        : 'https://app.plccone.org';
+        : 'https://one.plccone.org';
     const base = buildHuddlePreviewShareUrl({ origin, channelId });
     if (!base) return null;
     // Bust WhatsApp's preview cache after uploading a new card.

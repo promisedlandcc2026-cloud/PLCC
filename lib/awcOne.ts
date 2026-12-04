@@ -26,7 +26,7 @@ const trimSlash = (s: string) => s.replace(/\/+$/, '');
 
 export const CONNECT_ORIGIN = trimSlash(env.VITE_CONNECT_ORIGIN || 'https://tribes.plccone.org');
 /** The church website (Bible reader, sermons, events). */
-export const SITE_ORIGIN = trimSlash(env.VITE_SITE_ORIGIN || 'https://plccone.org');
+export const SITE_ORIGIN = trimSlash(env.VITE_SITE_ORIGIN || 'https://www.plccone.org');
 export const BIBLE_URL = `${SITE_ORIGIN}/bible`;
 export const CHAT_ORIGIN = trimSlash(env.VITE_CHAT_ORIGIN || 'https://kalink.plccone.org');
 
@@ -41,7 +41,7 @@ export function returnFromKaLinkWorkspace(): boolean {
  * so only moderators get this tile: it opens the Room Schedule, where they open the overflow
  * and watch the counter (Nov 25 2026). Sanctum has its own sign-in for now.
  */
-export const SANCTUM_URL = env.VITE_SANCTUM_URL || 'https://prayer.plccone.org/dashboard/prayer-rooms';
+export const SANCTUM_URL = env.VITE_SANCTUM_URL || 'https://plcc-sanctum.onrender.com/dashboard/prayer-rooms';
 export const TITHE_URL = env.VITE_TITHE_URL || 'https://give.plccone.org/';
 /** Set VITE_AWC_ONE_SSO=false to open the apps without the sign-on handoff. */
 const SSO_ENABLED = env.VITE_AWC_ONE_SSO !== 'false';

@@ -63,7 +63,7 @@ function newsShareText(item: NewsItem): string {
     .filter(Boolean)
     .join(' · ');
   const home =
-    typeof window !== 'undefined' ? `${window.location.origin}/#/dashboard` : 'https://app.plccone.org/#/dashboard';
+    typeof window !== 'undefined' ? `${window.location.origin}/#/dashboard` : 'https://one.plccone.org/#/dashboard';
   const photo = String(item.image_url || '').trim();
   return [
     `Canaan News · ${kind}`,

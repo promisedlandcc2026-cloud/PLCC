@@ -24,7 +24,7 @@ function assert(cond: boolean, msg: string) {
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const read = (p: string) => readFileSync(join(root, p), 'utf8');
 
-const ORIGIN = 'https://app.plccone.org';
+const ORIGIN = 'https://one.plccone.org';
 
 console.log('Share flyer smoke — schema + helpers');
 

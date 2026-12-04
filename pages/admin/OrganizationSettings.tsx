@@ -208,7 +208,7 @@ const OrganizationSettingsPage: React.FC = () => {
                         </div>
                         <div>
                            <h4 className="font-bold text-[#0d1a14] text-sm">Primary Domain</h4>
-                           <p className="text-xs text-gray-500">app.plccone.org</p>
+                           <p className="text-xs text-gray-500">one.plccone.org</p>
                         </div>
                      </div>
                      <div className="flex items-center gap-3 text-left">
