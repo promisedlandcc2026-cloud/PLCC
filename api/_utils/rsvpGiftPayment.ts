@@ -27,7 +27,7 @@ export type RsvpPaymentMethodPublic = {
 };
 
 /** Firstfruits — the church's giving site. Every RSVP "Pay Now" gift is finished there. */
-export const AWC_TITHE_URL = 'https://plcc-tithe.vercel.app/';
+export const AWC_TITHE_URL = 'https://give.plccone.org/';
 
 /**
  * Pay Now options for fellowship dinner RSVPs. All of them finish on Firstfruits:
@@ -111,7 +111,7 @@ export function buildTitheRsvpPayUrl(input: {
 
 /** The RSVP confirmation address Tithe sends guests back to after paying. */
 export function rsvpReturnUrl(origin: string, eventId: string, registrationId: string): string {
-  const base = String(origin || 'https://plcc-opal.vercel.app').replace(/\/$/, '');
+  const base = String(origin || 'https://app.plccone.org').replace(/\/$/, '');
   return `${base}/#/events/${encodeURIComponent(eventId)}/rsvp?r=${encodeURIComponent(registrationId)}`;
 }
 

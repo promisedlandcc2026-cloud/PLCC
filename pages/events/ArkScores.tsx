@@ -3,7 +3,7 @@ import { CheckCircle2, ExternalLink, Gamepad2, Loader2, RefreshCw, Trash2 } from
 import { getAuthHeaders } from '../../lib/api';
 
 /** PLCC Ark lives at Tribes's /ark (its own site, same sign-in). */
-export const ARK_URL = 'https://plcc-connect.vercel.app/ark/';
+export const ARK_URL = 'https://tribes.plccone.org/ark/';
 
 const GAME_TITLE: Record<string, string> = {
   pong: 'Pong Plus',

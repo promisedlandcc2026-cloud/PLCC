@@ -47,7 +47,7 @@ function absoluteImageUrl(url: string): string {
   return u;
 }
 
-const TRIBES_DESTINATION_URL = 'https://plcc-connect.vercel.app/welcome';
+const TRIBES_DESTINATION_URL = 'https://tribes.plccone.org/welcome';
 
 /**
  * WhatsApp skips link-preview images that are too big (roughly 300–600 KB),

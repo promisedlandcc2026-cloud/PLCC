@@ -21,7 +21,7 @@ const RESTRICTED = new Set(['PENDING', 'GUEST', 'KIOSK', 'ACCOUNTANT']);
 export const WEBSITE_SERVICES = ['baptism', 'dedication', 'wedding', 'counseling', 'other'] as const;
 export type WebsiteService = (typeof WEBSITE_SERVICES)[number];
 const STATUSES = new Set(['new', 'contacted', 'closed']);
-const CANAAN_ORIGIN = (process.env.VAULT_PUBLIC_ORIGIN || 'https://plcc-opal.vercel.app').replace(/\/+$/, '');
+const CANAAN_ORIGIN = (process.env.VAULT_PUBLIC_ORIGIN || 'https://app.plccone.org').replace(/\/+$/, '');
 export const OFFICE_LINK = `${CANAAN_ORIGIN}/#/pastors-office`;
 
 // ---------------------------------------------------------------------------

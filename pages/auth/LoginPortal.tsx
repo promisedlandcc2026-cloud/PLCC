@@ -56,7 +56,7 @@ type OtpMethod = 'email' | 'phone';
  */
 const SMS_SIGNIN_ENABLED = import.meta.env.VITE_SMS_SIGNIN_ENABLED === 'true';
 
-/** Must match the opt-in shown at sanctum-live-nine.vercel.app/sms (carrier review). */
+/** Must match the opt-in shown at plccone.org/sms (carrier review). */
 const SMS_CONSENT_TEXT =
   'I agree to receive one-time sign-in codes by text message from Promised Land Christian Center (PLCC Canaan) at the mobile number above. Message frequency varies (one text per sign-in request). Message and data rates may apply. Reply STOP to opt out, HELP for help. Consent is not a condition of membership.';
 const SMS_TERMS_URL = '#/terms';

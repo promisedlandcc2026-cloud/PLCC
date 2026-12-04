@@ -43,7 +43,7 @@ const OpenAwcChat: React.FC = () => {
       {slow ? (
         <p className="text-sm text-gray-600">
           Taking a while?{' '}
-          <a href="https://plcc-chat.vercel.app/community/chat" className="font-bold text-burgundy underline">Open Ka Link</a>
+          <a href="https://kalink.plccone.org/community/chat" className="font-bold text-burgundy underline">Open Ka Link</a>
           {' '}or use the{' '}
           <Link to="/community/chat-classic" className="font-bold text-burgundy underline">older Canaan chat</Link>.
         </p>

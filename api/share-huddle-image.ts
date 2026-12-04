@@ -29,7 +29,7 @@ function requestOrigin(req: VercelRequest): string {
     const proto = protoHeader === 'http' ? 'http' : 'https';
     return `${proto}://${hostHeader}`;
   }
-  return 'https://plcc-opal.vercel.app';
+  return 'https://app.plccone.org';
 }
 
 async function loadLocalPublicImage(relPath: string): Promise<Buffer | null> {

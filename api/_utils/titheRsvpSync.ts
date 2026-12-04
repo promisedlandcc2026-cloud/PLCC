@@ -12,7 +12,7 @@
  *
  * Env (Vercel):
  * - AWC_TITHE_VAULT_KEY — shared HMAC key (Tithe: AWC_VAULT_KEY)
- * - AWC_TITHE_API_URL   — optional, defaults to https://plcc-tithe.vercel.app
+ * - AWC_TITHE_API_URL   — optional, defaults to https://give.plccone.org
  */
 
 import crypto from 'crypto';
@@ -37,7 +37,7 @@ function titheKey(): string {
 }
 
 function titheBaseUrl(): string {
-  return String(process.env.AWC_TITHE_API_URL || 'https://plcc-tithe.vercel.app').trim().replace(/\/$/, '');
+  return String(process.env.AWC_TITHE_API_URL || 'https://give.plccone.org').trim().replace(/\/$/, '');
 }
 
 export function isTitheSyncConfigured(): boolean {

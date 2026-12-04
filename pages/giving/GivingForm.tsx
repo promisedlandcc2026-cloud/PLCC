@@ -28,12 +28,12 @@ const GivingFormPage: React.FC = () => {
    const onlineLinks = [
       {
          title: 'Tithes & Offerings',
-         url: 'https://plcc-tithe.vercel.app/',
+         url: 'https://give.plccone.org/',
          icon: <Heart size={20} />,
       },
       {
          title: 'Building Fund',
-         url: 'https://plcc-tithe.vercel.app/',
+         url: 'https://give.plccone.org/',
          icon: <Building2 size={20} />,
       }
    ];

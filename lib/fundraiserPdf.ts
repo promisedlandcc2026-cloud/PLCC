@@ -69,7 +69,7 @@ export type ReminderOptions = {
 
 const DEFAULT_PAY = [
   'Cash or check at church (please write the fundraiser name in the memo).',
-  'Online by card or bank at plcc-tithe.vercel.app',
+  'Online by card or bank at give.plccone.org',
 ];
 
 /** One page per person who still owes, listing each pledge and fun charge. */

@@ -25,7 +25,7 @@ function requestOrigin(req: VercelRequest): string {
     const proto = protoHeader === 'http' ? 'http' : 'https';
     return `${proto}://${hostHeader}`;
   }
-  return 'https://plcc-opal.vercel.app';
+  return 'https://app.plccone.org';
 }
 
 function staticFallback(id: string | null, slug: string | null): ShareFlyerRow | null {

@@ -255,7 +255,7 @@ function recipients(): string[] {
 }
 
 function appUrl(): string {
-  return (process.env.VITE_APP_URL || 'https://plcc-opal.vercel.app').replace(/\/$/, '');
+  return (process.env.VITE_APP_URL || 'https://app.plccone.org').replace(/\/$/, '');
 }
 
 function safePageUrl(v: unknown): string {

@@ -15,9 +15,9 @@ import {
 import { buildHuddleOgImageProxyUrl } from './_utils/whatsappOgImage.js';
 
 /** Member app — the same huddle opens there for anyone not signed in to the Vault. */
-const CONNECT_ORIGIN = String(process.env.CONNECT_PUBLIC_ORIGIN || 'https://plcc-connect.vercel.app').replace(/\/+$/, '');
+const CONNECT_ORIGIN = String(process.env.CONNECT_PUBLIC_ORIGIN || 'https://tribes.plccone.org').replace(/\/+$/, '');
 
-const KA_LINK_ORIGIN = 'https://plcc-chat.vercel.app';
+const KA_LINK_ORIGIN = 'https://kalink.plccone.org';
 
 function requestOrigin(req: VercelRequest): string {
   const protoHeader = String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim();
@@ -28,7 +28,7 @@ function requestOrigin(req: VercelRequest): string {
     const proto = protoHeader === 'http' ? 'http' : 'https';
     return `${proto}://${hostHeader}`;
   }
-  return 'https://plcc-opal.vercel.app';
+  return 'https://app.plccone.org';
 }
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {

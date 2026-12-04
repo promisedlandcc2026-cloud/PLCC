@@ -27,7 +27,7 @@ const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const read = (p: string) => readFileSync(join(root, p), 'utf8');
 
 const CHANNEL = 'cdd9ed73-6cdc-45a0-a7e7-57beec6eea5e';
-const ORIGIN = 'https://plcc-opal.vercel.app';
+const ORIGIN = 'https://app.plccone.org';
 
 console.log('Huddle share preview smoke — Mount Moriah card');
 
@@ -70,7 +70,7 @@ assert(isSocialPreviewCrawler('WhatsApp/2.23'), 'detects WhatsApp UA');
 assert(isSocialPreviewCrawler('facebookexternalhit/1.1'), 'detects facebookexternalhit');
 assert(!isSocialPreviewCrawler('Mozilla/5.0 Chrome/120'), 'browsers are not crawlers');
 
-const memberInvite = `https://plcc-chat.vercel.app/community/chat/${CHANNEL}?huddle=join&openHuddle=1`;
+const memberInvite = `https://kalink.plccone.org/community/chat/${CHANNEL}?huddle=join&openHuddle=1`;
 const memberHtml = renderHuddleSharePreviewHtml({
   ...card,
   kaLinkInviteUrl: memberInvite,

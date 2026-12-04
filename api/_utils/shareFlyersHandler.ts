@@ -29,7 +29,7 @@ function requestOrigin(req: any): string {
     const proto = protoHeader === 'http' ? 'http' : 'https';
     return `${proto}://${hostHeader}`;
   }
-  return 'https://plcc-opal.vercel.app';
+  return 'https://app.plccone.org';
 }
 
 function serializeFlyer(row: any, origin: string) {

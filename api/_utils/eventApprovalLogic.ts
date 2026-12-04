@@ -205,7 +205,7 @@ export function applyApproveTransition(
 }
 
 export function eventApprovalDeepLink(baseUrl?: string | null): string {
-  const root = (baseUrl || process.env.VITE_APP_URL || 'https://plcc-opal.vercel.app').replace(/\/$/, '');
+  const root = (baseUrl || process.env.VITE_APP_URL || 'https://app.plccone.org').replace(/\/$/, '');
   return `${root}/#/events/overview?pending=1`;
 }
 

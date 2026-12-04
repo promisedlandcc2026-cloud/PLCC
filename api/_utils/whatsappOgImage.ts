@@ -50,7 +50,8 @@ export function isAllowedOgImageSourceUrl(url: string, origin: string): boolean 
     const originHost = new URL(origin).hostname.toLowerCase();
     if (host === originHost) return true;
     if (host.endsWith('.supabase.co') && u.pathname.includes('/storage/')) return true;
-    if (host === 'plcc-opal.vercel.app') return true;
+    // Dec 4: new address plus the old one (shared links from before the switch).
+    if (host === 'app.plccone.org' || host === 'plcc-opal.vercel.app') return true;
     return false;
   } catch {
     return false;

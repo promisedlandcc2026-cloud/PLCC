@@ -277,7 +277,7 @@ export function allocatePayment(items: OpenItem[], amountCents: number): {
 // "Pay my balance" — a link to Firstfruits that Tithe hands back with the gift
 // ---------------------------------------------------------------------------
 
-export const AWC_TITHE_GIVE_URL = 'https://plcc-tithe.vercel.app/';
+export const AWC_TITHE_GIVE_URL = 'https://give.plccone.org/';
 
 /** frm:<fundraiser>.<member> for members; fre:<fundraiser>.<entry> for visitors. */
 export function fundraiserBalanceRef(fundraiserId: string, person: { memberId: string | null; firstEntryId: string }): string {

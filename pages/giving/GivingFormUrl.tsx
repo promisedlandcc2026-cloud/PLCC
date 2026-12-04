@@ -12,7 +12,7 @@ import {
 
 const GivingFormUrlPage: React.FC = () => {
   const [copied, setCopied] = useState(false);
-  const baseUrl = "https://plcc-tithe.vercel.app/";
+  const baseUrl = "https://give.plccone.org/";
   const [customLabel, setCustomLabel] = useState("");
 
   // Vanco Link doesn't technically support 'source' params publicly documented, 
@@ -70,7 +70,7 @@ const GivingFormUrlPage: React.FC = () => {
                 </div>
                 <div>
                   <p className="font-bold text-[#0d1a14] text-sm">Firstfruits</p>
-                  <p className="text-xs text-gray-400">plcc-tithe.vercel.app</p>
+                  <p className="text-xs text-gray-400">give.plccone.org</p>
                 </div>
               </div>
             </div>

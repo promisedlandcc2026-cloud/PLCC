@@ -31,7 +31,7 @@ import {
 } from '../api/_utils/fellowshipEventConfig';
 
 /** Firstfruits — the church's online giving site. Gifts made there are recorded in the DCB. */
-export const TITHE_URL = 'https://plcc-tithe.vercel.app/';
+export const TITHE_URL = 'https://give.plccone.org/';
 
 export type SimpleNavLink = NavItem & {
   section?: Section;
