@@ -220,7 +220,7 @@ export function RolesRights({ data, onSave }: { data: DepartmentDetail; onSave: 
       </p>
 
       {renaming ? (
-        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/40 p-4" role="dialog" aria-modal aria-label="Rename role">
+        <div className="fixed inset-0 z-[160] flex items-end sm:items-center justify-center bg-black/40 p-4" role="dialog" aria-modal aria-label="Rename role">
           <form
             onSubmit={(e) => { e.preventDefault(); void run('rename', { action: 'role_update', roleId: renaming.id, label: renaming.label.trim() }, 'Renamed').then(() => setRenaming(null)); }}
             className="w-full max-w-sm rounded-3xl bg-white p-5 shadow-xl"

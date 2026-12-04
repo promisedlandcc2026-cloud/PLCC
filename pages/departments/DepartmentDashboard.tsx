@@ -175,7 +175,7 @@ export default function DepartmentDashboard() {
         {tab === 'audit' ? <Audit data={data} /> : null}
         {tab === 'settings' ? <SettingsTab data={data} onSave={save} /> : null}
         {tab === 'attendance' ? <Attendance data={data} onSave={save} /> : null}
-        {tab === 'reports' ? <Reports data={data} onSave={save} /> : null}
+        {tab === 'reports' ? <Reports data={data} onSave={save} onReload={load} /> : null}
         {tab === 'requisitions' ? <Requisitions data={data} onSave={save} /> : null}
       </div>
       </DeptNavContext.Provider>
@@ -398,14 +398,26 @@ function Members({ data, onSave }: { data: DepartmentDetail; onSave: (b: Record<
   const customRoles = data.customRoles || [];
   const canGiveCustom = customRoles.length > 0 && (me.isStructureAdmin || data.myRole === 'HEAD');
 
+  const [searchMsg, setSearchMsg] = useState('');
   useEffect(() => {
+    setSearchMsg('');
     if (query.trim().length < 2) { setResults([]); return; }
+    let live = true;
     const t = window.setTimeout(async () => {
       setSearching(true);
-      try { setResults(await searchPeople(query)); } finally { setSearching(false); }
+      try {
+        const found = await searchPeople(query, data.department.id);
+        if (!live) return;
+        setResults(found);
+        if (!found.length) setSearchMsg(`No one found called “${query.trim()}”. Try part of their first or last name.`);
+      } catch (e) {
+        if (live) { setResults([]); setSearchMsg((e as Error).message || 'Search is not working right now. Please try again.'); }
+      } finally {
+        if (live) setSearching(false);
+      }
     }, 300);
-    return () => window.clearTimeout(t);
-  }, [query]);
+    return () => { live = false; window.clearTimeout(t); };
+  }, [query, data.department.id]);
 
   const act = async (userId: string, body: Record<string, unknown>, done: string) => {
     setBusyId(userId);
@@ -511,6 +523,8 @@ function Members({ data, onSave }: { data: DepartmentDetail; onSave: (b: Record<
             <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search by name" className="w-full min-h-[44px] rounded-xl border border-gray-200 pl-9 pr-9 text-sm" />
             {searching ? <Loader2 size={16} className="absolute right-3 top-1/2 -translate-y-1/2 animate-spin text-gray-400" aria-hidden /> : null}
           </label>
+          {query.trim().length === 1 ? <p className="mt-2 text-xs text-gray-400">Type at least 2 letters.</p> : null}
+          {searchMsg && !searching ? <p className="mt-2 text-xs text-gray-500">{searchMsg}</p> : null}
           <ul className="mt-2 divide-y divide-gray-50">
             {results.map((p) => (
               <li key={p.id} className="flex items-center gap-3 py-2.5">

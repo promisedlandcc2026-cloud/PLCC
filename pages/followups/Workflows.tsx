@@ -239,7 +239,7 @@ const FollowUpWorkflowsPage: React.FC = () => {
 
       {/* CREATE WORKFLOW MODAL */}
       {isCreateOpen && (
-        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-[160] bg-black/50 backdrop-blur-sm flex items-center justify-center p-4">
           <div className="bg-white rounded-[2rem] w-full max-w-2xl max-h-[90vh] overflow-y-auto p-8 shadow-2xl animate-in zoom-in-95 duration-200 custom-scrollbar">
             <div className="flex justify-between items-center mb-6">
               <h2 className="text-2xl font-black text-[#0d1a14]">{(newWorkflow as any).id ? 'Edit' : 'Design New'} Pathway</h2>
@@ -333,7 +333,7 @@ const FollowUpWorkflowsPage: React.FC = () => {
 
       {/* ENROLL MODAL */}
       {selectedWorkflow && (
-        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-[160] bg-black/50 backdrop-blur-sm flex items-center justify-center p-4">
           <div className="bg-white rounded-[2rem] w-full max-w-lg p-8 shadow-2xl animate-in zoom-in-95 duration-200">
             <div className="flex justify-between items-center mb-6">
               <div>

@@ -275,7 +275,7 @@ const TagsManagerPage: React.FC = () => {
 
       {/* Create Modal */}
       {showModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#0d1a14]/20 backdrop-blur-sm animate-in fade-in duration-200">
+        <div className="fixed inset-0 z-[160] flex items-center justify-center p-4 bg-[#0d1a14]/20 backdrop-blur-sm animate-in fade-in duration-200">
           <div
             className="bg-white w-full max-w-lg rounded-[2.5rem] shadow-2xl overflow-hidden animate-in zoom-in-95 duration-300 border border-white/40 ring-1 ring-black/5"
             onClick={(e) => e.stopPropagation()}

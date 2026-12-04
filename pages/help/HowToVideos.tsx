@@ -726,7 +726,7 @@ const HowToVideosPage: React.FC = () => {
       </div>
 
       {formOpen && (
-        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-6 bg-black/40 backdrop-blur-sm">
+        <div className="fixed inset-0 z-[160] flex items-end sm:items-center justify-center p-0 sm:p-6 bg-black/40 backdrop-blur-sm">
           <div className="w-full sm:max-w-lg bg-white rounded-t-[2rem] sm:rounded-[2rem] shadow-2xl max-h-[92vh] overflow-y-auto">
             <div className="sticky top-0 bg-white border-b border-gray-50 px-6 py-4 flex items-center justify-between">
               <h3 className="text-lg font-black text-[#0d1a14] tracking-tight">

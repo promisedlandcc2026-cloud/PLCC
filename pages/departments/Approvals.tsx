@@ -5,7 +5,7 @@ import { departmentsApi, type Activity, type Report, type Requisition } from '..
 import { ActivityMeta, DateBlock } from './Activities';
 import { DeptIcon } from './DeptIcon';
 import { ReqCard } from './Requisitions';
-import { ReportBody, ReviewActions } from './Reports';
+import { ReportBody, ReportFiles, ReviewActions } from './Reports';
 
 /**
  * One place for everything waiting on you: activities and reports (Pastors and the Apostle),
@@ -200,6 +200,7 @@ function ReportQueue({ items, onSave, navigate }: { items: Report[]; onSave: (b:
           {openId === r.id ? (
             <div className="px-4 pb-4 border-t border-gray-50 pt-3">
               <ReportBody r={r} />
+              <ReportFiles r={r} color={r.department?.color || '#0d6e4f'} canManage={false} />
               <ReviewActions r={r} onSave={onSave} departmentId={r.departmentId} />
             </div>
           ) : null}

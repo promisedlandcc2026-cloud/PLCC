@@ -188,10 +188,10 @@ function TakeAttendance({ data, edit, presetActivityId, onClose, onSave }: { dat
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/40" onClick={() => !busy && onClose()}>
+    <div className="fixed inset-0 z-[160] flex items-end sm:items-center justify-center bg-black/40" onClick={() => !busy && onClose()}>
       <div onClick={(e) => e.stopPropagation()} className="w-full sm:max-w-lg max-h-[94vh] flex flex-col rounded-t-3xl sm:rounded-3xl bg-white">
         <div className="p-5 pb-3 border-b border-gray-100">
-          <div className="flex items-center justify-between">
+          <div className="sticky -top-6 z-10 -mx-6 -mt-6 mb-1 flex items-center justify-between bg-white px-6 pt-6 pb-3 border-b border-gray-50">
             <h2 className="text-xl font-black text-[#0d1a14]">{edit ? 'Edit attendance' : 'Take attendance'}</h2>
             <button type="button" onClick={onClose} className="h-10 w-10 rounded-full bg-gray-100 flex items-center justify-center" aria-label="Close"><X size={18} /></button>
           </div>

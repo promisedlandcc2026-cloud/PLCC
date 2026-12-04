@@ -130,8 +130,44 @@ function shapeReport(r: any, names: Map<string, { name: string }>, dept?: any) {
     reviewedByName: r.reviewed_by ? names.get(r.reviewed_by)?.name || 'A Pastor' : null,
     reviewedAt: r.reviewed_at,
     reviewNote: r.review_note || null,
+    // Dec 4 2026: receipts & attachments (links added by attachReportUrls; paths never sent).
+    attachments: (Array.isArray(r.attachments) ? r.attachments : []).map((a: any) => ({
+      path: String(a.path || ''),
+      name: String(a.name || 'Attachment'),
+      mime: String(a.mime || ''),
+      uploadedByName: names.get(a.uploadedBy)?.name || 'Someone',
+      uploadedAt: a.uploadedAt || null,
+      url: null as string | null,
+    })),
     ...(dept ? { department: dept } : {}),
   };
+}
+
+const REPORT_MAX_FILES = 5;
+
+/** Reports with their attachments, or without them until the Dec 4 SQL is run. */
+async function selectReports(build: (cols: string) => any): Promise<any[]> {
+  const withFiles = await build(`${REPORT_COLS}, attachments`);
+  if (!withFiles.error) return withFiles.data || [];
+  const { data, error } = await build(REPORT_COLS);
+  if (error) throw error;
+  return data || [];
+}
+
+/** Short-lived private links (1 hour) for report attachments; the store path is not sent. */
+async function attachReportUrls(admin: any, shaped: any[]): Promise<void> {
+  const all = shaped.flatMap((r) => r.attachments || []).filter((a: any) => a.path);
+  if (all.length) {
+    try {
+      const { data } = await admin.storage.from(RECEIPT_BUCKET).createSignedUrls(all.map((a: any) => a.path), 60 * 60);
+      const byPath = new Map<string, string>((data || []).map((d: any) => [d.path, d.signedUrl]));
+      for (const a of all) a.url = byPath.get(a.path) || null;
+    } catch {
+      /* listed without a link; it appears next load */
+    }
+  }
+  // Keep an opaque id so a file can be removed, but not the storage path itself.
+  for (const r of shaped) for (const a of r.attachments || []) { a.id = Buffer.from(a.path).toString('base64url'); delete a.path; }
 }
 
 /** Performance for one department (last 90 days). */
@@ -201,9 +237,11 @@ export async function loadPhase3(admin: any, opts: { departmentId: string; me: s
     }
 
     if (perms['reports.submit'] || perms['members.manage'] || church.isOversight) {
-      const { data: reps } = await admin.from('department_reports').select(REPORT_COLS).eq('department_id', id).order('period_start', { ascending: false }).limit(40);
-      const names = await namesFor(admin, (reps || []).flatMap((r: any) => [r.submitted_by, r.reviewed_by]));
-      out.reports = (reps || []).map((r: any) => shapeReport(r, names));
+      const reps = await selectReports((cols) => admin.from('department_reports').select(cols).eq('department_id', id).order('period_start', { ascending: false }).limit(40));
+      const names = await namesFor(admin, reps.flatMap((r: any) => [r.submitted_by, r.reviewed_by, ...(Array.isArray(r.attachments) ? r.attachments.map((a: any) => a.uploadedBy) : [])]));
+      const shapedReports = reps.map((r: any) => shapeReport(r, names));
+      await attachReportUrls(admin, shapedReports);
+      out.reports = shapedReports;
       out.performance = await departmentPerformance(admin, id);
     }
 
@@ -244,17 +282,19 @@ export async function loadQueues(admin: any, opts: { me: string; church: ChurchA
     reqRows = reqRows.filter((r) => r.created_by !== me && r.head_by !== me && (r.status === 'APPROVED' || r.finance_by !== me));
     let reportRows: any[] = [];
     if (church.isOversight) {
-      const { data } = await admin.from('department_reports').select(REPORT_COLS).eq('status', 'SUBMITTED').order('submitted_at').limit(200);
-      reportRows = (data || []).filter((r: any) => r.submitted_by !== me);
+      const data = await selectReports((cols) => admin.from('department_reports').select(cols).eq('status', 'SUBMITTED').order('submitted_at').limit(200));
+      reportRows = data.filter((r: any) => r.submitted_by !== me);
     }
     const deptIds = [...new Set([...reqRows, ...reportRows].map((r) => r.department_id))];
     const { data: depts } = deptIds.length ? await admin.from('departments').select('id, name, color, icon').in('id', deptIds) : { data: [] };
     const dmap = new Map((depts || []).map((d: any) => [d.id, { id: d.id, name: d.name, color: d.color, icon: d.icon }]));
     const names = await namesFor(admin, [...reqRows.flatMap((r) => [r.created_by, r.head_by, r.finance_by, r.pastor_by]), ...reportRows.map((r) => r.submitted_by)]);
+    const shapedReports = reportRows.map((r) => shapeReport(r, names, dmap.get(r.department_id)));
+    await attachReportUrls(admin, shapedReports);
     return {
       phase3Ready: true,
       requisitions: reqRows.map((r) => shapeReq(r, names, dmap.get(r.department_id) as any)),
-      reports: reportRows.map((r) => shapeReport(r, names, dmap.get(r.department_id))),
+      reports: shapedReports,
       isHead: headDepts.length > 0,
     };
   } catch (e) {
@@ -384,6 +424,55 @@ export async function handlePhase3Action(action: string, ctx: Ctx): Promise<[num
     await audit(admin, id, me, reportId ? 'report.resubmitted' : 'report.submitted', { reportId: savedId, title: v.title });
     await notifyMany(admin, await oversightIds(admin), me, { title: `Report to review: ${dept.name}`, body: v.title, link: '/departments/approvals?tab=reports', sourceId: savedId || undefined });
     return [200, { ok: true, id: savedId }];
+  }
+
+  // Dec 4 2026: receipts & attachments on a report (photos or PDFs, up to 5).
+  if (action === 'report_attach' || action === 'report_attach_remove') {
+    const reportId = String(body.reportId || '');
+    if (!UUID.test(reportId)) return [400, { ok: false, error: 'Unknown report.' }];
+    const { data: rep, error: repErr } = await admin.from('department_reports').select('id, title, status, submitted_by, attachments').eq('id', reportId).eq('department_id', id).maybeSingle();
+    if (repErr) return [503, { ok: false, setupNeeded: true, error: 'Report receipts need a one-time setup. Run supabase/migrations/plcc_departments_roles_receipts.sql in Supabase first.' }];
+    if (!rep) return [404, { ok: false, error: 'Report not found.' }];
+    const mayEdit = church.isFullRights || church.isOversight || ((perms['reports.submit'] || rep.submitted_by === me) && rep.status !== 'REVIEWED');
+    if (!mayEdit) return [403, { ok: false, error: rep.status === 'REVIEWED' ? 'This report has been reviewed; ask a Pastor to change its attachments.' : 'You cannot change this report.' }];
+    const list: any[] = Array.isArray(rep.attachments) ? rep.attachments : [];
+
+    if (action === 'report_attach_remove') {
+      let path = '';
+      try { path = Buffer.from(String(body.attachmentId || ''), 'base64url').toString('utf8'); } catch { path = ''; }
+      const target = list.find((a) => a.path === path);
+      if (!target) return [404, { ok: false, error: 'That attachment is already gone.' }];
+      const { error } = await admin.from('department_reports').update({ attachments: list.filter((a) => a.path !== path), updated_at: now }).eq('id', reportId);
+      if (error) throw error;
+      await admin.storage.from(RECEIPT_BUCKET).remove([path]).catch(() => undefined);
+      await audit(admin, id, me, 'report.attachment_removed', { reportId, title: rep.title, file: target.name });
+      return [200, { ok: true }];
+    }
+
+    if (list.length >= REPORT_MAX_FILES) return [400, { ok: false, error: `A report can have up to ${REPORT_MAX_FILES} attachments.` }];
+    const mime = String(body.mime || '').toLowerCase();
+    const ext = RECEIPT_TYPES[mime];
+    if (!ext) return [400, { ok: false, error: 'Upload a photo (JPG, PNG, WebP) or a PDF.' }];
+    const b64 = String(body.dataBase64 || '').replace(/^data:[^,]+,/, '');
+    if (!b64 || !/^[A-Za-z0-9+/=\s]+$/.test(b64)) return [400, { ok: false, error: 'The file could not be read. Please try again.' }];
+    const buffer = Buffer.from(b64, 'base64');
+    if (!buffer.length) return [400, { ok: false, error: 'The file is empty.' }];
+    if (buffer.length > RECEIPT_MAX_BYTES) return [400, { ok: false, error: 'That file is too large. Keep each file under 3 MB.' }];
+    const name = String(body.fileName || `receipt.${ext}`).replace(/[^\w.\- ]+/g, '').slice(0, 80) || `receipt.${ext}`;
+    const path = `${id}/reports/${reportId}/${Date.now()}.${ext}`;
+    const { error: upErr } = await admin.storage.from(RECEIPT_BUCKET).upload(path, buffer, { contentType: mime, upsert: false });
+    if (upErr) {
+      console.error('[departments] report attachment upload failed:', upErr.message);
+      return [503, { ok: false, error: 'The file could not be uploaded right now. Please try again.' }];
+    }
+    const next = [...list, { path, name, mime, uploadedBy: me, uploadedAt: now }];
+    const { error } = await admin.from('department_reports').update({ attachments: next, updated_at: now }).eq('id', reportId);
+    if (error) {
+      await admin.storage.from(RECEIPT_BUCKET).remove([path]).catch(() => undefined);
+      throw error;
+    }
+    await audit(admin, id, me, 'report.attachment_added', { reportId, title: rep.title, file: name });
+    return [200, { ok: true }];
   }
 
   if (action === 'report_review') {

@@ -641,7 +641,7 @@ const HouseholdsPage: React.FC = () => {
 
   const editModal = isEditModalOpen ? (
     <div
-      className="fixed inset-0 z-50 bg-ink/45 flex items-end sm:items-center justify-center sm:p-4"
+      className="fixed inset-0 z-[160] bg-ink/45 flex items-end sm:items-center justify-center sm:p-4"
       onClick={closeEdit}
     >
       <div
@@ -810,7 +810,7 @@ const HouseholdsPage: React.FC = () => {
 
         {isAddMemberModalOpen && (
           <div
-            className="fixed inset-0 z-50 bg-ink/45 flex items-end sm:items-center justify-center sm:p-4"
+            className="fixed inset-0 z-[160] bg-ink/45 flex items-end sm:items-center justify-center sm:p-4"
             onClick={closeAddMember}
           >
             <div
@@ -1225,7 +1225,7 @@ const HouseholdsPage: React.FC = () => {
   const mergeMovingMembers = mergeOthers.reduce((n, h) => n + h.memberCount, 0);
 
   const mergeModal = merging ? (
-    <div className="fixed inset-0 z-50 bg-ink/45 flex items-end sm:items-center justify-center sm:p-4" onClick={closeMerge}>
+    <div className="fixed inset-0 z-[160] bg-ink/45 flex items-end sm:items-center justify-center sm:p-4" onClick={closeMerge}>
       <div
         role="dialog"
         aria-modal="true"
@@ -1321,7 +1321,7 @@ const HouseholdsPage: React.FC = () => {
   ) : null;
 
   const tidyModal = tidyOpen ? (
-    <div className="fixed inset-0 z-50 bg-ink/45 flex items-end sm:items-center justify-center sm:p-4" onClick={closeTidy}>
+    <div className="fixed inset-0 z-[160] bg-ink/45 flex items-end sm:items-center justify-center sm:p-4" onClick={closeTidy}>
       <div
         role="dialog"
         aria-modal="true"

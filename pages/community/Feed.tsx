@@ -1406,7 +1406,7 @@ const CommunityFeedPage: React.FC = () => {
 
       {lightbox ? (
         <div
-          className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4"
+          className="fixed inset-0 z-[160] bg-black/80 flex items-center justify-center p-4"
           role="dialog"
           aria-modal="true"
           aria-label="Photo viewer"

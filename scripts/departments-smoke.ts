@@ -111,6 +111,7 @@ function fakeDb(tables: Record<string, Row[]>) {
       select: () => q,
       eq: (c: string, v: any) => (filters.push((r) => r[c] === v), q),
       neq: (c: string, v: any) => (filters.push((r) => r[c] !== v), q),
+      ilike: (c: string, v: string) => { const needle = v.replace(/%/g, '').toLowerCase(); return (filters.push((r) => String(r[c] || '').toLowerCase().includes(needle)), q); },
       in: (c: string, v: any[]) => (filters.push((r) => v.includes(r[c])), q),
       gte: (c: string, v: any) => (filters.push((r) => r[c] >= v), q),
       lte: (c: string, v: any) => (filters.push((r) => r[c] <= v), q),
@@ -469,6 +470,30 @@ const run = async () => {
   r = await call(users.head, 'GET', { id: DEPT });
   assert.ok(r.body.performance && r.body.performance.sessions >= 1);
   assert.ok(tables.department_audit.some((x) => x.action === 'requisition.paid') && tables.department_audit.some((x) => x.action === 'report.reviewed') && tables.department_audit.some((x) => x.action === 'attendance.recorded'));
+
+  // Dec 4: Heads can search people to add (the chat picker was admin-only, so they saw nothing).
+  r = await call(users.head, 'GET', { id: DEPT, view: 'people', q: 'outs' });
+  assert.equal(r.status, 200, 'head can search people');
+  assert.deepEqual(r.body.people.map((p: any) => p.name), ['Outsider O']);
+  r = await call(users.head, 'GET', { id: DEPT, view: 'people', q: 'o' });
+  assert.deepEqual(r.body.people, [], 'needs 2 letters');
+  r = await call(users.member, 'GET', { id: DEPT, view: 'people', q: 'outs' });
+  assert.equal(r.status, 403, 'plain members cannot search to add');
+  r = await call(users.headB, 'GET', { id: DEPT, view: 'people', q: 'outs' });
+  assert.equal(r.status, 403, 'a Head of another department cannot add here');
+  r = await call(users.apostle, 'GET', { id: DEPT, view: 'people', q: 'head' });
+  assert.equal(r.status, 200, 'super admin can search');
+
+  // Dec 4: report receipts — guards before any upload.
+  const receiptRepId = tables.department_reports[0].id;
+  r = await call(users.member, 'POST', { action: 'report_attach', id: DEPT, reportId: receiptRepId, mime: 'image/jpeg', dataBase64: 'aGk=' });
+  assert.equal(r.status, 403, 'members cannot attach to reports');
+  r = await call(users.pastor, 'POST', { action: 'report_attach', id: DEPT, reportId: receiptRepId, mime: 'text/html', dataBase64: 'aGk=' });
+  assert.equal(r.status, 400, 'only photos or PDFs');
+  r = await call(users.pastor, 'POST', { action: 'report_attach_remove', id: DEPT, reportId: receiptRepId, attachmentId: 'bm9wZQ' });
+  assert.equal(r.status, 404, 'removing a missing file says so');
+  r = await call(users.head, 'GET', { id: DEPT });
+  assert.ok(Array.isArray(r.body.reports[0].attachments), 'reports carry an attachments list');
 
   console.log('departments smoke: ok');
 };
