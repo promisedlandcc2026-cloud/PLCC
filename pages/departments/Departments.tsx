@@ -110,10 +110,10 @@ export default function DepartmentsPage() {
         <>
           {mine.length ? (
             <section className="mt-8">
-              <h2 className="text-sm font-black uppercase tracking-wider text-gray-500">My departments</h2>
+              <h2 className="text-sm font-black uppercase tracking-wider text-gray-500">My Teams</h2>
               <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                 {mine.map((d) => (
-                  <button key={d.id} type="button" onClick={() => navigate(`/departments/${d.id}`)} className="text-left rounded-2xl p-4 text-white flex items-center gap-3 shadow-sm active:opacity-90" style={{ background: d.color }}>
+                  <button key={d.id} type="button" onClick={() => navigate(`/departments/${d.id}?tab=schedule`)} className="text-left rounded-2xl p-4 text-white flex items-center gap-3 shadow-sm active:opacity-90" style={{ background: d.color }}>
                     <span className="h-11 w-11 shrink-0 rounded-xl bg-white/15 flex items-center justify-center"><DeptIcon name={d.icon} size={22} /></span>
                     <span className="flex-1 min-w-0">
                       <span className="block font-black truncate">{d.name}</span>

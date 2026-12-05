@@ -112,7 +112,9 @@ function fakeDb(tables: Record<string, Row[]>) {
     const apply = () => rows().filter((r) => filters.every((f) => f(r)));
     const q: any = {
       select: () => q,
-      eq: (c: string, v: any) => (filters.push((r) => r[c] === v), q),
+      eq: (c: string, v: any) => (filters.push((r) => c === 'department_activities.status'
+        ? tables.department_activities.some((activity) => activity.id === r.activity_id && activity.status === v)
+        : r[c] === v), q),
       neq: (c: string, v: any) => (filters.push((r) => r[c] !== v), q),
       ilike: (c: string, v: string) => { const needle = v.replace(/%/g, '').toLowerCase(); return (filters.push((r) => String(r[c] || '').toLowerCase().includes(needle)), q); },
       in: (c: string, v: any[]) => (filters.push((r) => v.includes(r[c])), q),
@@ -141,7 +143,12 @@ function fakeDb(tables: Record<string, Row[]>) {
       update: (p: Row) => ((op = 'update'), (patch = p), q),
       delete: () => ((op = 'delete'), q),
       single: () => Promise.resolve(q._err ? { data: null, error: q._err } : { data: inserted?.[0], error: null }),
-      maybeSingle: () => Promise.resolve({ data: apply()[0] ? { ...apply()[0] } : null, error: null }),
+      maybeSingle: () => {
+        const row = apply()[0];
+        if (row && op === 'update') Object.assign(row, patch);
+        if (row && op === 'delete') tables[t] = rows().filter((item) => item !== row);
+        return Promise.resolve({ data: row ? { ...row } : null, error: null });
+      },
       then: (resolve: any) => {
         if (op === 'update') { apply().forEach((r) => Object.assign(r, patch)); return resolve({ error: null }); }
         if (op === 'delete') { const keep = rows().filter((r) => !filters.every((f) => f(r))); tables[t] = keep; return resolve({ error: null }); }
@@ -151,7 +158,14 @@ function fakeDb(tables: Record<string, Row[]>) {
     };
     return q;
   };
-  return { from };
+  return { from, rpc: async (name: string, args: Row) => {
+    assert.equal(name, 'decide_department_join');
+    const request = tables.department_join_requests.find((row) => row.department_id === args.p_department && row.user_id === args.p_user);
+    if (!request) return { data: false };
+    tables.department_join_requests = tables.department_join_requests.filter((row) => row !== request);
+    if (args.p_approve) tables.department_members.push({ department_id: args.p_department, user_id: args.p_user, dept_role: 'MEMBER' });
+    return { data: true };
+  } };
 }
 
 const U = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
@@ -333,6 +347,42 @@ const run = async () => {
   assert.ok(tables.user_notifications.some((n) => n.user_id === users.member && n.title.includes('Worship night')), 'members told about approved activity');
   r = await call(users.member, 'GET', { id: DEPT });
   assert.equal(r.body.activities.length, 1, 'members see approved');
+  r = await call(users.outsider, 'GET', { id: DEPT });
+  assert.deepEqual(r.body.publishedActivities, [], 'internal activities stay internal');
+  tables.department_activities[0].visible_to_church = true;
+  r = await call(users.outsider, 'GET', { id: DEPT });
+  assert.equal(r.body.publishedActivities.length, 1);
+  assert.deepEqual(Object.keys(r.body.publishedActivities[0]).sort(), ['description', 'endsAt', 'id', 'location', 'startsAt', 'title']);
+  assert.equal(r.body.activities, null, 'public activities omit internal workflow data');
+  assert.equal(r.body.announcements, null, 'team announcements stay private');
+
+  const assignment = { action: 'assignment_save', id: DEPT, activityId: actId, userId: users.member, date: kampalaDate, time: '16:30', duty: 'Main entrance' };
+  assert.equal((await call(users.member, 'POST', assignment)).status, 403);
+  assert.equal((await call(users.admin, 'POST', assignment)).status, 403, 'structure admin has no scheduling authority by default');
+  assert.equal((await call(users.headB, 'POST', assignment)).status, 403, 'leadership is department scoped');
+  assert.equal((await call(users.head, 'POST', assignment)).status, 200);
+  const assignmentId = tables.department_assignments[0].id;
+  assert.equal((await call(users.member, 'GET', { id: DEPT })).body.assignments[0].duty, 'Main entrance');
+  assert.equal((await call(users.outsider, 'GET', { id: DEPT })).body.assignments, null);
+
+  const response = { action: 'assignment_respond', id: DEPT, activityId: actId, assignmentId, userId: users.member, response: 'CONFIRMED' };
+  assert.equal((await call(users.outsider, 'POST', response)).status, 403);
+  assert.equal((await call(users.head, 'POST', response)).status, 404, 'leaders cannot respond for another person');
+  assert.equal((await call(users.member, 'POST', response)).status, 200);
+  assert.equal((await call(users.head, 'GET', { id: DEPT })).body.assignments[0].response, 'CONFIRMED');
+
+  assert.equal((await call(users.outsider, 'POST', { action: 'join_request', id: DEPT })).status, 200);
+  assert.deepEqual((await call(users.member, 'GET', { id: DEPT })).body.joins, null);
+  assert.equal((await call(users.outsider, 'GET', { id: DEPT })).body.joins.requested, true);
+  const joinDecision = { action: 'join_decide', id: DEPT, userId: users.outsider, approve: true };
+  assert.equal((await call(users.member, 'POST', joinDecision)).status, 403);
+  assert.equal((await call(users.head, 'POST', joinDecision)).status, 200);
+  r = await call(users.outsider, 'GET', { id: DEPT });
+  assert.equal(r.body.amIMember, true);
+  assert.deepEqual(r.body.assignments, [], 'new teammates only see their own assignments');
+  assert.equal((await call(users.outsider, 'POST', response)).status, 404, 'teammates cannot respond for another member');
+  tables.department_members = tables.department_members.filter((row) => row.user_id !== users.outsider || row.department_id !== DEPT);
+
   r = await call(users.head, 'POST', { action: 'activity_update', id: DEPT, activityId: actId, title: 'Sneaky change', date: kampalaDate, startTime: '17:00' });
   assert.equal(r.status, 403, 'approved activities cannot be edited');
   r = await call(users.head, 'POST', { action: 'activity_complete', id: DEPT, activityId: actId });
@@ -342,6 +392,8 @@ const run = async () => {
   r = await call(users.head, 'POST', { action: 'activity_cancel', id: DEPT, activityId: actId, note: 'Venue unavailable' });
   assert.equal(r.status, 200);
   assert.ok(tables.user_notifications.some((n) => n.title.startsWith('Cancelled')));
+  assert.deepEqual((await call(users.member, 'GET', { id: DEPT })).body.assignments, []);
+  assert.equal((await call(users.member, 'POST', response)).status, 409);
 
   // Pastor cannot approve their own (pastor joins as head of DEPT2? use apostle instead): apostle can.
   tables.department_members.push({ department_id: DEPT, user_id: users.pastor, dept_role: 'SECRETARY' });
