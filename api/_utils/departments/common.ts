@@ -113,6 +113,7 @@ export function shapeActivity(a: any, names: Map<string, { name: string }>, show
     endsAt: a.ends_at || null,
     budgetUgx: showMoney ? (a.budget_ugx ?? null) : null,
     status: a.status,
+    visibleToChurch: a.visible_to_church === true,
     createdBy: a.created_by,
     createdByName: names.get(a.created_by)?.name || 'Someone',
     decidedByName: a.decided_by ? names.get(a.decided_by)?.name || 'A Pastor' : null,

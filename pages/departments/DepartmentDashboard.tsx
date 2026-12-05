@@ -33,6 +33,8 @@ import {
   LEADER_ASSIGNABLE,
   HEAD_ASSIGNABLE,
   departmentsApi,
+  fmtDay,
+  fmtTime,
   describeAudit,
   searchPeople,
   type DepartmentDetail,
@@ -40,9 +42,10 @@ import {
 } from '../../lib/departments';
 import { DeptIcon } from './DeptIcon';
 import { DeptNavContext, NoteCard, StatTile, TabLayout, type DeptIntent, type DeptNav } from './TabKit';
+import TeamSchedule from './TeamSchedule';
 import { RolesRights } from './RolesRights';
 
-type Tab = 'overview' | 'members' | 'activities' | 'attendance' | 'reports' | 'requisitions' | 'communication' | 'audit' | 'settings';
+type Tab = 'overview' | 'members' | 'schedule' | 'activities' | 'attendance' | 'reports' | 'requisitions' | 'communication' | 'audit' | 'settings';
 
 
 const ROLE_STYLE: Record<DeptRole, string> = {
@@ -61,7 +64,7 @@ export default function DepartmentDashboard() {
   const [data, setData] = useState<DepartmentDetail | null>(null);
   const [error, setError] = useState('');
   const [params, setParams] = useSearchParams();
-  const tab = (params.get('tab') as Tab) || 'overview';
+  const requestedTab = params.get('tab');
   const setTab = (t: Tab) => setParams(t === 'overview' ? {} : { tab: t }, { replace: true });
   const [intent, setIntent] = useState<DeptIntent | null>(null);
   const [toast, setToast] = useState('');
@@ -95,12 +98,13 @@ export default function DepartmentDashboard() {
       </div>
     );
   }
-  if (!data) return <div className="flex justify-center py-24 text-gray-400"><Loader2 className="animate-spin" aria-label="Loading" /></div>;
+  if (!data || data.department.id !== id) return <div className="flex justify-center py-24 text-gray-400"><Loader2 className="animate-spin" aria-label="Loading" /></div>;
 
   const { department: d, can, me } = data;
   const tabs: { key: Tab; label: string; icon: React.ReactNode; show: boolean; soon?: boolean }[] = [
     { key: 'overview', label: 'Overview', icon: <FileText size={16} />, show: true },
     { key: 'members', label: 'Members', icon: <Users size={16} />, show: can['members.view'] },
+    { key: 'schedule', label: 'Schedule', icon: <CalendarDays size={16} />, show: data.department.isActive && (data.amIMember || data.canSchedule) },
     { key: 'activities', label: 'Activities', icon: <CalendarDays size={16} />, show: Boolean(data.activities) || !data.phase2Ready && (data.amIMember || me.isOversight) },
     { key: 'attendance', label: 'Attendance', icon: <CalendarCheck size={16} />, show: Boolean(data.attendance || data.myAttendance) || (!data.phase3Ready && (data.amIMember || me.isOversight)) },
     { key: 'reports', label: 'Reports', icon: <BarChart3 size={16} />, show: Boolean(data.reports) || (!data.phase3Ready && (can['reports.submit'] || me.isOversight)) },
@@ -110,6 +114,7 @@ export default function DepartmentDashboard() {
     { key: 'settings', label: 'Settings', icon: <Settings2 size={16} />, show: me.isStructureAdmin || Boolean(me.isFullRights) || data.myRole === 'HEAD' },
   ];
   const visible = tabs.filter((t) => t.show);
+  const tab = visible.find((item) => item.key === requestedTab)?.key ?? 'overview';
   // Dec 4: links between related things (activity ⇄ attendance ⇄ requisition ⇄ announcement).
   const navValue: DeptNav = {
     visible: new Set(visible.map((t) => t.key)),
@@ -169,7 +174,28 @@ export default function DepartmentDashboard() {
 
       <DeptNavContext.Provider value={navValue}>
       <div className="max-w-6xl mx-auto px-4 pt-6">
-        {tab === 'overview' ? <Overview data={data} onSave={save} onOpen={setTab} /> : null}
+        {tab === 'overview' ? (
+          <>
+            {Boolean(data.publishedActivities?.length) && (
+              <div className="mb-5">
+                <Card title="Upcoming church activities" icon={<CalendarDays size={18} className="text-[#b8862f]" />}>
+                  <ul className="space-y-4">
+                    {data.publishedActivities.map((activity) => (
+                      <li key={activity.id}>
+                        <h3 className="font-bold">{activity.title}</h3>
+                        <p className="text-sm text-gray-600">{fmtDay(activity.startsAt)} · {fmtTime(activity.startsAt)} EAT{activity.location ? ` · ${activity.location}` : ''}</p>
+                        {activity.description && <p className="whitespace-pre-wrap text-sm">{activity.description}</p>}
+                      </li>
+                    ))}
+                  </ul>
+                </Card>
+              </div>
+            )}
+            {!data.amIMember && data.joins && <JoinButton key={id} requested={data.joins.requested} onSave={save} />}
+            <Overview data={data} onSave={save} onOpen={setTab} />
+          </>
+        ) : null}
+        {tab === 'schedule' ? <TeamSchedule key={id} data={data} onSave={save} /> : null}
         {tab === 'activities' ? <Activities data={data} onSave={save} /> : null}
         {tab === 'communication' ? <Announcements data={data} onSave={save} /> : null}
         {tab === 'members' ? <Members data={data} onSave={save} /> : null}
@@ -378,6 +404,24 @@ function ComingUp({ data, onOpen }: { data: DepartmentDetail; onOpen: (t: Tab) =
   );
 }
 
+function JoinButton({ requested, onSave }: { requested: boolean; onSave: (body: Record<string, unknown>, message?: string) => Promise<void> }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  return (
+    <div className="mb-5">
+      <button type="button" className="min-h-[44px] rounded-xl bg-[#0f3d2c] px-4 font-bold text-white disabled:opacity-60"
+        disabled={requested || busy} onClick={async () => {
+          setBusy(true);
+          setError('');
+          try { await onSave({ action: 'join_request' }, 'Join request sent'); }
+          catch (err) { setError((err as Error).message); }
+          finally { setBusy(false); }
+        }}>{requested ? 'Join request pending' : 'Request to join'}</button>
+      {error && <p role="alert" className="mt-2 text-sm text-red-800">{error}</p>}
+    </div>
+  );
+}
+
 function Avatar({ name, color }: { name: string; color: string }) {
   const initials = name.split(/\s+/).filter(Boolean).slice(0, 2).map((s) => s[0]?.toUpperCase()).join('');
   return <span className="h-9 w-9 shrink-0 rounded-full text-xs font-black flex items-center justify-center text-white" style={{ background: color }}>{initials || '?'}</span>;
@@ -446,6 +490,26 @@ function Members({ data, onSave }: { data: DepartmentDetail; onSave: (b: Record<
         </>
       }
     >
+    {Boolean(data.joins?.requests.length) && (
+      <div className="mb-5">
+        <Card title="Join requests" icon={<UserPlus size={18} className="text-[#b8862f]" />}>
+          <ul className="divide-y divide-gray-100">
+            {data.joins?.requests.map((request) => (
+              <li key={request.userId} className="flex flex-wrap items-center gap-3 py-2">
+                <span className="mr-auto font-bold">{request.name}</span>
+                {[true, false].map((approve) => (
+                  <button key={String(approve)} type="button" disabled={Boolean(busyId)}
+                    className="min-h-[44px] rounded-xl border border-gray-200 px-3 text-sm font-bold"
+                    onClick={() => void act(request.userId, { action: 'join_decide', approve }, approve ? 'Request approved' : 'Request declined')}>
+                    {approve ? 'Approve' : 'Decline'}
+                  </button>
+                ))}
+              </li>
+            ))}
+          </ul>
+        </Card>
+      </div>
+    )}
     <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_340px]">
       <Card title={`People · ${members.length}`} icon={<Users size={18} className="text-[#b8862f]" />}>
         {members.length > 8 ? (

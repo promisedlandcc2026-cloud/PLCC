@@ -252,6 +252,7 @@ function ActivityForm({ color, edit, mayBudget, onClose, onSave }: { color: stri
   const [startTime, setStartTime] = useState(start?.time || '');
   const [endTime, setEndTime] = useState(edit?.endsAt ? kampalaParts(edit.endsAt).time : '');
   const [location, setLocation] = useState(edit?.location || '');
+  const [visibleToChurch, setVisibleToChurch] = useState(edit?.visibleToChurch || false);
   const [description, setDescription] = useState(edit?.description || '');
   const [budget, setBudget] = useState(edit?.budgetUgx != null ? String(edit.budgetUgx) : '');
   const [busy, setBusy] = useState(false);
@@ -264,7 +265,7 @@ function ActivityForm({ color, edit, mayBudget, onClose, onSave }: { color: stri
     setErr('');
     try {
       await onSave(
-        { action: edit ? 'activity_update' : 'activity_create', ...(edit ? { activityId: edit.id } : {}), title, date, startTime, endTime, location, description, ...(mayBudget ? { budgetUgx: budget } : {}) },
+        { action: edit ? 'activity_update' : 'activity_create', ...(edit ? { activityId: edit.id } : {}), title, date, startTime, endTime, location, description, visibleToChurch, wasVisibleToChurch: edit?.visibleToChurch, ...(mayBudget ? { budgetUgx: budget } : {}) },
         edit ? (edit.status === 'REJECTED' ? 'Resubmitted for approval' : 'Saved') : 'Sent for approval'
       );
       onClose();
@@ -305,6 +306,10 @@ function ActivityForm({ color, edit, mayBudget, onClose, onSave }: { color: stri
         </label>
         <label className="block mt-3 text-sm font-bold text-gray-700">Details <span className="font-normal text-gray-400">(optional)</span>
           <textarea maxLength={2000} rows={3} value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Purpose, who should come, what to bring" className="mt-1 w-full rounded-xl border border-gray-200 p-3 text-base font-normal" />
+        </label>
+        <label className="flex items-center gap-2 text-sm font-bold">
+          <input type="checkbox" checked={visibleToChurch} onChange={(event) => setVisibleToChurch(event.target.checked)} />
+          Show to all church members once approved
         </label>
         {mayBudget ? (
           <label className="block mt-3 text-sm font-bold text-gray-700">Estimated budget <span className="font-normal text-gray-400">(UGX, optional)</span>

@@ -31,6 +31,8 @@ import {
   visibleActivityStatuses,
   type ActivityRow,
 } from './workflow.js';
+import { handleAssignmentAction, loadAssignments } from './assignments.js';
+import { handleJoinAction, loadJoinRequests } from './joinRequests.js';
 import { handleRolesAction } from './roles.js';
 import { handlePhase3Action, isFinanceOfficer, loadPerformanceOverview, loadPhase3, loadQueues } from './phase3.js';
 import { ACT_COLS, PHASE2_MSG, UUID, audit, deptMemberIds, isMissingTable, loadCustomRoles, loadDeptOverrides, loadMatrix, loadMemberRows, namesFor, notifyMany, oversightIds, shapeActivity } from './common.js';
@@ -38,6 +40,10 @@ import { ACT_COLS, PHASE2_MSG, UUID, audit, deptMemberIds, isMissingTable, loadC
 const COLOR = /^#[0-9a-f]{6}$/i;
 const SETUP_MSG = 'Departments are not set up yet. Run supabase/migrations/plcc_departments.sql in Supabase first.';
 const DEPT_COLS = 'id, slug, name, mission, core_values, responsibilities, accountability, color, icon, sort_order, is_active, updated_at';
+
+function isActivityVisibilityMissing(error: any): boolean {
+  return ['42703', 'PGRST204'].includes(error?.code) && String(error?.message).includes('visible_to_church');
+}
 
 function shapeDept(d: any) {
   return {
@@ -243,12 +249,27 @@ async function handleGet(req: any, res: any, admin: any, me: string, church: Ret
   let phase2Ready = true;
   const statuses = visibleActivityStatuses(perms, church, Boolean(myRole));
   if (statuses) {
-    const { data: acts, error: actErr } = await admin.from('department_activities').select(ACT_COLS).eq('department_id', id).in('status', statuses).order('starts_at', { ascending: false }).limit(150);
+    let { data: acts, error: actErr } = await admin.from('department_activities').select(`${ACT_COLS}, visible_to_church`).eq('department_id', id).in('status', statuses).order('starts_at', { ascending: false }).limit(150);
+    if (isActivityVisibilityMissing(actErr)) {
+      ({ data: acts, error: actErr } = await admin.from('department_activities').select(ACT_COLS).eq('department_id', id).in('status', statuses).order('starts_at', { ascending: false }).limit(150));
+    }
     if (actErr) phase2Ready = false;
     else {
       const actNames = await namesFor(admin, (acts || []).flatMap((a: any) => [a.created_by, a.decided_by]));
       activities = (acts || []).map((a: any) => shapeActivity(a, actNames, perms['finance.view']));
     }
+  }
+  let publishedActivities: any[] = [];
+  if (!statuses) {
+    const { data: published, error: publishedError } = await admin.from('department_activities')
+      .select('id, title, description, location, starts_at, ends_at')
+      .eq('department_id', id).eq('status', 'APPROVED').eq('visible_to_church', true)
+      .gte('starts_at', new Date().toISOString()).order('starts_at').limit(100);
+    if (publishedError && !isMissingTable(publishedError) && !isActivityVisibilityMissing(publishedError)) throw publishedError;
+    publishedActivities = (published || []).map((item: any) => ({
+      id: item.id, title: item.title, description: item.description, location: item.location,
+      startsAt: item.starts_at, endsAt: item.ends_at,
+    }));
   }
   if (myRole || church.isOversight || church.isStructureAdmin) {
     const { data: ann, error: annErr } = await admin.from('department_announcements').select('id, title, body, pinned, created_by, created_at').eq('department_id', id).order('created_at', { ascending: false }).limit(50);
@@ -259,6 +280,14 @@ async function handleGet(req: any, res: any, admin: any, me: string, church: Ret
     }
   }
 
+  const canSchedule = perms['members.manage'] && perms['activities.plan'] && perms['members.view'];
+  const assignments = (canSchedule || myRole) && d.is_active !== false
+    ? await loadAssignments(admin, id, me, canSchedule)
+    : null;
+
+  const joins = d.is_active !== false && (!myRole || perms['members.manage'])
+    ? await loadJoinRequests(admin, id, me, perms['members.manage'], members.map((row) => row.user_id))
+    : null;
   const churchMatrixCache = managesRoles ? { m: await loadMatrix(admin) } : null;
   const financeOfficer = await isFinanceOfficer(admin, me, role);
   const phase3 = await loadPhase3(admin, { departmentId: id, me, perms, church, myRole, financeOfficer });
@@ -271,7 +300,11 @@ async function handleGet(req: any, res: any, admin: any, me: string, church: Ret
     me_id: me,
     phase2Ready,
     activities,
+    publishedActivities,
     announcements,
+    assignments,
+    joins,
+    canSchedule: canSchedule && d.is_active !== false,
     department: shapeDept(d),
     myRole,
     can: perms,
@@ -345,6 +378,19 @@ async function handlePost(req: any, res: any, admin: any, me: string, church: Re
   const postRoles = await loadCustomRoles(admin, id);
   const myCustomPerms = myRow?.custom_role_id ? (postRoles || []).find((r) => r.id === myRow.custom_role_id)?.permissions : undefined;
   const perms = departmentPermissions(church, myRole, await loadMatrix(admin, id), myCustomPerms);
+
+  const assignmentResult = await handleAssignmentAction(action, {
+    admin, departmentId: id, me, body, member: Boolean(myRole), active: dept.is_active !== false,
+    manage: perms['members.manage'] && perms['activities.plan'] && perms['members.view'],
+    memberIds: postMembers.map((row) => row.user_id),
+  });
+  if (assignmentResult) return res.status(assignmentResult[0]).json(assignmentResult[1]);
+
+  const joinResult = await handleJoinAction(action, {
+    admin, departmentId: id, departmentName: dept.name, me, body, member: Boolean(myRole),
+    manage: perms['members.manage'], active: dept.is_active !== false,
+  });
+  if (joinResult) return res.status(joinResult[0]).json(joinResult[1]);
 
   const rolesResult = await handleRolesAction(action, { admin, me, id, church, myRole, body, roles: postRoles, members: postMembers });
   if (rolesResult) return res.status(rolesResult[0]).json(rolesResult[1]);
@@ -459,10 +505,11 @@ async function handlePost(req: any, res: any, admin: any, me: string, church: Re
     const v = parsed.value;
     const { data: created, error } = await admin
       .from('department_activities')
-      .insert({ department_id: id, title: v.title, description: v.description, location: v.location, starts_at: v.startsAt, ends_at: v.endsAt, budget_ugx: v.budgetUgx, status: 'PENDING', created_by: me })
+      .insert({ department_id: id, title: v.title, description: v.description, location: v.location, starts_at: v.startsAt, ends_at: v.endsAt, budget_ugx: v.budgetUgx, status: 'PENDING', created_by: me, ...(body.visibleToChurch === true ? { visible_to_church: true } : {}) })
       .select('id')
       .single();
     if (error) {
+      if (isActivityVisibilityMissing(error)) return res.status(503).json({ ok: false, error: 'Church-wide activity publishing is awaiting setup.' });
       if (isMissingTable(error)) return res.status(503).json({ ok: false, setupNeeded: true, error: PHASE2_MSG });
       throw error;
     }
@@ -517,7 +564,9 @@ async function handlePost(req: any, res: any, admin: any, me: string, church: Re
       const v = parsed.value;
       const patch: Record<string, unknown> = { title: v.title, description: v.description, location: v.location, starts_at: v.startsAt, ends_at: v.endsAt, status: 'PENDING', decided_by: null, decided_at: null, decision_note: null, updated_at: now };
       if (perms['finance.view'] || perms['requisitions.create']) patch.budget_ugx = v.budgetUgx;
+      if (body.visibleToChurch === true || (body.visibleToChurch === false && body.wasVisibleToChurch === true)) patch.visible_to_church = body.visibleToChurch;
       const { error } = await admin.from('department_activities').update(patch).eq('id', activityId);
+      if (isActivityVisibilityMissing(error)) return res.status(503).json({ ok: false, error: 'Church-wide activity publishing is awaiting setup.' });
       if (error) throw error;
       await audit(admin, id, me, activity.status === 'REJECTED' ? 'activity.resubmitted' : 'activity.edited', { activityId, title: v.title });
       await notifyMany(admin, await oversightIds(admin), me, { title: `Approval needed: ${v.title}`, body: `${dept.name} · ${formatKampala(v.startsAt)}${activity.status === 'REJECTED' ? ' · resubmitted' : ' · updated'}`, link: '/departments/approvals', sourceId: activityId });

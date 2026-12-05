@@ -48,6 +48,7 @@ export type Activity = {
   endsAt: string | null;
   budgetUgx: number | null;
   status: ActivityStatus;
+  visibleToChurch?: boolean;
   createdBy: string | null;
   createdByName: string;
   decidedByName: string | null;
@@ -85,6 +86,16 @@ export type Performance = {
   reportsDue: number; reportsSubmitted: number; reportRate: number; openRequisitions: number; score: number | null;
 };
 
+export type TeamAssignment = {
+  id: string;
+  userId: string;
+  activityId: string;
+  duty: string;
+  reportingAt: string;
+  instructions: string;
+  response: 'PENDING' | 'CONFIRMED' | 'DECLINED';
+};
+
 export type DepartmentDetail = {
   phase3Ready: boolean;
   attendance: AttendanceSession[] | null;
@@ -96,7 +107,11 @@ export type DepartmentDetail = {
   me_id: string;
   phase2Ready: boolean;
   activities: Activity[] | null;
+  publishedActivities: Pick<Activity, 'id' | 'title' | 'description' | 'location' | 'startsAt' | 'endsAt'>[];
   announcements: Announcement[] | null;
+  assignments: TeamAssignment[] | null;
+  canSchedule: boolean;
+  joins: { requested: boolean; requests: { userId: string; name: string }[] } | null;
   department: Omit<DepartmentSummary, 'memberCount' | 'head' | 'myRole'>;
   myRole: DeptRole | null;
   can: Record<DeptPermission, boolean>;
