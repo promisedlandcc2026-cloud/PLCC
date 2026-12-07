@@ -319,6 +319,7 @@ type RosterRow = {
   identity: string;
   name: string;
   customTitle?: string;
+  hideRoleLabel?: boolean;
   isLocal: boolean;
   isSpeaking: boolean;
   isMuted: boolean;
@@ -490,6 +491,7 @@ const HuddleTile: React.FC<{
   onPassMod,
 }) => {
   const videoRef = useRef<HTMLVideoElement | null>(null);
+  const showModeratorLabel = showModBadge && !row.customTitle && !row.hideRoleLabel;
   const [menuOpen, setMenuOpen] = useState(false);
 
   useEffect(() => {
@@ -569,7 +571,7 @@ const HuddleTile: React.FC<{
           </div>
         )}
 
-        {showHostBadge || showModBadge ? (
+        {showHostBadge || showModeratorLabel ? (
           <span
             className={`absolute top-1.5 left-1.5 z-10 inline-flex items-center gap-0.5 text-[8px] font-black uppercase tracking-widest px-1.5 py-0.5 rounded ${
               showHostBadge ? 'bg-gold text-burgundy' : 'bg-burgundy/85 text-gold'
@@ -743,7 +745,7 @@ const HuddleTile: React.FC<{
                   Host
                 </span>
               ) : null}
-              {showModBadge ? (
+              {showModeratorLabel ? (
                 <span className="inline-flex items-center gap-0.5 text-[8px] font-black uppercase tracking-widest text-gold bg-burgundy/80 px-1.5 py-0.5 rounded">
                   <ShieldCheck size={10} aria-hidden /> Mod
                 </span>
@@ -1601,7 +1603,8 @@ const VoiceHuddle: React.FC<VoiceHuddleProps> = ({
         rows.push({
           identity,
           name,
-          customTitle: badge === 'Mr Developer' ? badge : undefined,
+          customTitle: badge === 'Mr. Developer' || badge === 'Mr Developer' ? 'Mr. Developer' : undefined,
+          hideRoleLabel: badge === 'hidden',
           isLocal,
           isSpeaking,
           isMuted,
