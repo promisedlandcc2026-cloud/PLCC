@@ -5,6 +5,7 @@ const fallback = await import('../api/_utils/huddleFallbackPass.ts');
 const { canAccessChannel, canAccessChannelSync, listAccessibleChannels } = access.default ?? access;
 const { signHuddleFallbackPass, verifyHuddleFallbackPass } = fallback.default ?? fallback;
 
+const intercessors = { id: 'intercessors', name: '# Intercessors', type: 'public', visibility: 'open', participants: ['member'] };
 const choir = { id: 'choir', name: 'Choir', type: 'public', visibility: 'open', participants: ['member'] };
 const prayer = { id: 'prayer', name: 'Morning Glory', type: 'public', visibility: 'open' };
 const dm = { id: 'dm', name: 'DM_member_other', type: 'private', visibility: 'dm', participants: ['member'] };
@@ -15,13 +16,25 @@ for (const userRole of ['MEMBER', 'FIRST_LADY', 'MINISTRY_LEADER', 'PENDING']) {
   assert.equal(canAccessChannelSync(choir, 'member', { isMember: true, userRole }), false, userRole);
 }
 
-function dbFor(userId, role, standing) {
+function dbFor(userId, role, standing, roster = false) {
   return {
     from(table) {
-      if (table === 'chat_channels') return { select: () => ({ order: async () => ({ data: [choir, prayer, dm] }) }) };
+      if (table === 'chat_channels') return { select: () => ({ order: async () => ({ data: [choir, prayer, dm, intercessors] }) }) };
       if (table === 'plcc_rights') return {
         select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: { ka_link_moderator: standing } }) }) }),
       };
+      if (table === 'department_members') {
+        const filters = [];
+        const query = {
+          select: () => query,
+          eq: (...args) => { filters.push(args); return query; },
+          limit: async () => {
+            assert.deepEqual(filters, [['user_id', userId], ['departments.slug', 'intercession'], ['departments.is_active', true]]);
+            return { data: roster ? [{}] : [] };
+          },
+        };
+        return query;
+      }
       assert.equal(table, 'chat_room_members');
       const rows = [{ channel_id: choir.id, user_id: userId, role }];
       const query = {
@@ -48,10 +61,16 @@ for (const [membership, standing, allowed] of [
 assert.equal(await canAccessChannel(prayer, 'member'), true);
 assert.equal(await canAccessChannel(dm, 'member'), true);
 
+assert.equal(await canAccessChannel(intercessors, 'member', { userRole: 'SUPER_ADMIN', supabase: dbFor('member', 'moderator', true) }), false);
+assert.equal(await canAccessChannel(intercessors, 'member', { userRole: 'MEMBER', supabase: dbFor('member', 'member', false, true) }), true);
+assert.equal(await canAccessChannel(intercessors, 'member', { userRole: 'GUEST', supabase: dbFor('member', 'member', false, true) }), false);
+assert.ok((await listAccessibleChannels(dbFor('member', 'member', false, true), 'member', 'MEMBER')).some(({ id }) => id === intercessors.id));
 const secret = 'test-secret';
 const pass = signHuddleFallbackPass({ userId: 'member', channelId: choir.id }, secret);
 assert.ok(verifyHuddleFallbackPass(pass, secret));
 const [payload] = pass.split('.');
 const oldSignature = createHmac('sha256', secret).update(payload).digest('base64url');
 assert.equal(verifyHuddleFallbackPass(`${payload}.${oldSignature}`, secret), null);
+const previousSignature = createHmac('sha256', secret).update('ka-link-channel-access:v2:').update(payload).digest('base64url');
+assert.equal(verifyHuddleFallbackPass(`${payload}.${previousSignature}`, secret), null);
 console.log('Ka Link Ministry listing, role checks, prayer access, DMs and saved-pass refresh passed.');

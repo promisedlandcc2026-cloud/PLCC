@@ -7,6 +7,7 @@
  * without touching the database. Same rules as normal joining: only rooms the member
  * can access; only people allowed to start a prayer room may open an empty one.
  */
+import { isIntercessorsRoom } from './kaLinkGatherings.js';
 import { signHuddleFallbackPass } from './huddleFallbackPass.js';
 import { decideKaLinkPrayerRoomStart, isKaLinkPrayerRoom, type KaLinkTeamRole } from './kaLinkTeam.js';
 
@@ -39,7 +40,7 @@ export function buildPrayerRoomPasses(opts: {
   for (const ch of opts.channels) {
     const id = String(ch?.id || '');
     const name = String(ch?.name || '');
-    if (!id || !isKaLinkPrayerRoom(name)) continue;
+    if (!id || isIntercessorsRoom(name) || !isKaLinkPrayerRoom(name)) continue;
     const pass = signHuddleFallbackPass(
       {
         userId: opts.userId,

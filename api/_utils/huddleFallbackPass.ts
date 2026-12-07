@@ -45,8 +45,8 @@ function fromB64url(value: string): Buffer {
 }
 
 function signPayload(payload: string, secret: string): string {
-  // Saved passes issued before the Ministry ACL changed must be refreshed.
-  return b64url(createHmac('sha256', secret).update('ka-link-channel-access:v2:').update(payload).digest());
+  // Refresh saved passes issued before the Intercessors room became roster-only.
+  return b64url(createHmac('sha256', secret).update('ka-link-channel-access:v3:').update(payload).digest());
 }
 
 export function signHuddleFallbackPass(

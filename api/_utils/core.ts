@@ -1,4 +1,4 @@
-import { isInviteOnlyPrayerChannel, isPrayerInviteHost } from './kaLinkGatherings.js';
+import { isIntercessorsRoom, isInviteOnlyPrayerChannel, isPrayerInviteHost } from './kaLinkGatherings.js';
 import { signupEmailProblem, saveSignupVerification } from './signupVerification.js';
 import { loadKaLinkProfileAvatars } from './kaLinkProfileAvatars.js';
 
@@ -136,6 +136,7 @@ import {
 import {
     CHAT_CHANNEL_CREATE_ROLES,
     canAccessChannel,
+    isIntercessionDepartmentMember,
     canCreateCommunityChannels,
     canDeleteCommunityChannelSync,
     canManageChannelMembers,
@@ -4668,7 +4669,8 @@ const handleCommunity = async (req: any, res: any) => {
     if (subResource === 'intercessors') {
         // Intercessors Prayer Watch: the Intercessor Channel's members (and the prayer team).
         const room = await findIntercessorsRoom(supabaseAdmin);
-        const allowed = await canOpenIntercessorList(supabaseAdmin, authUserId, authRole, room);
+        const inDepartment = Boolean(room) && await isIntercessionDepartmentMember(supabaseAdmin, authUserId, authRole);
+        const allowed = inDepartment || await canOpenIntercessorList(supabaseAdmin, authUserId, authRole, room);
         const canLead = allowed ? await canLeadIntercessors(supabaseAdmin, authUserId, authRole, room) : false;
         if (req.method === 'GET' && String(req.query.action || '') === 'access') {
             return res.status(200).json({
@@ -4677,7 +4679,7 @@ const handleCommunity = async (req: any, res: any) => {
                 canLead,
                 ministryName: room?.name || null,
                 setUp: !!room,
-                roomId: room?.id || null,
+                roomId: inDepartment ? room?.id || null : null,
             });
         }
         if (!allowed) {
@@ -4687,6 +4689,9 @@ const handleCommunity = async (req: any, res: any) => {
         if (req.method === 'POST' && String(req.body?.action || '') === 'join-room') {
             // Prayer team joining the call: add them to the private room so the Live Huddle lets them in.
             if (!room) return res.status(404).json({ error: 'There is no Intercessor Channel yet.' });
+            if (!inDepartment) {
+                return res.status(403).json({ error: 'This room is for members of the Intercession department.' });
+            }
             const { data: existing } = await supabaseAdmin
                 .from('chat_room_members')
                 .select('id')
@@ -5592,7 +5597,7 @@ const handleCommunity = async (req: any, res: any) => {
                         roomName: status.roomName,
                         canModerate,
                         channelCanModerate: Boolean(voiceDecision.canModerate),
-                        fallbackPass: signHuddleFallbackPass(
+                        fallbackPass: isIntercessorsRoom(gate.channel.name) ? null : signHuddleFallbackPass(
                             {
                                 userId: authUserId,
                                 channelId: cid,
@@ -6822,7 +6827,7 @@ const handleCommunity = async (req: any, res: any) => {
                         coHostIds: session.roles.coHostIds,
                         channelId: cid,
                         channelName: gate.channel.name || 'Channel',
-                        fallbackPass: signHuddleFallbackPass(
+                        fallbackPass: isIntercessorsRoom(gate.channel.name) ? null : signHuddleFallbackPass(
                             {
                                 userId: authUserId,
                                 channelId: cid,
