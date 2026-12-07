@@ -818,6 +818,12 @@ function wantMutedLabel(req: any): boolean {
     return req?.body?.muted !== false && req?.body?.unmute !== true;
 }
 
+const signupVerificationNeeded = (error: { code?: string; message?: string } | null | undefined) =>
+    error?.code === '23514' && error.message === 'Verification needed before approval.';
+
+const signupVerificationMessage =
+    'Verification needed before approval. Ask this person to sign in with the code sent to their email or phone, then approve them in PLCC ONE → Admit new members.';
+
 const handleUsers = async (req: any, res: any) => {
     const supabaseAdmin = getSupabaseAdmin();
     if (!supabaseAdmin) return res.status(503).json({ error: 'Supabase Admin not initialized' });
@@ -991,6 +997,9 @@ const handleUsers = async (req: any, res: any) => {
                 .select()
                 .single();
 
+            if (signupVerificationNeeded(error)) {
+                return res.status(409).json({ ok: false, error: signupVerificationMessage });
+            }
             if (error) {
                 console.error('[Vault API] User role update Error:', error);
                 throw error;
@@ -1197,6 +1206,9 @@ const handleUsers = async (req: any, res: any) => {
                 updatedUser = res.data;
                 error = res.error;
             }
+        }
+        if (signupVerificationNeeded(error)) {
+            return res.status(409).json({ ok: false, error: signupVerificationMessage });
         }
         if (error) throw error;
 
@@ -4635,7 +4647,7 @@ const handleCommunity = async (req: any, res: any) => {
                 .eq('role', 'PENDING')
                 .select('id, name')
                 .maybeSingle();
-            if (error?.code === '23514' && /Verification needed/.test(error.message)) return res.status(409).json({ ok: false, error: 'This applicant needs to verify an email address or phone number before approval.' });
+            if (signupVerificationNeeded(error)) return res.status(409).json({ ok: false, error: signupVerificationMessage });
             if (error) return res.status(500).json({ ok: false, error: 'Could not admit this person. Please try again.' });
             if (!updated) return res.status(409).json({ ok: false, error: 'This person was already admitted or is no longer waiting.' });
             forgetCachedAppUser(targetId);
