@@ -20,8 +20,9 @@ describe('Ka Link badges', () => {
   });
 
   it('customizes the Super Admin badge for the specified accounts', () => {
-    assert.equal(kaLinkBadge('SUPER_ADMIN', null, ' KSHEEVON@gmail.com '), null);
-    assert.equal(kaLinkBadge('SUPER_ADMIN', null, 'jerlessm@gmail.com'), 'Mr Developer');
+    assert.equal(kaLinkBadge('SUPER_ADMIN', null, ' KSHEEVON@gmail.com '), 'hidden');
+    assert.equal(kaLinkBadge('SUPER_ADMIN', null, 'jerlessm@gmail.com'), 'Mr. Developer');
+    assert.equal(kaLinkBadge('SUPER_ADMIN', 'Pastor', 'jerlessm@gmail.com'), 'Mr. Developer');
     assert.equal(kaLinkBadge('MEMBER', null, 'jerlessm@gmail.com'), null);
   });
 });
