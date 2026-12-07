@@ -411,8 +411,10 @@ const run = async () => {
   r = await call(users.head, 'POST', { action: 'announcement_post', id: DEPT, title: 'Rehearsal moved', body: 'Now at 5pm', pinned: true });
   assert.equal(r.status, 200);
   assert.ok(tables.user_notifications.length > before, 'members notified');
+  assert.equal(tables.department_announcements[0].public_announcement_id, undefined, 'posts stay private by default');
   r = await call(users.member, 'GET', { id: DEPT });
   assert.equal(r.body.announcements[0].title, 'Rehearsal moved');
+  assert.equal(r.body.announcements[0].isPublic, false);
   r = await call(users.outsider, 'GET', { id: DEPT });
   assert.equal(r.body.announcements, null, 'outsiders do not see announcements');
   r = await call(users.member, 'POST', { action: 'announcement_delete', id: DEPT, announcementId: tables.department_announcements[0].id });
@@ -420,6 +422,13 @@ const run = async () => {
   r = await call(users.head, 'POST', { action: 'announcement_delete', id: DEPT, announcementId: tables.department_announcements[0].id });
   assert.equal(r.status, 200);
   assert.ok(tables.department_audit.some((x) => x.action === 'activity.approved') && tables.department_audit.some((x) => x.action === 'announcement.deleted'));
+  r = await call(users.head, 'POST', { action: 'announcement_post', id: DEPT, title: 'Church update', audience: 'public' });
+  assert.equal(r.status, 403, 'a department poster without the Head role cannot publish');
+  r = await call(users.newbie, 'POST', { action: 'announcement_post', id: DEPT, title: 'Church update', audience: 'public' });
+  assert.equal(r.status, 200, 'the Head can publish');
+  assert.match(tables.department_announcements[0].public_announcement_id, /^[0-9a-f-]{36}$/);
+  r = await call(users.newbie, 'GET', { id: DEPT });
+  assert.equal(r.body.announcements[0].isPublic, true);
 
   // ---------- Phase 3: attendance, reports, requisitions ----------
   tables.department_attendance_sessions = [];

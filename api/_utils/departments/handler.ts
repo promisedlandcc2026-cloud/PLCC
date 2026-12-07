@@ -6,6 +6,7 @@
  *   POST /api/vault?resource=departments  { action, ... } → changes (all checked + audited)
  * Tables: supabase/migrations/plcc_departments.sql (server-only).
  */
+import { randomUUID } from 'node:crypto';
 import { getSupabaseAdmin, verifyAuth } from '../auth.js';
 import {
   DEPT_PERMISSIONS,
@@ -272,11 +273,11 @@ async function handleGet(req: any, res: any, admin: any, me: string, church: Ret
     }));
   }
   if (myRole || church.isOversight || church.isStructureAdmin) {
-    const { data: ann, error: annErr } = await admin.from('department_announcements').select('id, title, body, pinned, created_by, created_at').eq('department_id', id).order('created_at', { ascending: false }).limit(50);
+    const { data: ann, error: annErr } = await admin.from('department_announcements').select('*').eq('department_id', id).order('created_at', { ascending: false }).limit(50);
     if (annErr) phase2Ready = false;
     else {
       const annNames = await namesFor(admin, (ann || []).map((a: any) => a.created_by));
-      announcements = (ann || []).map((a: any) => ({ id: a.id, title: a.title, body: a.body || '', pinned: a.pinned === true, createdBy: a.created_by, createdByName: annNames.get(a.created_by)?.name || 'Someone', createdAt: a.created_at }));
+      announcements = (ann || []).map((a: any) => ({ id: a.id, title: a.title, body: a.body || '', pinned: a.pinned === true, isPublic: Boolean(a.public_announcement_id), createdBy: a.created_by, createdByName: annNames.get(a.created_by)?.name || 'Someone', createdAt: a.created_at }));
     }
   }
 
@@ -612,15 +613,24 @@ async function handlePost(req: any, res: any, admin: any, me: string, church: Re
   // ---- Phase 2: announcements ----
   if (action === 'announcement_post') {
     if (!perms['communication.post']) return res.status(403).json({ ok: false, error: 'You cannot post announcements in this department.' });
+    const isPublic = body.audience === 'public';
+    if (isPublic && myRole !== 'HEAD') return res.status(403).json({ ok: false, error: 'Only the department Head can post publicly.' });
+    if (isPublic && dept.is_active === false) return res.status(400).json({ ok: false, error: 'This department is archived.' });
     const parsed = parseAnnouncement(body);
     if ('error' in parsed) return res.status(400).json({ ok: false, error: parsed.error });
     const v = parsed.value;
-    const { data: created, error } = await admin.from('department_announcements').insert({ department_id: id, title: v.title, body: v.body, pinned: v.pinned, created_by: me }).select('id').single();
+    const { data: created, error } = await admin.from('department_announcements').insert({
+      department_id: id, title: v.title, body: v.body, pinned: v.pinned, created_by: me,
+      ...(isPublic ? { public_announcement_id: randomUUID() } : {}),
+    }).select('id').single();
     if (error) {
       if (isMissingTable(error)) return res.status(503).json({ ok: false, setupNeeded: true, error: PHASE2_MSG });
+      if (isPublic && ['42703', 'PGRST204'].includes(error.code) && error.message.includes('public_announcement_id')) {
+        return res.status(503).json({ ok: false, setupNeeded: true, error: 'Public announcements need the database update before they can be posted.' });
+      }
       throw error;
     }
-    await audit(admin, id, me, 'announcement.posted', { announcementId: created.id, title: v.title });
+    await audit(admin, id, me, 'announcement.posted', { announcementId: created.id, title: v.title, audience: isPublic ? 'public' : 'department' });
     await notifyMany(admin, await deptMemberIds(admin, id), me, { title: `${dept.name}: ${v.title}`, body: v.body.slice(0, 160), link: link('communication'), sourceId: created.id });
     return res.status(200).json({ ok: true, id: created.id });
   }
