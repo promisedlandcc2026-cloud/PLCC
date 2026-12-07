@@ -318,6 +318,7 @@ function isDailyHandMessage(data: unknown): data is {
 type RosterRow = {
   identity: string;
   name: string;
+  customTitle?: string;
   isLocal: boolean;
   isSpeaking: boolean;
   isMuted: boolean;
@@ -599,6 +600,7 @@ const HuddleTile: React.FC<{
             {row.name}
             {row.isLocal && row.name !== 'You' ? ' (you)' : ''}
           </p>
+          {row.customTitle ? <p className="text-[9px] font-semibold text-gold">{row.customTitle}</p> : null}
           <div className="mt-0.5 flex items-center gap-1.5">
             {row.isMuted ? (
               <MicOff size={11} className="shrink-0 text-red-300" aria-label="Muted" />
@@ -733,6 +735,9 @@ const HuddleTile: React.FC<{
                 {row.name}
                 {row.isLocal && row.name !== 'You' ? ' (you)' : ''}
               </span>
+              {row.customTitle ? (
+                <span className="text-[9px] font-semibold text-gold">{row.customTitle}</span>
+              ) : null}
               {showHostBadge ? (
                 <span className="inline-flex items-center gap-0.5 text-[8px] font-black uppercase tracking-widest text-burgundy bg-gold px-1.5 py-0.5 rounded">
                   Host
@@ -1583,7 +1588,8 @@ const VoiceHuddle: React.FC<VoiceHuddleProps> = ({
         isMuted: boolean,
         cameraEnabled: boolean,
         sharing: boolean,
-        metadata: string | null | undefined
+        metadata: string | null | undefined,
+        badge: string | undefined
       ) => {
         const hand = parseHandRaiseMetadata(metadata);
         const isHost = Boolean(roles.hostId && roles.hostId === identity);
@@ -1595,6 +1601,7 @@ const VoiceHuddle: React.FC<VoiceHuddleProps> = ({
         rows.push({
           identity,
           name,
+          customTitle: badge === 'Mr Developer' ? badge : undefined,
           isLocal,
           isSpeaking,
           isMuted,
@@ -1628,7 +1635,8 @@ const VoiceHuddle: React.FC<VoiceHuddleProps> = ({
           !micPub || micPub.isMuted || !local.isMicrophoneEnabled,
           Boolean(local.isCameraEnabled && camPub && !camPub.isMuted),
           localParticipantHasScreenShare(local),
-          local.metadata
+          local.metadata,
+          local.attributes['plcc.badge']
         );
       }
       room.remoteParticipants.forEach((p: RemoteParticipant) => {
@@ -1642,7 +1650,8 @@ const VoiceHuddle: React.FC<VoiceHuddleProps> = ({
           Boolean(micPub?.isMuted) || !p.isMicrophoneEnabled,
           Boolean(p.isCameraEnabled && camPub && !camPub.isMuted && camPub.track),
           remoteParticipantHasScreenShare(p),
-          p.metadata
+          p.metadata,
+          p.attributes['plcc.badge']
         );
       });
 
@@ -2130,6 +2139,7 @@ const VoiceHuddle: React.FC<VoiceHuddleProps> = ({
           onChange();
         })
         .on(RoomEvent.ParticipantMetadataChanged, onChange)
+        .on(RoomEvent.ParticipantAttributesChanged, onChange)
         .on(RoomEvent.RoomMetadataChanged, onRoomMetadata)
         .on(RoomEvent.ActiveSpeakersChanged, onChange)
         .on(RoomEvent.TrackMuted, (pub: TrackPublication, participant: RemoteParticipant | typeof room.localParticipant) => {
