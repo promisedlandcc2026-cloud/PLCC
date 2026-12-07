@@ -193,7 +193,7 @@ const AwcOneLauncherPage: React.FC = () => {
     : [JORDAN, TRIBES, ...sanctumTile, FIRSTFRUITS, ...(canCanaan ? [{ ...CANAAN, tags: 'My church account' }] : [])];
 
   const quick: QuickAction[] = [
-    { label: 'From the Shepherds’ Desk', Icon: Church, run: () => window.open(CHURCH_LEADERSHIP_URL, '_blank', 'noopener') },
+    { label: 'Pastor & Apostle', Icon: Church, run: () => window.open(CHURCH_LEADERSHIP_URL, '_blank', 'noopener') },
     ...(can('/events/overview') ? [{ label: 'View Calendar', Icon: CalendarDays, run: () => go('/events/overview') }] : []),
     ...(can('/community/prayer-wall') ? [{ label: 'Prayer Wall', Icon: Heart, run: () => go('/community/prayer-wall') }] : []),
     ...(canAdmit || role === Role.SUPER_ADMIN ? [{ label: 'Admit new members', Icon: UserPlus, run: () => navigate('/admit-members') }] : []),
@@ -260,13 +260,13 @@ const AwcOneLauncherPage: React.FC = () => {
           {note ? (
             <p role="alert" className="text-center text-sm font-bold text-red-700">{note}</p>
           ) : null}
+          <PlccQuickActions actions={quick} />
           <PlccHelpCard onOpen={() => void openHelp()} busy={helpBusy} />
           <BibleFeature href={BIBLE_URL} />
           <button type="button" onClick={() => void open('chat', '/bible?share=call')}
             className="mt-2 min-h-11 rounded-full px-4 text-sm font-bold text-[#16422d] underline">
             Open Bible and share to a live Ka Link
           </button>
-          <PlccQuickActions actions={quick} />
           <PlccHomeExtras enabled={isAuthenticated} />
         </main>
         </>}
