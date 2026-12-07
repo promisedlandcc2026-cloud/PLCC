@@ -15,7 +15,7 @@ export default function Announcements({ data, onSave }: { data: DepartmentDetail
   const [busy, setBusy] = useState('');
   const [err, setErr] = useState('');
   const mayModerate = can['members.manage'] || me.isOversight || me.isStructureAdmin;
-  const mayPublish = data.myRole === 'HEAD';
+  const mayPublish = data.myRole === 'HEAD' || me.isFullRights === true;
 
   // Dec 4: "Announce it" tapped on an activity fills in this form, ready to post.
   const nav = useDeptNav();
@@ -88,7 +88,7 @@ export default function Announcements({ data, onSave }: { data: DepartmentDetail
             <label className="mt-3 block text-sm font-bold text-gray-600">
               Audience
               <select value={audience} onChange={(e) => setAudience(e.target.value === 'public' ? 'public' : 'department')} className="mt-1 block min-h-[44px] w-full rounded-xl border border-gray-200 bg-white px-3">
-                <option value="department">Department only</option>
+                <option value="department">Department team only</option>
                 <option value="public">Public · Canaan and Tribes Announcements</option>
               </select>
             </label>
@@ -118,7 +118,9 @@ export default function Announcements({ data, onSave }: { data: DepartmentDetail
                   <span className="h-10 w-10 shrink-0 rounded-xl flex items-center justify-center" style={{ background: `${d.color}14`, color: d.color }}>{a.pinned ? <Pin size={18} aria-hidden /> : <Megaphone size={18} aria-hidden />}</span>
                   <div className="flex-1 min-w-0">
                     <p className="font-black text-[#0d1a14]">{a.title}</p>
-                    {a.isPublic ? <p className="text-xs font-semibold text-emerald-700">Public · Canaan and Tribes</p> : null}
+                    <p className={`text-xs font-semibold ${a.isPublic ? 'text-emerald-700' : 'text-gray-500'}`}>
+                      {a.isPublic ? 'Public · Canaan and Tribes' : 'Department team only'}
+                    </p>
                     <p className="text-xs text-gray-400">{a.createdByName} · {new Date(a.createdAt).toLocaleString('en-GB', { timeZone: 'Africa/Kampala', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}{a.pinned ? ' · Pinned' : ''}</p>
                     {a.body ? <p className="mt-2 text-sm text-gray-700 whitespace-pre-line">{a.body}</p> : null}
                   </div>
