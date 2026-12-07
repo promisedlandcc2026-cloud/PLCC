@@ -6785,7 +6785,7 @@ const handleCommunity = async (req: any, res: any) => {
                         roomAdmin,
                         allowMicrophone,
                         kaLinkTeam: kaStart.teamRole,
-                        badge: kaLinkBadge(authRole, (auth.user as any)?.title),
+                        badge: kaLinkBadge(authRole, (auth.user as any)?.title, auth.user.email),
                     });
                     if (entry.mode === 'start') {
                         await logHuddleAudit({
