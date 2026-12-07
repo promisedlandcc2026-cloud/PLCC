@@ -5,7 +5,7 @@
  */
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { fetchChannel, isRestrictedMinistryChannel, normalizeVisibility } from './communityChatSecurity.js';
-import { isInviteOnlyPrayerChannel, isPrayerInviteHost } from './kaLinkGatherings.js';
+import { isIntercessorsRoom, isInviteOnlyPrayerChannel, isPrayerInviteHost } from './kaLinkGatherings.js';
 import { getLiveKitServerConfig, isVoiceRoomFull, listVoiceHuddleStatusesForChannels } from './livekitVoice.js';
 import { countDailyRoomParticipantsForChannels, getDailyApiKey } from './dailyVoice.js';
 import { mergeDailyIntoHuddleStatuses } from './huddleProvider.js';
@@ -79,7 +79,7 @@ export async function handleLobbyGuest(req: any, res: any, supabase: SupabaseCli
         error: check === 'expired' ? 'This invite link has expired. Ask the person who sent it for a new one.' : 'This invite link is not valid. Ask for a new one.',
       });
     }
-    if (!channel || isRestrictedMinistryChannel(channel) || normalizeVisibility(channel) === 'dm' ||
+    if (!channel || isIntercessorsRoom(channel.name) || isRestrictedMinistryChannel(channel) || normalizeVisibility(channel) === 'dm' ||
         (usingGuestLobby && (prayerRoom || normalizeVisibility(channel) !== 'open' || !guestGatheringKey(channel.name)))) {
       return res.status(404).json({ ok: false, error: 'This prayer room was not found.' });
     }
@@ -143,7 +143,7 @@ export async function handleLobbyGuest(req: any, res: any, supabase: SupabaseCli
   if (row.status !== 'admitted') return res.status(200).json({ ok: true, status: row.status });
 
   const channel = await fetchChannel(supabase, row.channel_id);
-  if (!channel || isRestrictedMinistryChannel(channel)) return res.status(200).json({ ok: true, status: 'left' });
+  if (!channel || isIntercessorsRoom(channel.name) || isRestrictedMinistryChannel(channel)) return res.status(200).json({ ok: true, status: 'left' });
 
   const lk = getLiveKitServerConfig();
   if (!lk) return res.status(503).json({ ok: false, error: 'The prayer room is not available right now.' });
@@ -173,12 +173,16 @@ export async function handleLobbyModerator(
   const body = req.body || {};
   const channelId = String(body.channelId || req.query?.channelId || '').trim();
   if (!UUID_RE.test(channelId)) return res.status(400).json({ ok: false, error: 'channelId is required' });
+  const targetChannel = await fetchChannel(supabase, channelId);
+  if (isIntercessorsRoom(targetChannel?.name)) {
+    return res.status(403).json({ ok: false, error: 'This room is for the Intercession department. Guest entry is disabled.' });
+  }
   const gate = await ctx.assertModerator(channelId);
   if (gate.ok === false) return res.status(gate.status).json({ ok: false, error: gate.error });
 
   if (chatType === 'ka-link-lobby-invite') {
     const channel = await fetchChannel(supabase, channelId);
-    if (!channel || isRestrictedMinistryChannel(channel)) {
+    if (!channel || isIntercessorsRoom(channel.name) || isRestrictedMinistryChannel(channel)) {
       return res.status(403).json({ ok: false, error: 'Guest invitations are for prayer gatherings.' });
     }
     const prayerRoom = isInviteOnlyPrayerChannel(channel.name);

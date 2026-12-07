@@ -13,6 +13,11 @@ export function guestGatheringKey(roomName: unknown): string | null {
 
 
 /** The built-in Prayer tab channels use invitations, including Intercessors. */
+export function isIntercessorsRoom(name: unknown): boolean {
+  const normalized = String(name ?? '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+  return /^(?:the )?intercessors?(?: prayer)?(?: room| channel)?$/.test(normalized);
+}
+
 export function isInviteOnlyPrayerChannel(name: unknown): boolean {
   const room = String(name ?? '');
   return !room.startsWith('DM_') && (guestGatheringKey(room) !== null || /intercess/i.test(room));

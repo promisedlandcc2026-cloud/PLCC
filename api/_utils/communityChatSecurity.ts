@@ -6,7 +6,7 @@
  * Phase 2A invariants preserved: never trust client user_id; leadership never open.
  */
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { guestGatheringKey, isInviteOnlyPrayerChannel, isPrayerInviteHost } from './kaLinkGatherings.js';
+import { guestGatheringKey, isIntercessorsRoom, isInviteOnlyPrayerChannel, isPrayerInviteHost } from './kaLinkGatherings.js';
 import { fetchPlccRights } from './plccRights.js';
 import { courtesyName } from '../../lib/courtesyName.js';
 
@@ -73,7 +73,8 @@ export function asParticipantIds(participants: unknown): string[] {
 }
 
 export function normalizeVisibility(channel: ChatChannelRow | null | undefined): string {
-  // Prayer tab rooms are open to every signed-in member, even if an older row says private.
+  if (channel && channel.visibility !== 'dm' && isIntercessorsRoom(channel.name)) return 'private';
+  // Other Prayer tab rooms are open to every signed-in member, even if an older row says private.
   if (channel && channel.visibility !== 'dm' && isInviteOnlyPrayerChannel(channel.name)) return 'open';
   const v = String(channel?.visibility || '').toLowerCase().trim();
   if (v) return v;
@@ -183,17 +184,35 @@ export async function isRoomMember(
  * Leadership is NEVER treated as open.
  * Private is NEVER treated as open — membership only.
  */
+/** Only the active Canaan Intercession department roster grants room entry. */
+export async function isIntercessionDepartmentMember(supabase: SupabaseClient, userId: string, role?: string | null): Promise<boolean> {
+  if (!userId || ['PENDING', 'GUEST', 'KIOSK'].includes(String(role || '').toUpperCase())) return false;
+  const { data, error } = await supabase.from('department_members')
+    .select('departments!inner(slug, is_active)')
+    .eq('user_id', userId)
+    .eq('departments.slug', 'intercession')
+    .eq('departments.is_active', true)
+    .limit(1);
+  return !error && Boolean(data?.length);
+}
+
+function requiresIntercessionRoster(channel: ChatChannelRow): boolean {
+  return !isDmChannel(channel) && isIntercessorsRoom(channel.name);
+}
+
 export function canAccessChannelSync(
   channel: ChatChannelRow | null | undefined,
   userId: string,
   opts?: {
     isMember?: boolean;
+    isIntercessor?: boolean;
     membershipRole?: string | null;
     standingModerator?: boolean;
     userRole?: string | null;
   }
 ): boolean {
   if (!channel || !userId) return false;
+  if (requiresIntercessionRoster(channel)) return opts?.isIntercessor === true;
 
   if (isRestrictedMinistryChannel(channel)) {
     return hasMinistryAccess(opts?.userRole, opts?.membershipRole, opts?.standingModerator);
@@ -238,6 +257,9 @@ export async function canAccessChannel(
   opts?: { supabase?: SupabaseClient; userRole?: string | null }
 ): Promise<boolean> {
   if (!channel || !userId) return false;
+  if (requiresIntercessionRoster(channel)) {
+    return opts?.supabase ? isIntercessionDepartmentMember(opts.supabase, userId, opts.userRole) : false;
+  }
 
   if (isRestrictedMinistryChannel(channel)) {
     if (hasMinistryAccess(opts?.userRole)) return true;
@@ -311,7 +333,11 @@ export async function listAccessibleChannels(
     .order('created_at', { ascending: true });
   if (error || !channels) return [];
 
-  return (channels as ChatChannelRow[]).filter((c) => {
+  const channelRows = channels as ChatChannelRow[];
+  const isIntercessor = channelRows.some(requiresIntercessionRoster)
+    ? await isIntercessionDepartmentMember(supabase, userId, userRole)
+    : false;
+  return channelRows.filter((c) => {
     const vis = normalizeVisibility(c);
     if (vis === 'dm' || (String(c.type) === 'private' && String(c.name || '').startsWith('DM_'))) {
       return false;
@@ -319,7 +345,7 @@ export async function listAccessibleChannels(
     const isMember =
       memberships.has(c.id) || asParticipantIds(c.participants).includes(userId);
     return canAccessChannelSync(c, userId, {
-      isMember, userRole, membershipRole: memberships.get(c.id), standingModerator: rights?.kaLinkModerator,
+      isMember, isIntercessor, userRole, membershipRole: memberships.get(c.id), standingModerator: rights?.kaLinkModerator,
     });
   });
 }
