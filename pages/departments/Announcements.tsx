@@ -11,9 +11,11 @@ export default function Announcements({ data, onSave }: { data: DepartmentDetail
   const [title, setTitle] = useState('');
   const [body, setBody] = useState('');
   const [pinned, setPinned] = useState(false);
+  const [audience, setAudience] = useState<'department' | 'public'>('department');
   const [busy, setBusy] = useState('');
   const [err, setErr] = useState('');
   const mayModerate = can['members.manage'] || me.isOversight || me.isStructureAdmin;
+  const mayPublish = data.myRole === 'HEAD';
 
   // Dec 4: "Announce it" tapped on an activity fills in this form, ready to post.
   const nav = useDeptNav();
@@ -69,13 +71,28 @@ export default function Announcements({ data, onSave }: { data: DepartmentDetail
         <form
           onSubmit={async (e) => {
             e.preventDefault();
-            if (await run('post', { action: 'announcement_post', title, body, pinned }, 'Posted')) { setTitle(''); setBody(''); setPinned(false); }
+            const selectedAudience = mayPublish ? audience : 'department';
+            if (await run('post', { action: 'announcement_post', title, body, pinned, audience: selectedAudience }, 'Posted')) {
+              setTitle('');
+              setBody('');
+              setPinned(false);
+              setAudience('department');
+            }
           }}
           className="rounded-3xl border border-gray-100 bg-white p-4 shadow-[0_1px_2px_rgba(13,26,20,0.04)]"
         >
           <p className="mb-2 text-xs font-black uppercase tracking-wider text-gray-400">New announcement</p>
           <input ref={titleRef} required minLength={2} maxLength={120} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Title" className="w-full min-h-[48px] rounded-xl border border-gray-200 px-3 text-base font-bold" />
           <textarea maxLength={2000} rows={3} value={body} onChange={(e) => setBody(e.target.value)} placeholder="Write your message" className="mt-2 w-full rounded-xl border border-gray-200 p-3 text-base" />
+          {mayPublish ? (
+            <label className="mt-3 block text-sm font-bold text-gray-600">
+              Audience
+              <select value={audience} onChange={(e) => setAudience(e.target.value === 'public' ? 'public' : 'department')} className="mt-1 block min-h-[44px] w-full rounded-xl border border-gray-200 bg-white px-3">
+                <option value="department">Department only</option>
+                <option value="public">Public · Canaan and Tribes Announcements</option>
+              </select>
+            </label>
+          ) : null}
           <div className="mt-2 flex items-center justify-between gap-3">
             <label className="flex items-center gap-2 text-sm font-bold text-gray-600 min-h-[40px]">
               <input type="checkbox" checked={pinned} onChange={(e) => setPinned(e.target.checked)} className="h-5 w-5 rounded" /> Pin to top
@@ -101,6 +118,7 @@ export default function Announcements({ data, onSave }: { data: DepartmentDetail
                   <span className="h-10 w-10 shrink-0 rounded-xl flex items-center justify-center" style={{ background: `${d.color}14`, color: d.color }}>{a.pinned ? <Pin size={18} aria-hidden /> : <Megaphone size={18} aria-hidden />}</span>
                   <div className="flex-1 min-w-0">
                     <p className="font-black text-[#0d1a14]">{a.title}</p>
+                    {a.isPublic ? <p className="text-xs font-semibold text-emerald-700">Public · Canaan and Tribes</p> : null}
                     <p className="text-xs text-gray-400">{a.createdByName} · {new Date(a.createdAt).toLocaleString('en-GB', { timeZone: 'Africa/Kampala', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}{a.pinned ? ' · Pinned' : ''}</p>
                     {a.body ? <p className="mt-2 text-sm text-gray-700 whitespace-pre-line">{a.body}</p> : null}
                   </div>
