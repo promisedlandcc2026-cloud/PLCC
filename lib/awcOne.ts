@@ -37,6 +37,7 @@ export const CONNECT_ORIGIN = tribesOrigin();
 /** The church website (Bible reader, sermons, events). */
 export const SITE_ORIGIN = siteOrigin();
 export const BIBLE_URL = `${SITE_ORIGIN}/bible`;
+export const CHURCH_LEADERSHIP_URL = `${SITE_ORIGIN}/leadership`;
 export const CHAT_ORIGIN = kaLinkOrigin();
 
 /**

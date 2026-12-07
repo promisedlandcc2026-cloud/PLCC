@@ -1,6 +1,6 @@
 import React from 'react';
 import { useNavigate } from 'react-router-dom';
-import { BIBLE_URL } from '../../lib/awcOne';
+import { BIBLE_URL, CHURCH_LEADERSHIP_URL } from '../../lib/awcOne';
 import {
   QrCode,
   Video,
@@ -10,9 +10,18 @@ import {
   Users,
   BookOpen,
   Clapperboard,
+  Church,
 } from 'lucide-react';
 
 const ACTIONS = [
+  {
+    label: 'From the Shepherds’ Desk',
+    hint: 'Meet our Pastor & Apostle',
+    path: '/leadership',
+    href: CHURCH_LEADERSHIP_URL,
+    icon: Church,
+    tone: 'bg-white text-burgundy border-gray-100',
+  },
   {
     label: 'Check In',
     hint: 'Children & family',
