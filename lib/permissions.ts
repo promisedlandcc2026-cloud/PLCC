@@ -204,6 +204,7 @@ export const PATH_PERMISSIONS: Record<string, Role[]> = {
   // Everyday menu (open to everyone)
   '/dashboard': ALL_APP_ROLES,
   '/launcher': ALL_APP_ROLES,
+  '/get-involved': ALL_APP_ROLES,
   '/members': PEOPLE_ROSTER_ROLES,
   '/households': PEOPLE_ROSTER_ROLES,
   '/family': ALL_APP_ROLES,

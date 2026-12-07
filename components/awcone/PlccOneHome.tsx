@@ -116,6 +116,13 @@ const SidebarBrand: React.FC = () => (
   </div>
 );
 
+const SidebarTree = ({ className }: { className: string }) => (
+  <div className={`relative shrink-0 overflow-hidden ${className}`} aria-hidden>
+    <img src="/images/church-programs/sidebar-tree.webp" alt="" className="h-full w-full object-cover object-bottom" />
+    <div className="absolute inset-0 bg-gradient-to-b from-[#082b20] via-transparent to-transparent" />
+  </div>
+);
+
 export const PlccSidebar: React.FC<{ items: NavItem[] }> = ({ items }) => (
   <aside
     className="hidden lg:flex flex-col w-[264px] shrink-0 h-screen sticky top-0 overflow-hidden text-white"
@@ -132,15 +139,7 @@ export const PlccSidebar: React.FC<{ items: NavItem[] }> = ({ items }) => (
       <Globe2 size={18} aria-hidden /> A Worldwide Church
     </p>
     <div className="flex-1 min-h-6" />
-    {/* Decorative band: hidden on short screens so it never covers the menu. */}
-    <div className="relative h-40 shrink-0 [@media(max-height:720px)]:hidden" aria-hidden>
-      <div
-        className="absolute -left-10 -right-10 bottom-0 h-44 origin-bottom-left -skew-y-12"
-        style={{ borderTop: `4px solid ${PLCC_GOLD}` }}
-      >
-        <KenteBand className="absolute inset-0" />
-      </div>
-    </div>
+    <SidebarTree className="h-[clamp(100px,28vh,330px)] [@media(max-height:720px)]:hidden" />
   </aside>
 );
 
@@ -192,7 +191,7 @@ export const PlccMobileDrawer: React.FC<{ open: boolean; onClose: () => void; it
           <Globe2 size={18} aria-hidden /> A Worldwide Church
         </p>
         <div className="flex-1" />
-        <KenteBand className="h-16 shrink-0" style={{ borderTop: `4px solid ${PLCC_GOLD}` }} />
+        <SidebarTree className="h-[clamp(80px,22vh,235px)] [@media(max-height:700px)]:hidden" />
       </div>
     </div>
   );

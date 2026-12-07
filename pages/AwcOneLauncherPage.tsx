@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { useNav } from '../lib/NavContext';
 import { Section } from '../types';
 import { BIBLE_URL, SANCTUM_URL, returnFromKaLinkWorkspace, firstNameOf, shepherdAssistUrl, signedInAppUrl, takePendingApp, type AwcOneAppId } from '../lib/awcOne';
@@ -11,7 +11,7 @@ import { openReport } from '../lib/report';
 import { ReportHost } from '../components/common/ReportModal';
 import { PLCC_CREAM, PlccFooter } from '../components/awcone/PlccOneShell';
 import { hasPermission } from '../lib/permissions';
-import { PlccPrograms } from '../components/awcone/PlccPrograms';
+import { INVOLVED_PATH, PlccPrograms } from '../components/awcone/PlccPrograms';
 import { PlccHomeExtras } from '../components/awcone/PlccHomeExtras';
 import {
   BibleFeature,
@@ -50,8 +50,11 @@ const MEMBER_ROLES = new Set<string>([
  * place; the others open signed in through the one sign-on handoff.
  */
 const AwcOneLauncherPage: React.FC = () => {
-  const { userName, userRole, isAuthenticated, setActiveSection, logout } = useNav();
+  const { userName, userEmail, userRole, isAuthenticated, setActiveSection, logout } = useNav();
   const navigate = useNavigate();
+  const { pathname } = useLocation();
+  const inPrograms = pathname === INVOLVED_PATH || pathname.startsWith(`${INVOLVED_PATH}/`);
+  useEffect(() => { window.scrollTo(0, 0); }, [pathname]);
   const [busyId, setBusyId] = useState<AwcOneAppId | null>(null);
   const [note, setNote] = useState('');
   const [helpBusy, setHelpBusy] = useState(false);
@@ -202,6 +205,7 @@ const AwcOneLauncherPage: React.FC = () => {
     ...[JORDAN, TRIBES, ...sanctumTile, FIRSTFRUITS]
       .map((a) => ({ label: a.name, hint: a.soon ? `${a.tags} • Coming soon` : a.tags, run: () => void open(a.id) })),
     ...(canCanaan ? [{ label: 'Canaan', hint: 'Church administration', run: () => go('/dashboard') }] : []),
+    { label: 'Get Involved', hint: 'Sponsorship, building project, and church activities', run: () => go(INVOLVED_PATH) },
     ...quick.map((q) => ({ label: q.label, hint: 'Quick action', run: q.run })),
     { label: 'Bible', hint: 'Read the Word in Luganda, Kiswahili, English and more', run: () => window.open(BIBLE_URL, '_blank', 'noopener') },
     ...(can('/giving') ? [{ label: 'Giving', hint: 'Give and tithe: MTN, Airtel, Sendwave', run: () => go('/giving') }] : []),
@@ -211,12 +215,10 @@ const AwcOneLauncherPage: React.FC = () => {
     ...(can('/help/member-setup') ? [{ label: 'Help', hint: 'Member setup and how-to videos', run: () => go('/help/member-setup') }] : []),
   ];
 
-  const goToPrograms = () => document.getElementById('church-programs')?.scrollIntoView();
-
   const sideNav: NavItem[] = [
-    { label: 'Home', Icon: Home, active: true, onClick: () => window.scrollTo({ top: 0, behavior: 'smooth' }) },
+    { label: 'Home', Icon: Home, active: !inPrograms, onClick: () => inPrograms ? go('/launcher') : window.scrollTo({ top: 0, behavior: 'smooth' }) },
     { label: 'Community', Icon: Users, onClick: () => void open('connect') },
-    { label: 'Church Programs', Icon: HandHeart, onClick: goToPrograms },
+    { label: 'Get Involved', Icon: HandHeart, active: inPrograms, onClick: () => go(INVOLVED_PATH) },
     // Live prayer happens in Ka Link's Live Huddles; PLCC Sanctum is the overflow room (its own tile).
     { label: 'Live prayer', Icon: Globe2, onClick: () => void open('chat', '/live') },
     { label: 'Bible', Icon: BookOpen, onClick: () => window.open(BIBLE_URL, '_blank', 'noopener') },
@@ -237,6 +239,9 @@ const AwcOneLauncherPage: React.FC = () => {
       <div className="flex-1 min-w-0 flex flex-col min-h-screen">
         <PlccMobileBar name={displayName} onMenu={() => setMenuOpen(true)} onSignOut={logout} />
         <PlccDesktopBar name={displayName} items={searchItems} onSignOut={logout} />
+        {inPrograms ? (
+          <PlccPrograms pathname={pathname} name={userName} email={userEmail} canViewCalendar={can('/events/overview')} onCommunity={() => void open('connect')} />
+        ) : <>
         <PlccHero />
         <main className="relative z-10 flex-1 mx-auto w-full max-w-[1180px] 2xl:max-w-[1320px] px-4 sm:px-8 lg:px-10 pt-4 pb-8 sm:pt-6 space-y-5">
           <div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1.42fr)_minmax(0,1fr)] xl:items-stretch">
@@ -254,7 +259,6 @@ const AwcOneLauncherPage: React.FC = () => {
           {note ? (
             <p role="alert" className="text-center text-sm font-bold text-red-700">{note}</p>
           ) : null}
-          <PlccPrograms canViewCalendar={can('/events/overview')} />
           <PlccHelpCard onOpen={() => void openHelp()} busy={helpBusy} />
           <BibleFeature href={BIBLE_URL} />
           <button type="button" onClick={() => void open('chat', '/bible?share=call')}
@@ -264,6 +268,8 @@ const AwcOneLauncherPage: React.FC = () => {
           <PlccQuickActions actions={quick} />
           <PlccHomeExtras enabled={isAuthenticated} />
         </main>
+        </>}
+        {inPrograms && note && <p role="alert" className="px-4 pb-4 text-center text-sm font-bold text-red-700">{note}</p>}
         <PlccFooter onSignOut={logout} />
       </div>
       <ReportHost />

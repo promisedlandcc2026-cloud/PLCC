@@ -121,6 +121,7 @@ import ConsentManagement from './pages/admin/ConsentManagement';
 import SettingsHub from './pages/settings/SettingsHub';
 import ContactChurchPage from './pages/community/ContactChurch';
 import LoginPortal from './pages/auth/LoginPortal';
+import { INVOLVED_PATH, PROGRAM_PATHS } from './components/awcone/PlccPrograms';
 import AwcOneLauncherPage from './pages/AwcOneLauncherPage';
 import OnboardingProcess from './pages/auth/OnboardingProcess';
 import Farewell from './pages/auth/Farewell';
@@ -689,6 +690,9 @@ const App: React.FC = () => {
           {/* PLCC ONE launcher is the front door; the Vault dashboard lives at /dashboard */}
           <Route path="/" element={<ProtectedRoute><AwcOneLauncherPage /></ProtectedRoute>} />
           <Route path="/launcher" element={<ProtectedRoute><AwcOneLauncherPage /></ProtectedRoute>} />
+          {[INVOLVED_PATH, ...PROGRAM_PATHS].map((path) => (
+            <Route key={path} path={path} element={<ProtectedRoute><AwcOneLauncherPage /></ProtectedRoute>} />
+          ))}
           <Route path="/dashboard" element={<ProtectedRoute><AppShell><DashboardPage /></AppShell></ProtectedRoute>} />
           <Route path="/pastors-office" element={<ProtectedRoute><AppShell><OfficeHome /></AppShell></ProtectedRoute>} />
           {/* The old More page: everything moved into the menu (Admin, Ka Link tools, Settings tabs). */}
