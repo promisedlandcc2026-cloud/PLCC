@@ -11,6 +11,7 @@ import { openReport } from '../lib/report';
 import { ReportHost } from '../components/common/ReportModal';
 import { PLCC_CREAM, PlccFooter } from '../components/awcone/PlccOneShell';
 import { hasPermission } from '../lib/permissions';
+import { PlccPrograms } from '../components/awcone/PlccPrograms';
 import { PlccHomeExtras } from '../components/awcone/PlccHomeExtras';
 import {
   BibleFeature,
@@ -210,9 +211,12 @@ const AwcOneLauncherPage: React.FC = () => {
     ...(can('/help/member-setup') ? [{ label: 'Help', hint: 'Member setup and how-to videos', run: () => go('/help/member-setup') }] : []),
   ];
 
+  const goToPrograms = () => document.getElementById('church-programs')?.scrollIntoView();
+
   const sideNav: NavItem[] = [
     { label: 'Home', Icon: Home, active: true, onClick: () => window.scrollTo({ top: 0, behavior: 'smooth' }) },
     { label: 'Community', Icon: Users, onClick: () => void open('connect') },
+    { label: 'Church Programs', Icon: HandHeart, onClick: goToPrograms },
     // Live prayer happens in Ka Link's Live Huddles; PLCC Sanctum is the overflow room (its own tile).
     { label: 'Live prayer', Icon: Globe2, onClick: () => void open('chat', '/live') },
     { label: 'Bible', Icon: BookOpen, onClick: () => window.open(BIBLE_URL, '_blank', 'noopener') },
@@ -250,6 +254,7 @@ const AwcOneLauncherPage: React.FC = () => {
           {note ? (
             <p role="alert" className="text-center text-sm font-bold text-red-700">{note}</p>
           ) : null}
+          <PlccPrograms canViewCalendar={can('/events/overview')} />
           <PlccHelpCard onOpen={() => void openHelp()} busy={helpBusy} />
           <BibleFeature href={BIBLE_URL} />
           <button type="button" onClick={() => void open('chat', '/bible?share=call')}
