@@ -4162,6 +4162,40 @@ const handleOps = async (req: any, res: any) => {
     const { action, check, subResource } = req.query;
     if (check === 'health') return res.status(200).json({ ok: true, status: 'Healthy', timestamp: new Date().toISOString() });
 
+    if (action === 'sponsorship-inquiry') {
+        if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
+        const admin = getSupabaseAdmin();
+        if (!admin) return res.status(503).json({ error: 'The inquiry service is unavailable.' });
+        const auth = await requireAuth(req, res, admin);
+        if (!auth) return;
+        if (!auth.role || ['PENDING', 'GUEST', 'KIOSK'].includes(auth.role.toUpperCase())) {
+            return res.status(403).json({ error: 'An approved member account is required to send an inquiry.' });
+        }
+        const inquiry = z.object({
+            name: z.string().trim().min(2).max(120),
+            email: z.string().trim().max(254).email(),
+            phone: z.string().trim().max(40).optional(),
+            message: z.string().trim().min(10).max(2000),
+        }).safeParse(req.body);
+        if (!inquiry.success) return res.status(400).json({ error: 'Check your contact details and message.' });
+        const resend = await getResend();
+        if (!resend) return res.status(503).json({ error: 'The inquiry service is unavailable.' });
+        const { name, email, phone, message } = inquiry.data;
+        try {
+            const { error } = await resend.emails.send({
+                from: vaultFrom('Promised Land Christian Center'),
+                to: process.env.CONTACT_INBOX_EMAIL || 'promisedlandcc2026@gmail.com',
+                reply_to: email,
+                subject: 'PLCC Child Sponsorship Inquiry',
+                text: [`Name: ${name}`, `Email: ${email}`, phone ? `Phone: ${phone}` : '', '', message].filter(Boolean).join('\n'),
+            });
+            if (error) return res.status(502).json({ error: 'The church inbox could not receive your inquiry. Please try again.' });
+        } catch {
+            return res.status(502).json({ error: 'The church inbox could not receive your inquiry. Please try again.' });
+        }
+        return res.status(200).json({ ok: true });
+    }
+
     if (action === 'send-email' || action === 'contact' || subResource === 'email') {
         if (req.method !== 'POST') return res.status(200).json({ ok: true, message: 'Email service ready for POST requests' });
 
