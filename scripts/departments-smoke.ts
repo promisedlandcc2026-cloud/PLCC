@@ -429,6 +429,8 @@ const run = async () => {
   assert.match(tables.department_announcements[0].public_announcement_id, /^[0-9a-f-]{36}$/);
   r = await call(users.newbie, 'GET', { id: DEPT });
   assert.equal(r.body.announcements[0].isPublic, true);
+  r = await call(users.apostle, 'POST', { action: 'announcement_post', id: DEPT, title: 'Church-wide update', audience: 'public' });
+  assert.equal(r.status, 200, 'a Super Admin can publish without a department Head assignment');
 
   // ---------- Phase 3: attendance, reports, requisitions ----------
   tables.department_attendance_sessions = [];

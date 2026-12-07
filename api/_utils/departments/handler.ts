@@ -614,7 +614,9 @@ async function handlePost(req: any, res: any, admin: any, me: string, church: Re
   if (action === 'announcement_post') {
     if (!perms['communication.post']) return res.status(403).json({ ok: false, error: 'You cannot post announcements in this department.' });
     const isPublic = body.audience === 'public';
-    if (isPublic && myRole !== 'HEAD') return res.status(403).json({ ok: false, error: 'Only the department Head can post publicly.' });
+    if (isPublic && myRole !== 'HEAD' && !church.isFullRights) {
+      return res.status(403).json({ ok: false, error: 'Only the department Head or a Super Admin can post publicly.' });
+    }
     if (isPublic && dept.is_active === false) return res.status(400).json({ ok: false, error: 'This department is archived.' });
     const parsed = parseAnnouncement(body);
     if ('error' in parsed) return res.status(400).json({ ok: false, error: parsed.error });
