@@ -97,6 +97,7 @@ export type TeamAssignment = {
 };
 
 export type DepartmentDetail = {
+  canInviteToKaLink?: boolean;
   kaLink?: { channelId: string | null; rooms: { id: string; name: string }[] } | null;
   phase3Ready: boolean;
   attendance: AttendanceSession[] | null;
@@ -149,6 +150,11 @@ export const departmentsApi = {
   performance: () => request<{ departments: { id: string; name: string; color: string; icon: string; headName: string | null; memberCount: number; performance: Performance }[] }>(`${URL_BASE}&view=performance`),
   get: (id: string) => request<DepartmentDetail>(`${URL_BASE}&id=${encodeURIComponent(id)}`),
   matrix: () => request<{ matrix: Record<DeptRole, DeptPermission[]> }>(`${URL_BASE}&view=matrix`),
+  createKaLinkInvite: (id: string, scope: 'room' | 'call') =>
+    request<{ ok: true; invite: string }>(URL_BASE, {
+      method: 'POST',
+      body: JSON.stringify({ action: 'create_ka_link_invite', id, scope }),
+    }),
   post: (body: Record<string, unknown>) => request<{ ok: true; id?: string }>(URL_BASE, { method: 'POST', body: JSON.stringify(body) }),
 };
 
