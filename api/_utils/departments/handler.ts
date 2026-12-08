@@ -300,9 +300,15 @@ async function handleGet(req: any, res: any, admin: any, me: string, church: Ret
     }
   }
 
+  let canInviteToKaLink = false;
+  if (myRole === 'HEAD' && d.is_active !== false) {
+    const { data: link } = await admin.from('departments').select('ka_link_channel_id').eq('id', id).maybeSingle();
+    canInviteToKaLink = Boolean(link?.ka_link_channel_id);
+  }
   return res.status(200).json({
     ok: true,
     ...phase3,
+    canInviteToKaLink,
     kaLink,
     me: { ...church, isFinanceOfficer: financeOfficer },
     me_id: me,
@@ -340,6 +346,11 @@ async function handlePost(req: any, res: any, admin: any, me: string, church: Re
   const action = String(body.action || '');
 
   // ---- Structure (admins) ----
+  if (action === 'create_ka_link_invite') {
+    const { handleDepartmentKaLinkInvite } = await import('../departmentKaLinkInvites.js');
+    return await handleDepartmentKaLinkInvite(admin, { action: 'create', departmentId: body.id, scope: body.scope }, me, role, res);
+  }
+
   if (action === 'set_ka_link_room') {
     if (!church.isStructureAdmin) return res.status(403).json({ ok: false, error: 'Only admins can link Ka Link rooms.' });
     const id = String(body.id || body.departmentId || '');

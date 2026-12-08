@@ -1,3 +1,4 @@
+import { CHAT_ORIGIN } from '../../lib/awcOne';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import Activities, { ActivityMeta, DateBlock } from './Activities';
@@ -672,6 +673,20 @@ function SettingsTab({ data, onSave }: { data: DepartmentDetail; onSave: (b: Rec
     setErr('');
     try { await onSave({ action: 'update', ...body }, done); } catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
   };
+  const [inviteLink, setInviteLink] = useState('');
+  const createInvite = async (scope: 'room' | 'call') => {
+    setBusy(true);
+    setErr('');
+    setInviteLink('');
+    try {
+      const result = await departmentsApi.createKaLinkInvite(d.id, scope);
+      setInviteLink(`${CHAT_ORIGIN}/ministry-invite?k=${encodeURIComponent(result.invite)}`);
+    } catch (error) {
+      setErr((error as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
   const dirty = name !== d.name || color !== d.color;
   const canArchive = data.me.isStructureAdmin || Boolean(data.me.isFullRights);
   return (
@@ -757,6 +772,22 @@ function SettingsTab({ data, onSave }: { data: DepartmentDetail; onSave: (b: Rec
               </button>
             </div>
           ) : <p className="text-sm text-gray-600">Ka Link room linking is unavailable. Check that the database update has been applied.</p>}
+        </Card>
+      )}
+      {data.canInviteToKaLink && (
+        <Card title="Ka Link invitations" icon={<Settings2 size={18} className="text-[#b8862f]" />}>
+          <div className="space-y-3">
+            <p className="text-sm text-gray-600">A live-call invitation is for the current call and expires in 15 minutes. A room invitation expires in 24 hours and grants ongoing room access when accepted.</p>
+            <div className="flex flex-wrap gap-2">
+              <button type="button" disabled={busy} onClick={() => void createInvite('call')} className="min-h-[44px] rounded-xl border border-gray-200 px-4 text-sm font-bold disabled:opacity-40">Invite to live call</button>
+              <button type="button" disabled={busy} onClick={() => void createInvite('room')} className="min-h-[44px] rounded-xl border border-gray-200 px-4 text-sm font-bold disabled:opacity-40">Invite to ministry room</button>
+            </div>
+            {inviteLink && (
+              <label className="block text-sm font-bold text-gray-700">Invitation link
+                <input readOnly value={inviteLink} onFocus={(e) => e.currentTarget.select()} className="mt-1 block min-h-[44px] w-full rounded-xl border border-gray-200 px-3 text-base font-normal" />
+              </label>
+            )}
+          </div>
         </Card>
       )}
       {err && <p role="alert" className="text-sm text-red-600">{err}</p>}
