@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { ArrowLeft, CalendarDays, Check, Download, Info, Layers, Loader2, Mail, UserRound } from 'lucide-react';
+import { ArrowLeft, CalendarDays, Check, Download, FileText, Info, Layers, Loader2, Mail, UserRound } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { authedFetch } from '../lib/authedFetch';
 
@@ -81,6 +81,8 @@ const AdmitMembersPage: React.FC = () => {
   const navigate = useNavigate();
   const [people, setPeople] = useState<Person[]>([]);
   const [loading, setLoading] = useState(true);
+  const [exportingPdf, setExportingPdf] = useState(false);
+  const [pdfError, setPdfError] = useState<string | null>(null);
   const [showAll, setShowAll] = useState(false);
   const [denied, setDenied] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -134,6 +136,31 @@ const AdmitMembersPage: React.FC = () => {
   const dateRange = signupDates.length
     ? dateFormat.formatRange(Math.min(...signupDates), Math.max(...signupDates))
     : '—';
+  const downloadPdf = async () => {
+    if (exportingPdf || !pending.length) return;
+    setExportingPdf(true);
+    setPdfError(null);
+    try {
+      const [{ createPendingVerificationPdf }, response] = await Promise.all([
+        import('../lib/admissionsPdf'),
+        fetch('/images/awc-logo.png'),
+      ]);
+      if (!response.ok) throw new Error('PLCC logo could not be loaded.');
+      const logo = new Uint8Array(await response.arrayBuffer());
+      const rows = pending.map((person) => ({
+        name: person.name,
+        contact: person.contact || '—',
+        signupDate: signupDate(person.signedUpAt),
+        status: verificationLabel(person),
+      }));
+      createPendingVerificationPdf(rows, dateRange, logo).save('plcc-pending-verification.pdf');
+    } catch {
+      setPdfError('Could not download the PDF. Please try again.');
+    } finally {
+      setExportingPdf(false);
+    }
+  };
+
   const duplicatePairs = new Map<string, { applicant: Person; duplicate: Duplicate }>();
   for (const applicant of pending) {
     for (const duplicate of applicant.duplicates || []) {
@@ -272,11 +299,17 @@ const AdmitMembersPage: React.FC = () => {
                       <Mail size={19} aria-hidden /> {showAll ? 'Show fewer' : `View full list (${pending.length})`}
                     </button>
                   )}
+                  <button type="button" onClick={() => void downloadPdf()} disabled={exportingPdf}
+                    className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl border-2 border-[#174532] px-5 font-bold disabled:opacity-60">
+                    {exportingPdf ? <Loader2 size={19} className="animate-spin" aria-hidden /> : <FileText size={19} aria-hidden />}
+                    {exportingPdf ? 'Preparing PDF…' : 'Download list (PDF)'}
+                  </button>
                   <button type="button" onClick={() => downloadPendingCsv(pending)}
                     className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl border-2 border-[#174532] px-5 font-bold">
                     <Download size={19} aria-hidden /> Download list (CSV)
                   </button>
                 </div>
+                {pdfError && <p role="alert" className="mt-3 text-center text-sm font-bold text-red-700">{pdfError}</p>}
                 <aside className="mt-6 flex flex-wrap items-center gap-x-5 gap-y-2 rounded-xl bg-[#e9f0e8] px-5 py-4">
                   <h2 className="flex items-center gap-2 text-lg font-extrabold"><Info size={22} aria-hidden /> Next Steps</h2>
                   <p className="max-w-3xl text-sm leading-relaxed">Ask applicants to sign in to PLCC ONE with the email or phone number they registered and enter the code they receive. Once verified, they’ll appear under Ready to Admit.</p>
