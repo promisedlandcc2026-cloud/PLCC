@@ -15,7 +15,7 @@
  * Always decided on the server; hiding a Start button is never enough.
  */
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { isBroadChatAdmin, normalizeVisibility, userCanAccessMinistryScope } from './communityChatSecurity.js';
+import { isDepartmentKaLinkHead, isBroadChatAdmin, normalizeVisibility, userCanAccessMinistryScope } from './communityChatSecurity.js';
 import { countDailyRoomParticipants, getDailyApiKey } from './dailyVoice.js';
 import { getLiveKitServerConfig, listVoiceRoomParticipantCount } from './livekitVoice.js';
 
@@ -154,6 +154,9 @@ export async function resolveHuddleStartPermission(opts: {
   membershipRole?: string | null;
 }): Promise<{ canStart: boolean; reason: HuddleStartReason }> {
   const { supabase, channel, userId, role } = opts;
+  if (await isDepartmentKaLinkHead(supabase, channel, userId, role)) {
+    return { canStart: true, reason: 'ministry_leader' };
+  }
   let membershipRole = opts.membershipRole;
   if (membershipRole === undefined) {
     const { data } = await supabase

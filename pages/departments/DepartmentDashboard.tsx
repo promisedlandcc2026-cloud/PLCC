@@ -200,7 +200,7 @@ export default function DepartmentDashboard() {
         {tab === 'communication' ? <Announcements data={data} onSave={save} /> : null}
         {tab === 'members' ? <Members data={data} onSave={save} /> : null}
         {tab === 'audit' ? <Audit data={data} /> : null}
-        {tab === 'settings' ? <SettingsTab data={data} onSave={save} /> : null}
+        {tab === 'settings' ? <SettingsTab key={id} data={data} onSave={save} /> : null}
         {tab === 'attendance' ? <Attendance data={data} onSave={save} /> : null}
         {tab === 'reports' ? <Reports data={data} onSave={save} onReload={load} /> : null}
         {tab === 'requisitions' ? <Requisitions data={data} onSave={save} /> : null}
@@ -664,6 +664,7 @@ function SettingsTab({ data, onSave }: { data: DepartmentDetail; onSave: (b: Rec
   const d = data.department;
   const [name, setName] = useState(d.name);
   const [color, setColor] = useState(d.color);
+  const [kaLinkRoom, setKaLinkRoom] = useState(data.kaLink?.channelId || '');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const run = async (body: Record<string, unknown>, done: string) => {
@@ -702,7 +703,6 @@ function SettingsTab({ data, onSave }: { data: DepartmentDetail; onSave: (b: Rec
               </button>
             ))}
           </div>
-          {err ? <p className="mt-3 text-sm text-red-600">{err}</p> : null}
           <div className="mt-5 flex flex-wrap items-center gap-3">
             <button type="button" disabled={busy || !dirty} onClick={() => void run({ ...(name !== d.name ? { name } : {}), ...(color !== d.color ? { color } : {}) }, 'Saved')} className="min-h-[44px] px-5 rounded-xl bg-[#0f3d2c] text-sm font-bold text-white disabled:opacity-40">Save changes</button>
             {dirty ? <button type="button" disabled={busy} onClick={() => { setName(d.name); setColor(d.color); }} className="min-h-[44px] px-4 rounded-xl text-sm font-bold text-gray-500">Undo</button> : null}
@@ -735,6 +735,31 @@ function SettingsTab({ data, onSave }: { data: DepartmentDetail; onSave: (b: Rec
           </section>
         )}
       </div>
+      {data.me.isStructureAdmin && (
+        <Card title="Ka Link room" icon={<Settings2 size={18} className="text-[#b8862f]" />}>
+          {data.kaLink ? (
+            <div className="space-y-3">
+              <p className="text-sm text-gray-600">Link a ministry room so this department’s assigned Head can open it and start Ka Link calls.</p>
+              <label className="block text-sm font-bold text-gray-700">
+                Ministry room
+                <select value={kaLinkRoom} onChange={(e) => setKaLinkRoom(e.target.value)} className="mt-1 block min-h-[44px] w-full rounded-xl border border-gray-200 bg-white px-3 text-base font-normal">
+                  <option value="">No linked room</option>
+                  {kaLinkRoom && !data.kaLink.rooms.some((room) => room.id === kaLinkRoom) && (
+                    <option value={kaLinkRoom}>Previously linked room (unavailable)</option>
+                  )}
+                  {data.kaLink.rooms.map((room) => <option key={room.id} value={room.id}>{room.name}</option>)}
+                </select>
+              </label>
+              <button type="button" disabled={busy || kaLinkRoom === (data.kaLink.channelId || '')}
+                onClick={() => void run({ action: 'set_ka_link_room', channelId: kaLinkRoom || null }, 'Ka Link room saved')}
+                className="min-h-[44px] rounded-xl bg-[#0f3d2c] px-5 text-sm font-bold text-white disabled:opacity-40">
+                Save Ka Link room
+              </button>
+            </div>
+          ) : <p className="text-sm text-gray-600">Ka Link room linking is unavailable. Check that the database update has been applied.</p>}
+        </Card>
+      )}
+      {err && <p role="alert" className="text-sm text-red-600">{err}</p>}
       {/* Dec 4: what each role can do in this department, and roles the department adds. */}
       <RolesRights data={data} onSave={onSave} />
       </div>
