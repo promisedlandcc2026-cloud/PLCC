@@ -602,7 +602,7 @@ const run = async () => {
   tables.users.push({ id: profileAccount, name: 'Margaret N', email: 'profile@example.test', role: 'MEMBER' });
   tables.users.push({ id: U(502), name: 'Pending N', role: 'PENDING' });
   tables.users.push({ id: U(503), name: 'Unverified N', role: 'MEMBER' });
-  tables.members = [{ id: U(504), first_name: 'Maggie', last_name: 'Sample' }];
+  tables.members = [{ id: U(504), first_name: 'Maggie', last_name: 'Sample', email: 'membership@example.test' }];
   tables.user_member_links = [
     { user_id: profileAccount, member_id: U(504), status: 'verified' },
     { user_id: U(502), member_id: U(504), status: 'verified' },
@@ -614,6 +614,8 @@ const run = async () => {
   }
   r = await call(users.head, 'GET', { id: DEPT, view: 'people', q: 'PROFILE@example.test' });
   assert.deepEqual(r.body.people, [{ id: profileAccount, name: 'Margaret N' }]);
+  r = await call(users.head, 'GET', { id: DEPT, view: 'people', q: 'MEMBERSHIP@example.test' });
+  assert.deepEqual(r.body.people, [{ id: profileAccount, name: 'Maggie Sample' }]);
   r = await call(users.head, 'GET', { id: DEPT, view: 'people', q: 'profile@' });
   assert.deepEqual(r.body.people, []);
 
