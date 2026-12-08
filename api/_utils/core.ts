@@ -137,6 +137,7 @@ import {
     CHAT_CHANNEL_CREATE_ROLES,
     canAccessChannel,
     isIntercessionDepartmentMember,
+    canAccessIntercessorsRoom,
     canCreateCommunityChannels,
     canDeleteCommunityChannelSync,
     canManageChannelMembers,
@@ -4671,6 +4672,7 @@ const handleCommunity = async (req: any, res: any) => {
         // Intercessors Prayer Watch: the Intercessor Channel's members (and the prayer team).
         const room = await findIntercessorsRoom(supabaseAdmin);
         const inDepartment = Boolean(room) && await isIntercessionDepartmentMember(supabaseAdmin, authUserId, authRole);
+        const roomAccess = Boolean(room) && await canAccessIntercessorsRoom(supabaseAdmin, authUserId, authRole);
         const allowed = inDepartment || await canOpenIntercessorList(supabaseAdmin, authUserId, authRole, room);
         const canLead = allowed ? await canLeadIntercessors(supabaseAdmin, authUserId, authRole, room) : false;
         if (req.method === 'GET' && String(req.query.action || '') === 'access') {
@@ -4680,32 +4682,18 @@ const handleCommunity = async (req: any, res: any) => {
                 canLead,
                 ministryName: room?.name || null,
                 setUp: !!room,
-                roomId: inDepartment ? room?.id || null : null,
+                roomId: roomAccess ? room?.id || null : null,
             });
+        }
+        if (req.method === 'POST' && String(req.body?.action || '') === 'join-room') {
+            if (!room) return res.status(404).json({ error: 'There is no Intercessor Channel yet.' });
+            if (!roomAccess) {
+                return res.status(403).json({ error: 'This room is restricted to church leadership and the Intercession department Head.' });
+            }
+            return res.status(200).json({ ok: true, roomId: room.id });
         }
         if (!allowed) {
             return res.status(403).json({ error: 'The Prayer Watch is for the Intercessors and the prayer team.' });
-        }
-
-        if (req.method === 'POST' && String(req.body?.action || '') === 'join-room') {
-            // Prayer team joining the call: add them to the private room so the Live Huddle lets them in.
-            if (!room) return res.status(404).json({ error: 'There is no Intercessor Channel yet.' });
-            if (!inDepartment) {
-                return res.status(403).json({ error: 'This room is for members of the Intercession department.' });
-            }
-            const { data: existing } = await supabaseAdmin
-                .from('chat_room_members')
-                .select('id')
-                .eq('channel_id', room.id)
-                .eq('user_id', authUserId)
-                .limit(1);
-            if ((existing || []).length === 0) {
-                const { error } = await supabaseAdmin
-                    .from('chat_room_members')
-                    .insert({ channel_id: room.id, user_id: authUserId, role: 'member', source: 'role_grant' });
-                if (error) throw error;
-            }
-            return res.status(200).json({ ok: true, roomId: room.id });
         }
 
         if (req.method === 'POST' && String(req.body?.action || '') === 'remove') {
@@ -7133,7 +7121,7 @@ const handleCommunity = async (req: any, res: any) => {
                     topic: chatRealtimeTopic(cid) || null,
                     // Room title for direct links (DMs show the other person, so no raw DM_ name).
                     name: normalizeVisibility(gate.channel) === 'dm' ? null : String(gate.channel.name || '') || null,
-                    canStart: perm.canStart || (isInviteOnlyPrayerChannel(gate.channel.name) && isPrayerInviteHost(authRole, authUserId)),
+                    canStart: isIntercessorsRoom(gate.channel.name) || perm.canStart || (isInviteOnlyPrayerChannel(gate.channel.name) && isPrayerInviteHost(authRole, authUserId)),
                     muted: await isRoomMuted(supabaseAdmin, cid, authUserId),
                 });
             }

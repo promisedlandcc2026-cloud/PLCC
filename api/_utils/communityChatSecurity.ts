@@ -218,24 +218,39 @@ export async function isRoomMember(
   return asParticipantIds(channel.participants).includes(userId);
 }
 
-/**
- * Sync check when membership is already known (listing).
- * Leadership is NEVER treated as open.
- * Private is NEVER treated as open — membership only.
- */
-/** Only the active Canaan Intercession department roster grants room entry. */
-export async function isIntercessionDepartmentMember(supabase: SupabaseClient, userId: string, role?: string | null): Promise<boolean> {
-  if (!userId || ['PENDING', 'GUEST', 'KIOSK'].includes(String(role || '').toUpperCase())) return false;
-  const { data, error } = await supabase.from('department_members')
+const INTERCESSORS_ROOM_ROLES = new Set(['SUPER_ADMIN', 'ADMIN', 'PASTOR', 'APOSTLE']);
+
+function hasIntercessorsRoomRole(role?: string | null): boolean {
+  return INTERCESSORS_ROOM_ROLES.has(String(role || '').trim().toUpperCase());
+}
+
+export async function isIntercessionDepartmentMember(
+  supabase: SupabaseClient,
+  userId: string,
+  role?: string | null,
+  headOnly = false,
+): Promise<boolean> {
+  if (!userId || ['PENDING', 'GUEST', 'KIOSK'].includes(String(role || '').trim().toUpperCase())) return false;
+  const roster = supabase.from('department_members')
     .select('departments!inner(slug, is_active)')
     .eq('user_id', userId)
     .eq('departments.slug', 'intercession')
-    .eq('departments.is_active', true)
-    .limit(1);
+    .eq('departments.is_active', true);
+  const { data, error } = await (headOnly ? roster.eq('dept_role', 'HEAD') : roster).limit(1);
   return !error && Boolean(data?.length);
 }
 
-function requiresIntercessionRoster(channel: ChatChannelRow): boolean {
+export async function canAccessIntercessorsRoom(
+  supabase: SupabaseClient | undefined,
+  userId: string,
+  role?: string | null,
+): Promise<boolean> {
+  if (!userId || !role?.trim()) return false;
+  if (hasIntercessorsRoomRole(role)) return true;
+  return supabase ? isIntercessionDepartmentMember(supabase, userId, role, true) : false;
+}
+
+function isIntercessorsChannel(channel: ChatChannelRow): boolean {
   return !isDmChannel(channel) && isIntercessorsRoom(channel.name);
 }
 
@@ -244,14 +259,14 @@ export function canAccessChannelSync(
   userId: string,
   opts?: {
     isMember?: boolean;
-    isIntercessor?: boolean;
+    intercessorsRoomAccess?: boolean;
     membershipRole?: string | null;
     standingModerator?: boolean;
     userRole?: string | null;
   }
 ): boolean {
   if (!channel || !userId) return false;
-  if (requiresIntercessionRoster(channel)) return opts?.isIntercessor === true;
+  if (isIntercessorsChannel(channel)) return hasIntercessorsRoomRole(opts?.userRole) || opts?.intercessorsRoomAccess === true;
 
   if (isRestrictedMinistryChannel(channel)) {
     return hasMinistryAccess(opts?.userRole, opts?.membershipRole, opts?.standingModerator);
@@ -296,8 +311,8 @@ export async function canAccessChannel(
   opts?: { supabase?: SupabaseClient; userRole?: string | null }
 ): Promise<boolean> {
   if (!channel || !userId) return false;
-  if (requiresIntercessionRoster(channel)) {
-    return opts?.supabase ? isIntercessionDepartmentMember(opts.supabase, userId, opts.userRole) : false;
+  if (isIntercessorsChannel(channel)) {
+    return canAccessIntercessorsRoom(opts?.supabase, userId, opts?.userRole);
   }
 
   if (isRestrictedMinistryChannel(channel)) {
@@ -375,8 +390,8 @@ export async function listAccessibleChannels(
   if (error || !channels) return [];
 
   const channelRows = channels as ChatChannelRow[];
-  const isIntercessor = channelRows.some(requiresIntercessionRoster)
-    ? await isIntercessionDepartmentMember(supabase, userId, userRole)
+  const intercessorsRoomAccess = channelRows.some(isIntercessorsChannel)
+    ? await canAccessIntercessorsRoom(supabase, userId, userRole)
     : false;
   const [headRooms, invitedRooms] = await Promise.all([
     departmentHeadRoomIds(supabase, userId, userRole),
@@ -391,7 +406,7 @@ export async function listAccessibleChannels(
       memberships.has(c.id) || asParticipantIds(c.participants).includes(userId);
     if (isDepartmentKaLinkRoom(c) && (headRooms.has(c.id) || invitedRooms.has(c.id))) return true;
     return canAccessChannelSync(c, userId, {
-      isMember, isIntercessor, userRole, membershipRole: memberships.get(c.id), standingModerator: rights?.kaLinkModerator,
+      isMember, intercessorsRoomAccess, userRole, membershipRole: memberships.get(c.id), standingModerator: rights?.kaLinkModerator,
     });
   });
 }
