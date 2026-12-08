@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { ArrowLeft, Check, Loader2, UserPlus } from 'lucide-react';
+import { ArrowLeft, CalendarDays, Check, Download, Info, Layers, Loader2, Mail, UserRound } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { authedFetch } from '../lib/authedFetch';
 
@@ -41,12 +41,47 @@ function duplicateAdvice(p: Person): { tone: 'stop' | 'info'; text: string } | n
   };
 }
 
+const PREVIEW_SIZE = 5;
+const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' });
+
+function signupDate(value: string | null) {
+  const timestamp = value ? Date.parse(value) : NaN;
+  return Number.isFinite(timestamp) ? dateFormat.format(timestamp) : '—';
+}
+
+function verificationLabel(person: Person) {
+  return person.verification?.length
+    ? person.verification.map((method) => method === 'email' ? 'Email verified' : 'Phone verified').join(' · ')
+    : 'Verification needed';
+}
+
+function downloadPendingCsv(people: Person[]) {
+  const cell = (value: string) => {
+    // Prevent spreadsheet apps from evaluating applicant-supplied text as formulas.
+    const safeValue = /^[\s\uFEFF]*[=+@-]|^[\t\r\n]/.test(value) ? "'" + value : value;
+    return '"' + safeValue.replace(/"/g, '""') + '"';
+  };
+  const rows = [
+    ['Member', 'Email or phone', 'Date signed up', 'Status'],
+    ...people.map((p) => [p.name, p.contact, p.signedUpAt || '', verificationLabel(p)]),
+  ];
+  const url = URL.createObjectURL(new Blob(['\uFEFF', rows.map((row) => row.map(cell).join(',')).join('\r\n')], { type: 'text/csv;charset=utf-8' }));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = 'plcc-pending-verification.csv';
+  document.body.append(link);
+  link.click();
+  link.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
 const API = '/api/vault?resource=community&subResource=admissions';
 
 const AdmitMembersPage: React.FC = () => {
   const navigate = useNavigate();
   const [people, setPeople] = useState<Person[]>([]);
   const [loading, setLoading] = useState(true);
+  const [showAll, setShowAll] = useState(false);
   const [denied, setDenied] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -92,89 +127,173 @@ const AdmitMembersPage: React.FC = () => {
     }
   };
 
-  return (
-    <div className="min-h-screen bg-[#f7f3ea] text-[#16251f]">
-      <div className="mx-auto max-w-2xl px-4 pt-6 pb-24">
-        <button
-          type="button"
-          onClick={() => navigate('/')}
-          className="min-h-[44px] inline-flex items-center gap-2 text-sm font-bold text-[#16251f]/70"
-        >
-          <ArrowLeft size={16} aria-hidden /> PLCC ONE
-        </button>
-        <h1 className="mt-2 text-3xl font-semibold" style={{ fontFamily: 'Georgia, serif' }}>Admit new members</h1>
-        <p className="mt-1 text-sm text-[#16251f]/70">
-          Review each signup. Applicants must verify their email or phone before you can admit them.
-        </p>
+  const pending = people.filter((p) => !p.verification?.length);
+  const verified = people.filter((p) => p.verification?.length);
+  const visiblePending = showAll ? pending : pending.slice(0, PREVIEW_SIZE);
+  const signupDates = pending.map((p) => p.signedUpAt ? Date.parse(p.signedUpAt) : NaN).filter(Number.isFinite);
+  const dateRange = signupDates.length
+    ? dateFormat.formatRange(Math.min(...signupDates), Math.max(...signupDates))
+    : '—';
+  const duplicatePairs = new Map<string, { applicant: Person; duplicate: Duplicate }>();
+  for (const applicant of pending) {
+    for (const duplicate of applicant.duplicates || []) {
+      const key = [applicant.id, duplicate.id].sort().join(':');
+      if (!duplicatePairs.has(key)) duplicatePairs.set(key, { applicant, duplicate });
+    }
+  }
 
-        {admitted.length ? (
-          <p role="status" className="mt-4 rounded-2xl bg-emerald-50 border border-emerald-200 px-4 py-3 text-sm font-bold text-emerald-800">
-            Admitted: {admitted.join(', ')}
-          </p>
-        ) : null}
-        {error ? <p role="alert" className="mt-4 text-sm font-bold text-red-700">{error}</p> : null}
-
-        {loading ? (
-          <p className="mt-8 flex items-center gap-2 text-sm text-[#16251f]/60">
-            <Loader2 size={16} className="animate-spin" aria-hidden /> Loading new sign-ups…
-          </p>
-        ) : denied ? (
-          <p className="mt-8 rounded-2xl bg-white border border-black/5 p-5 text-sm">
-            This page is for the Admissions team. Ask a Super Admin to give you the “Admit new members” right.
-          </p>
-        ) : people.length === 0 ? (
-          <p className="mt-8 rounded-2xl bg-white border border-black/5 p-5 text-sm">Nobody is waiting right now. 🙏</p>
-        ) : (
-          <ul className="mt-6 space-y-3" data-testid="admit-list">
-            {people.map((p) => (
-              <li key={p.id} className="rounded-2xl bg-white border border-black/5 p-4 flex items-center gap-3 shadow-sm">
-                <div className="min-w-0 flex-1">
-                  <p className="font-bold truncate">{p.name}</p>
-                  <p className="text-xs text-[#16251f]/60 truncate">
-                    {p.contact}
-                    {p.signedUpAt ? ` · signed up ${new Date(p.signedUpAt).toLocaleDateString()}` : ''}
-                  </p>
-                  <p className="mt-1 text-xs font-semibold text-[#16251f]/75">
-                    {p.verification?.length ? p.verification.map((method) => method === 'email' ? 'Email verified' : 'Phone verified').join(' · ') : 'Verification needed'}
-                  </p>
-                  {(() => {
-                    const advice = duplicateAdvice(p);
-                    return advice ? (
-                      <p
-                        data-testid="possible-duplicate"
-                        className={`mt-2 rounded-xl px-3 py-2 text-xs font-semibold leading-snug ${
-                          advice.tone === 'stop' ? 'bg-amber-50 text-amber-900 ring-1 ring-amber-200' : 'bg-sky-50 text-sky-900 ring-1 ring-sky-200'
-                        }`}
-                      >
-                        <span className="block text-[10px] font-black uppercase tracking-wider opacity-70">Possible duplicate</span>
-                        {advice.text}
-                      </p>
-                    ) : null;
-                  })()}
-                  {p.path ? (
-                    <span className={`mt-1 inline-block rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide ${p.path === 'new' ? 'bg-sky-100 text-sky-800' : 'bg-emerald-100 text-emerald-800'}`}>
-                      {p.path === 'new' ? 'New guest' : 'Current member'}
-                    </span>
-                  ) : null}
-                </div>
-                <button
-                  type="button"
-                  onClick={() => void admit(p)}
-                  disabled={busyId !== null || !p.verification?.length}
-                  className="min-h-[44px] px-4 rounded-full bg-[#1f4a3a] text-white font-bold inline-flex items-center gap-2 disabled:opacity-60"
-                  aria-label={`Admit ${p.name}`}
-                >
-                  {busyId === p.id ? <Loader2 size={16} className="animate-spin" aria-hidden /> : <Check size={16} aria-hidden />}
-                  Admit
-                </button>
-              </li>
+  const renderTable = (rows: Person[], ready = false) => (
+    <div className="overflow-x-auto">
+      <table className="w-full min-w-[640px] text-left text-sm" aria-label={ready ? 'Ready to admit' : 'Pending verification'}>
+        <thead className="bg-[#0d3a28] text-white">
+          <tr>
+            {['Member', 'Email or phone', 'Date signed up', 'Status', ...(ready ? ['Action'] : [])].map((label) => (
+              <th key={label} scope="col" className="px-5 py-3 font-bold">{label}</th>
             ))}
-          </ul>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((p) => (
+            <tr key={p.id} className="border-t border-[#183729]/5 even:bg-[#f1f3f2]">
+              <th scope="row" className="px-5 py-3 font-bold">
+                <div className="flex items-center gap-3">
+                  <UserRound size={30} aria-hidden className="shrink-0 rounded-full bg-[#dfeae1] p-1.5 text-[#234d38]" />
+                  <div>
+                    {p.name}
+                    {p.path && <span className="block text-xs font-medium text-[#52645a]">{p.path === 'new' ? 'New guest' : 'Current member'}</span>}
+                    {ready && duplicateAdvice(p) && (
+                      <p data-testid="possible-duplicate" className="mt-2 text-xs font-medium text-amber-900">{duplicateAdvice(p)?.text}</p>
+                    )}
+                  </div>
+                </div>
+              </th>
+              <td className="break-all px-5 py-3">{p.contact || '—'}</td>
+              <td className="whitespace-nowrap px-5 py-3">{signupDate(p.signedUpAt)}</td>
+              <td className="px-5 py-3">
+                <span className={`inline-flex items-center gap-2 rounded-full px-3 py-1.5 text-xs font-bold ${ready ? 'bg-[#e4efe5] text-[#174a31]' : 'bg-[#fde7e4] text-[#8e231c]'}`}>
+                  {ready ? <Check size={15} aria-hidden /> : <Mail size={15} aria-hidden />}
+                  {verificationLabel(p)}
+                </span>
+              </td>
+              {ready && (
+                <td className="px-5 py-3">
+                  <button type="button" onClick={() => void admit(p)} disabled={busyId !== null}
+                    aria-label={`Admit ${p.name}`} className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-[#0d3a28] px-4 font-bold text-white disabled:opacity-60">
+                    {busyId === p.id ? <Loader2 size={16} className="animate-spin" aria-hidden /> : <Check size={16} aria-hidden />}
+                    Admit
+                  </button>
+                </td>
+              )}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+
+  return (
+    <div className="min-h-screen bg-white text-[#112d20]">
+      <header className="overflow-hidden rounded-b-[50%_1.5rem] border-b-[6px] border-[#dfad42] bg-[#08291d] bg-cover bg-[center_45%] text-white"
+        style={{ backgroundImage: 'linear-gradient(90deg, #08291d 22%, #08291de0 48%, #08291d20 100%), url(/canaan-sunrise-road.png)' }}>
+        <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-4 px-5 py-5 sm:px-10">
+          <div className="flex items-center gap-3">
+            <img src="/images/awc-logo.png" alt="" className="h-12 w-12 rounded-full border border-white/60 sm:h-16 sm:w-16" />
+            <span className="font-serif text-3xl font-bold sm:text-4xl">PLCC</span>
+            <span className="border-l border-white/60 pl-3 text-xs font-bold uppercase leading-tight sm:text-sm">Promised Land<br />Christian Center</span>
+          </div>
+          <button type="button" onClick={() => navigate('/')} className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-white/40 bg-[#08291d]/80 px-3 text-sm font-bold">
+            <ArrowLeft size={16} aria-hidden /> PLCC ONE
+          </button>
+        </div>
+      </header>
+
+      <main className="mx-auto max-w-[1440px] px-4 pb-12 pt-7 sm:px-8 lg:px-10">
+        <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(280px,32%)]">
+          <div className="flex items-start gap-4">
+            <div className="rounded-2xl border border-[#f8ceca] bg-[#fde7e4] p-3 text-[#8e231c] sm:p-4"><Mail aria-hidden size={31} /></div>
+            <div>
+              <h1 className="text-3xl font-black tracking-tight sm:text-4xl">Contact Verification Required</h1>
+              {!loading && !denied && (!error || people.length > 0) && (
+                <p className="mt-2 text-base sm:text-lg"><strong className="text-2xl text-[#866000]">{pending.length}</strong> {pending.length === 1 ? 'account is' : 'accounts are'} waiting to verify an email address or phone number.</p>
+              )}
+              <p className="mt-2 text-sm text-[#52645a]">Review PLCC ONE sign-ups and admit applicants once they verify their contact.</p>
+            </div>
+          </div>
+          {!loading && !denied && (!error || people.length > 0) && (
+            <section className="rounded-2xl border border-[#e9eeea] bg-[#f2f4f3] p-5" aria-labelledby="account-summary">
+              <h2 id="account-summary" className="flex items-center gap-3 text-xl font-extrabold"><CalendarDays size={23} aria-hidden /> Account Summary</h2>
+              <dl className="mt-3 divide-y divide-[#dce4de] border-t border-[#dce4de] text-sm">
+                <div className="flex items-center justify-between gap-3 py-2"><dt>Pending verification</dt><dd className="text-2xl font-black">{pending.length}</dd></div>
+                <div className="flex items-center justify-between gap-3 pt-3"><dt>Sign-up dates</dt><dd className="text-right font-semibold">{dateRange}</dd></div>
+              </dl>
+            </section>
+          )}
+        </div>
+
+        {admitted.length > 0 && (
+          <p role="status" className="mt-5 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-bold text-emerald-800">Admitted {admitted.join(', ')}</p>
         )}
-        <p className="mt-8 flex items-center gap-2 text-xs text-[#16251f]/50">
-          <UserPlus size={14} aria-hidden /> Admitting only makes someone a Member. Staff roles are set by a Super Admin.
-        </p>
-      </div>
+        {error && <p role="alert" className="mt-5 text-sm font-bold text-red-700">{error}</p>}
+        {loading ? (
+          <p role="status" className="mt-8 flex items-center gap-2 text-sm"><Loader2 size={16} className="animate-spin" aria-hidden /> Loading new sign-ups…</p>
+        ) : denied ? (
+          <p className="mt-8 rounded-xl bg-[#f2f4f3] p-5 text-sm">This page is for the Admissions team. Ask a Super Admin for the “Admit new members” right.</p>
+        ) : error && people.length === 0 ? (
+          <button type="button" onClick={() => void load()} className="mt-4 min-h-11 rounded-lg border border-[#174532] px-4 font-bold">Retry</button>
+        ) : people.length === 0 ? (
+          <p className="mt-8 rounded-xl bg-[#f2f4f3] p-5 text-sm">Nobody is waiting right now.</p>
+        ) : (
+          <div className="mt-7 space-y-7" data-testid="admit-list">
+            {pending.length > 0 && (
+              <section aria-label="Accounts waiting for verification">
+                <div id="pending-verification" className="overflow-hidden rounded-xl border border-[#dce4de]">
+                  {renderTable(visiblePending)}
+                  {duplicatePairs.size > 0 && (
+                    <details className="border-t border-amber-100 bg-[#fbf5e7] text-[#684209]">
+                      <summary className="flex cursor-pointer flex-wrap items-center justify-between gap-3 px-5 py-3 font-bold">
+                        <span className="flex items-center gap-3"><Layers size={20} aria-hidden /> Possible duplicates ({duplicatePairs.size})</span>
+                        <span className="rounded-lg border border-amber-600 px-3 py-1.5 text-sm">View details</span>
+                      </summary>
+                      <ul className="space-y-2 px-5 pb-4 text-sm">
+                        {[...duplicatePairs].map(([key, { applicant, duplicate }]) => (
+                          <li key={key} data-testid="possible-duplicate">
+                            <strong>{applicant.name}</strong>{applicant.contact ? ` (${applicant.contact})` : ''}. {duplicateAdvice({ ...applicant, duplicates: [duplicate] })?.text}
+                          </li>
+                        ))}
+                      </ul>
+                    </details>
+                  )}
+                </div>
+                <p role="status" className="mt-3 text-sm italic text-[#52645a]">Showing {visiblePending.length} of {pending.length} accounts awaiting verification.</p>
+                <div className="mt-5 flex flex-wrap justify-center gap-3">
+                  {pending.length > PREVIEW_SIZE && (
+                    <button type="button" aria-expanded={showAll} aria-controls="pending-verification" onClick={() => setShowAll(!showAll)}
+                      className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-[#0d3a28] px-5 font-bold text-white">
+                      <Mail size={19} aria-hidden /> {showAll ? 'Show fewer' : `View full list (${pending.length})`}
+                    </button>
+                  )}
+                  <button type="button" onClick={() => downloadPendingCsv(pending)}
+                    className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl border-2 border-[#174532] px-5 font-bold">
+                    <Download size={19} aria-hidden /> Download list (CSV)
+                  </button>
+                </div>
+                <aside className="mt-6 flex flex-wrap items-center gap-x-5 gap-y-2 rounded-xl bg-[#e9f0e8] px-5 py-4">
+                  <h2 className="flex items-center gap-2 text-lg font-extrabold"><Info size={22} aria-hidden /> Next Steps</h2>
+                  <p className="max-w-3xl text-sm leading-relaxed">Ask applicants to sign in to PLCC ONE with the email or phone number they registered and enter the code they receive. Once verified, they’ll appear under Ready to Admit.</p>
+                </aside>
+              </section>
+            )}
+            {verified.length > 0 && (
+              <section aria-labelledby="ready-to-admit">
+                <h2 id="ready-to-admit" className="mb-3 text-xl font-extrabold">Ready to Admit ({verified.length})</h2>
+                <div className="overflow-hidden rounded-xl border border-[#dce4de]">{renderTable(verified, true)}</div>
+                <p className="mt-3 text-xs text-[#52645a]">Admission grants the Member role. Staff roles are assigned by a Super Admin.</p>
+              </section>
+            )}
+          </div>
+        )}
+      </main>
+      <div aria-hidden className="h-5 rounded-t-[50%_1rem] border-t-4 border-[#dfad42] bg-[#08291d]" />
     </div>
   );
 };
