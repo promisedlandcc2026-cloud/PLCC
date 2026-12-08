@@ -455,7 +455,7 @@ function Members({ data, onSave }: { data: DepartmentDetail; onSave: (b: Record<
         const found = await searchPeople(query, data.department.id);
         if (!live) return;
         setResults(found);
-        if (!found.length) setSearchMsg(`No one found called “${query.trim()}”. Try part of their first or last name.`);
+        if (!found.length) setSearchMsg(`No one found called “${query.trim()}”. Try their profile name or full sign-in email.`);
       } catch (e) {
         if (live) { setResults([]); setSearchMsg((e as Error).message || 'Search is not working right now. Please try again.'); }
       } finally {
@@ -586,10 +586,10 @@ function Members({ data, onSave }: { data: DepartmentDetail; onSave: (b: Record<
           </label>
           <label className="relative block mt-3">
             <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" aria-hidden />
-            <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search by name" className="w-full min-h-[44px] rounded-xl border border-gray-200 pl-9 pr-9 text-sm" />
+            <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search by name or email" className="w-full min-h-[44px] rounded-xl border border-gray-200 pl-9 pr-9 text-sm" />
             {searching ? <Loader2 size={16} className="absolute right-3 top-1/2 -translate-y-1/2 animate-spin text-gray-400" aria-hidden /> : null}
           </label>
-          {query.trim().length === 1 ? <p className="mt-2 text-xs text-gray-400">Type at least 2 letters.</p> : null}
+          {query.trim().length === 1 ? <p className="mt-2 text-xs text-gray-400">Type at least 2 characters.</p> : null}
           {searchMsg && !searching ? <p className="mt-2 text-xs text-gray-500">{searchMsg}</p> : null}
           <ul className="mt-2 divide-y divide-gray-50">
             {results.map((p) => (
