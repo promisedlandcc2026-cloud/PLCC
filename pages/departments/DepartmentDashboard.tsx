@@ -759,6 +759,7 @@ function SettingsTab({ data, onSave }: { data: DepartmentDetail; onSave: (b: Rec
                 Ministry room
                 <select value={kaLinkRoom} onChange={(e) => setKaLinkRoom(e.target.value)} className="mt-1 block min-h-[44px] w-full rounded-xl border border-gray-200 bg-white px-3 text-base font-normal">
                   <option value="">No linked room</option>
+                  {!data.kaLink.rooms.length && !kaLinkRoom && <option disabled>No eligible unassigned rooms</option>}
                   {kaLinkRoom && !data.kaLink.rooms.some((room) => room.id === kaLinkRoom) && (
                     <option value={kaLinkRoom}>Previously linked room (unavailable)</option>
                   )}

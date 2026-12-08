@@ -5322,16 +5322,27 @@ const handleCommunity = async (req: any, res: any) => {
                 const data = await listAccessibleChannels(supabaseAdmin, authUserId, authRole);
                 if (req.query.includeLockedMinistries !== '1') return res.status(200).json(data);
 
-                const { data: ministryRooms, error } = await supabaseAdmin.from('chat_channels')
-                    .select('id, name, visibility, type, ministry_id')
-                    .eq('visibility', 'ministry')
-                    .not('ministry_id', 'is', null)
-                    .order('name');
+                const roomFields = 'id, name, visibility, type, ministry_id, event_id, is_announcement';
+                const [{ data: ministryRooms, error }, { data: departments }] = await Promise.all([
+                    supabaseAdmin.from('chat_channels').select(roomFields)
+                        .eq('visibility', 'ministry').not('ministry_id', 'is', null),
+                    supabaseAdmin.from('departments').select('ka_link_channel_id')
+                        .eq('is_active', true).not('ka_link_channel_id', 'is', null),
+                ]);
                 if (error) throw error;
+                const linkedIds = (departments || []).map((department) => department.ka_link_channel_id);
+                const candidates = new Map((ministryRooms || []).map((room) => [room.id, room]));
+                if (linkedIds.length) {
+                    const { data: linkedRooms, error: linkError } = await supabaseAdmin
+                        .from('chat_channels').select(roomFields).in('id', linkedIds);
+                    if (linkError) throw linkError;
+                    for (const room of linkedRooms || []) candidates.set(room.id, room);
+                }
                 const accessible = new Set(data.map((channel) => channel.id));
-                const locked = (ministryRooms || [])
+                const locked = [...candidates.values()]
                     .filter((channel) => !accessible.has(channel.id) && isDepartmentKaLinkRoom(channel))
-                    .map(({ id, name }) => ({ id, name, visibility: 'ministry', locked: true }));
+                    .map(({ id, name }) => ({ id, name, visibility: 'ministry', locked: true }))
+                    .sort((a, b) => String(a.name || '').localeCompare(String(b.name || '')));
                 return res.status(200).json([...data, ...locked]);
             }
             if (chatType === 'archives') {

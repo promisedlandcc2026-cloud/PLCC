@@ -94,7 +94,11 @@ export function isRestrictedMinistryChannel(channel: ChatChannelRow): boolean {
 }
 
 export function isDepartmentKaLinkRoom(channel: ChatChannelRow): boolean {
-  return channel.visibility === 'ministry' && Boolean(channel.ministry_id) && isRestrictedMinistryChannel(channel);
+  if (!isRestrictedMinistryChannel(channel) || channel.event_id || channel.is_announcement) return false;
+  const visibility = String(channel.visibility || '').trim().toLowerCase();
+  const type = String(channel.type || '').trim().toLowerCase();
+  // Older Ka Link ministry groups were saved as ordinary public/open channels.
+  return visibility === 'ministry' || visibility === 'open' || (!visibility && type === 'public');
 }
 
 async function departmentHeadRoomIds(supabase: SupabaseClient, userId: string, role?: string | null): Promise<Set<string>> {

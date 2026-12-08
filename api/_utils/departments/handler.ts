@@ -288,7 +288,7 @@ async function handleGet(req: any, res: any, admin: any, me: string, church: Ret
     const { data: links, error } = await admin.from('departments').select('id, ka_link_channel_id');
     if (!error) {
       const { data: rooms, error: roomError } = await admin.from('chat_channels')
-        .select('id, name, visibility, type, ministry_id').eq('visibility', 'ministry').order('name');
+        .select('id, name, visibility, type, ministry_id, event_id, is_announcement').order('name');
       if (roomError) throw roomError;
       const assignedElsewhere = new Set((links || []).filter((link: any) => link.id !== id)
         .map((link: any) => link.ka_link_channel_id));
@@ -360,7 +360,7 @@ async function handlePost(req: any, res: any, admin: any, me: string, church: Re
     }
     if (channelId) {
       const { data: room, error } = await admin.from('chat_channels')
-        .select('id, name, visibility, type, ministry_id').eq('id', channelId).maybeSingle();
+        .select('id, name, visibility, type, ministry_id, event_id, is_announcement').eq('id', channelId).maybeSingle();
       if (error) throw error;
       if (!room || !isDepartmentKaLinkRoom(room)) {
         return res.status(400).json({ ok: false, error: 'Choose a Ka Link ministry room.' });
