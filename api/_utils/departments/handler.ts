@@ -1,3 +1,4 @@
+import { isDepartmentKaLinkRoom } from '../communityChatSecurity.js';
 import { searchDepartmentPeople } from './peopleSearch.js';
 /**
  * PLCC Core Departments API (Nov 25 2026), Phase 1.
@@ -282,9 +283,27 @@ async function handleGet(req: any, res: any, admin: any, me: string, church: Ret
   const phase3 = await loadPhase3(admin, { departmentId: id, me, perms, church, myRole, financeOfficer });
   if (financeOfficer) perms['finance.view'] = true;
 
+  let kaLink: { channelId: string | null; rooms: { id: string; name: string }[] } | null = null;
+  if (church.isStructureAdmin) {
+    const { data: links, error } = await admin.from('departments').select('id, ka_link_channel_id');
+    if (!error) {
+      const { data: rooms, error: roomError } = await admin.from('chat_channels')
+        .select('id, name, visibility, type, ministry_id').eq('visibility', 'ministry').order('name');
+      if (roomError) throw roomError;
+      const assignedElsewhere = new Set((links || []).filter((link: any) => link.id !== id)
+        .map((link: any) => link.ka_link_channel_id));
+      kaLink = {
+        channelId: (links || []).find((link: any) => link.id === id)?.ka_link_channel_id || null,
+        rooms: (rooms || []).filter((room: any) => isDepartmentKaLinkRoom(room) && !assignedElsewhere.has(room.id))
+          .map(({ id, name }: any) => ({ id, name })),
+      };
+    }
+  }
+
   return res.status(200).json({
     ok: true,
     ...phase3,
+    kaLink,
     me: { ...church, isFinanceOfficer: financeOfficer },
     me_id: me,
     phase2Ready,
@@ -321,6 +340,31 @@ async function handlePost(req: any, res: any, admin: any, me: string, church: Re
   const action = String(body.action || '');
 
   // ---- Structure (admins) ----
+  if (action === 'set_ka_link_room') {
+    if (!church.isStructureAdmin) return res.status(403).json({ ok: false, error: 'Only admins can link Ka Link rooms.' });
+    const id = String(body.id || body.departmentId || '');
+    const channelId = body.channelId;
+    if (!UUID.test(id) || (channelId !== null && (typeof channelId !== 'string' || !UUID.test(channelId)))) {
+      return res.status(400).json({ ok: false, error: 'Choose a department and a ministry room.' });
+    }
+    if (channelId) {
+      const { data: room, error } = await admin.from('chat_channels')
+        .select('id, name, visibility, type, ministry_id').eq('id', channelId).maybeSingle();
+      if (error) throw error;
+      if (!room || !isDepartmentKaLinkRoom(room)) {
+        return res.status(400).json({ ok: false, error: 'Choose a Ka Link ministry room.' });
+      }
+    }
+    const { data, error } = await admin.from('departments')
+      .update({ ka_link_channel_id: channelId, updated_by: me, updated_at: new Date().toISOString() })
+      .eq('id', id).select('id').maybeSingle();
+    if (error?.code === '23505') return res.status(409).json({ ok: false, error: 'This room is linked to another department.' });
+    if (error) throw error;
+    if (!data) return res.status(404).json({ ok: false, error: 'Department not found.' });
+    await audit(admin, id, me, 'department.ka_link_room_changed', { channelId });
+    return res.status(200).json({ ok: true });
+  }
+
   if (action === 'create') {
     if (!church.isStructureAdmin) return res.status(403).json({ ok: false, error: 'Only admins create departments.' });
     const name = String(body.name || '').trim().replace(/\s+/g, ' ');

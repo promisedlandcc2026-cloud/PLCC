@@ -147,6 +147,7 @@ import {
     isBroadChatAdmin,
     isClientVaultAiSpoofAttempt,
     isRestrictedMinistryChannel,
+    isDepartmentKaLinkRoom,
     listAccessibleChannels,
     listAuthorizedMinistryIds,
     listMentionCandidatesForChannel,
@@ -5319,7 +5320,19 @@ const handleCommunity = async (req: any, res: any) => {
             if (chatType === 'channels') {
                 await syncRoomMembershipsForUser(supabaseAdmin, authUserId);
                 const data = await listAccessibleChannels(supabaseAdmin, authUserId, authRole);
-                return res.status(200).json(data);
+                if (req.query.includeLockedMinistries !== '1') return res.status(200).json(data);
+
+                const { data: ministryRooms, error } = await supabaseAdmin.from('chat_channels')
+                    .select('id, name, visibility, type, ministry_id')
+                    .eq('visibility', 'ministry')
+                    .not('ministry_id', 'is', null)
+                    .order('name');
+                if (error) throw error;
+                const accessible = new Set(data.map((channel) => channel.id));
+                const locked = (ministryRooms || [])
+                    .filter((channel) => !accessible.has(channel.id) && isDepartmentKaLinkRoom(channel))
+                    .map(({ id, name }) => ({ id, name, visibility: 'ministry', locked: true }));
+                return res.status(200).json([...data, ...locked]);
             }
             if (chatType === 'archives') {
                 // Your archived chats (ones with a newer message from someone else come back).

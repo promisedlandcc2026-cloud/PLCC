@@ -97,6 +97,7 @@ export type TeamAssignment = {
 };
 
 export type DepartmentDetail = {
+  kaLink?: { channelId: string | null; rooms: { id: string; name: string }[] } | null;
   phase3Ready: boolean;
   attendance: AttendanceSession[] | null;
   myAttendance: MyAttendance | null;

@@ -93,6 +93,29 @@ export function isRestrictedMinistryChannel(channel: ChatChannelRow): boolean {
     !guestGatheringKey(name) && !/intercess/i.test(name);
 }
 
+export function isDepartmentKaLinkRoom(channel: ChatChannelRow): boolean {
+  return channel.visibility === 'ministry' && Boolean(channel.ministry_id) && isRestrictedMinistryChannel(channel);
+}
+
+async function departmentHeadRoomIds(supabase: SupabaseClient, userId: string, role?: string | null): Promise<Set<string>> {
+  if (!userId || !role || ['PENDING', 'GUEST', 'KIOSK'].includes(role.toUpperCase())) return new Set();
+  const { data, error } = await supabase.from('department_members')
+    .select('departments!inner(ka_link_channel_id)')
+    .eq('user_id', userId)
+    .eq('dept_role', 'HEAD')
+    .eq('departments.is_active', true)
+    .not('departments.ka_link_channel_id', 'is', null);
+  if (error) return new Set();
+  return new Set((data || []).flatMap((row) => {
+    const department = row.departments as unknown as { ka_link_channel_id: string | null };
+    return department?.ka_link_channel_id ? [department.ka_link_channel_id] : [];
+  }));
+}
+
+export async function isDepartmentKaLinkHead(supabase: SupabaseClient, channel: ChatChannelRow, userId: string, role?: string | null): Promise<boolean> {
+  return isDepartmentKaLinkRoom(channel) && (await departmentHeadRoomIds(supabase, userId, role)).has(channel.id);
+}
+
 function hasMinistryAccess(role?: string | null, membershipRole?: string | null, standingModerator = false): boolean {
   return MINISTRY_ACCESS_ROLES.has(String(role || '').trim().toUpperCase()) ||
     standingModerator || String(membershipRole || '').toLowerCase() === 'moderator';
@@ -264,12 +287,13 @@ export async function canAccessChannel(
   if (isRestrictedMinistryChannel(channel)) {
     if (hasMinistryAccess(opts?.userRole)) return true;
     if (!opts?.supabase) return false;
-    const [rights, membership] = await Promise.all([
+    const [rights, membership, departmentHead] = await Promise.all([
       fetchPlccRights(opts.supabase, userId),
       opts.supabase.from('chat_room_members').select('role')
         .eq('channel_id', channel.id).eq('user_id', userId).maybeSingle(),
+      isDepartmentKaLinkHead(opts.supabase, channel, userId, opts.userRole),
     ]);
-    return hasMinistryAccess(opts.userRole, membership.data?.role, rights.kaLinkModerator);
+    return departmentHead || hasMinistryAccess(opts.userRole, membership.data?.role, rights.kaLinkModerator);
   }
 
   const vis = normalizeVisibility(channel);
@@ -337,6 +361,7 @@ export async function listAccessibleChannels(
   const isIntercessor = channelRows.some(requiresIntercessionRoster)
     ? await isIntercessionDepartmentMember(supabase, userId, userRole)
     : false;
+  const headRooms = await departmentHeadRoomIds(supabase, userId, userRole);
   return channelRows.filter((c) => {
     const vis = normalizeVisibility(c);
     if (vis === 'dm' || (String(c.type) === 'private' && String(c.name || '').startsWith('DM_'))) {
@@ -344,6 +369,7 @@ export async function listAccessibleChannels(
     }
     const isMember =
       memberships.has(c.id) || asParticipantIds(c.participants).includes(userId);
+    if (isDepartmentKaLinkRoom(c) && headRooms.has(c.id)) return true;
     return canAccessChannelSync(c, userId, {
       isMember, isIntercessor, userRole, membershipRole: memberships.get(c.id), standingModerator: rights?.kaLinkModerator,
     });
