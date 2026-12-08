@@ -11,7 +11,7 @@
  * the old start rules apply, so nothing breaks before the team is set up.
  */
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { isInviteOnlyPrayerChannel, isPrayerInviteHost } from './kaLinkGatherings.js';
+import { isIntercessorsRoom, isInviteOnlyPrayerChannel, isPrayerInviteHost } from './kaLinkGatherings.js';
 
 /**
  * admin  = may start prayer-room Ka Links
@@ -145,6 +145,20 @@ export async function resolveKaLinkStart(opts: {
 }): Promise<{ canStart: boolean; teamRole: KaLinkTeamRole | null; prayerRoom: boolean }> {
   const prayerRoom = isKaLinkPrayerRoom(opts.channelName);
   const teamRole = await fetchKaLinkTeamRole(opts.supabase, opts.userId);
+  if (isIntercessorsRoom(opts.channelName)) {
+    const role = String(opts.role || '').toUpperCase();
+    if (!opts.userId || !role || ['PENDING', 'GUEST', 'KIOSK'].includes(role)) {
+      return { canStart: false, teamRole, prayerRoom };
+    }
+    const { data, error } = await opts.supabase.from('department_members')
+      .select('departments!inner(slug, is_active)')
+      .eq('user_id', opts.userId)
+      .eq('dept_role', 'HEAD')
+      .eq('departments.slug', 'intercession')
+      .eq('departments.is_active', true)
+      .limit(1);
+    if (!error && data?.length) return { canStart: true, teamRole, prayerRoom };
+  }
   if (isInviteOnlyPrayerChannel(opts.channelName) && isPrayerInviteHost(opts.role, opts.userId)) {
     return { canStart: true, teamRole, prayerRoom };
   }
