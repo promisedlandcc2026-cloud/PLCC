@@ -1,3 +1,4 @@
+import { searchDepartmentPeople } from './peopleSearch.js';
 /**
  * PLCC Core Departments API (Nov 25 2026), Phase 1.
  *   GET  /api/vault?resource=departments                 → directory + what I can do
@@ -194,21 +195,8 @@ async function handleGet(req: any, res: any, admin: any, me: string, church: Ret
   // so Heads got nothing back; this answers anyone who can manage this department's members.
   if (view === 'people') {
     if (!perms['members.manage']) return res.status(403).json({ ok: false, error: 'You cannot add people to this department.' });
-    const term = String(Array.isArray(q.q) ? q.q[0] : q.q || '').trim().slice(0, 60);
-    if (term.length < 2) return res.status(200).json({ ok: true, people: [] });
-    const safe = term.replace(/[%_\\,()]/g, ' ').trim();
-    const { data: rows, error: pErr } = await admin
-      .from('users')
-      .select('id, name, role')
-      .neq('role', 'PENDING')
-      .ilike('name', `%${safe}%`)
-      .order('name', { ascending: true })
-      .limit(40);
-    if (pErr) throw pErr;
-    const people = (rows || [])
-      .filter((u: any) => u.name && !isBlockedRole(u.role) && !/^(guest|kalink|ka-link)[-_ ]/i.test(String(u.name)))
-      .slice(0, 12)
-      .map((u: any) => ({ id: u.id, name: u.name }));
+    const term = String(Array.isArray(q.q) ? q.q[0] : q.q || '');
+    const people = await searchDepartmentPeople(admin, term);
     return res.status(200).json({ ok: true, people });
   }
 

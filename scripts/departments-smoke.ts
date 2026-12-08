@@ -597,6 +597,26 @@ const run = async () => {
   r = await call(users.apostle, 'GET', { id: DEPT, view: 'people', q: 'head' });
   assert.equal(r.status, 200, 'super admin can search');
 
+  // Profile names can differ from the account name, and only verified links can be selected.
+  const profileAccount = U(501);
+  tables.users.push({ id: profileAccount, name: 'Margaret N', email: 'profile@example.test', role: 'MEMBER' });
+  tables.users.push({ id: U(502), name: 'Pending N', role: 'PENDING' });
+  tables.users.push({ id: U(503), name: 'Unverified N', role: 'MEMBER' });
+  tables.members = [{ id: U(504), first_name: 'Maggie', last_name: 'Sample' }];
+  tables.user_member_links = [
+    { user_id: profileAccount, member_id: U(504), status: 'verified' },
+    { user_id: U(502), member_id: U(504), status: 'verified' },
+    { user_id: U(503), member_id: U(504), status: 'pending' },
+  ];
+  for (const q of ['Maggie Sample', 'Sample Maggie', 'Maggie']) {
+    r = await call(users.head, 'GET', { id: DEPT, view: 'people', q });
+    assert.deepEqual(r.body.people, [{ id: profileAccount, name: 'Maggie Sample' }]);
+  }
+  r = await call(users.head, 'GET', { id: DEPT, view: 'people', q: 'PROFILE@example.test' });
+  assert.deepEqual(r.body.people, [{ id: profileAccount, name: 'Margaret N' }]);
+  r = await call(users.head, 'GET', { id: DEPT, view: 'people', q: 'profile@' });
+  assert.deepEqual(r.body.people, []);
+
   // Dec 4: report receipts — guards before any upload.
   const receiptRepId = tables.department_reports[0].id;
   r = await call(users.member, 'POST', { action: 'report_attach', id: DEPT, reportId: receiptRepId, mime: 'image/jpeg', dataBase64: 'aGk=' });
