@@ -10293,6 +10293,9 @@ const howtoScheduleSupported = async (supabaseAdmin: any): Promise<boolean> => {
     return howtoScheduleColumnsReady;
 };
 
+/** Sections anyone can watch without signing in (sign-up and sign-in help). */
+const HOWTO_PUBLIC_CATEGORIES = new Set(['getting-started', 'account']);
+
 /** Only these roles add, edit or remove how-to videos (members just watch). */
 const HOWTO_EDITOR_ROLES = new Set(['SUPER_ADMIN', 'ADMIN', 'ADMIN_STAFF', 'PASTOR']);
 
@@ -10313,16 +10316,20 @@ const handleHowToVideos = async (req: any, res: any) => {
     const hasCategory = await howtoCategorySupported(supabaseAdmin);
 
     if (req.method === 'GET') {
-        const auth = await requireAuth(req, res, supabaseAdmin);
-        if (!auth) return;
+        // Dec 9: people who can't sign up or sign in yet still need the sign-up videos,
+        // so visitors (no sign-in) get the Getting Started and Account & Support sections.
+        const hasBearer = /^Bearer\s+\S+/i.test(String(req.headers?.authorization || ''));
+        const auth = hasBearer ? await requireAuth(req, res, supabaseAdmin) : null;
+        if (hasBearer && !auth) return;
         const { data, error } = await supabaseAdmin
             .from('howto_videos')
             .select('*')
             .order('created_at', { ascending: false });
         if (error) throw error;
-        const role = String(auth.role || '').toUpperCase();
-        const canSeeDcb = FINANCE_ROLES.has(role);
-        const canEdit = HOWTO_EDITOR_ROLES.has(role);
+        const role = String(auth?.role || '').toUpperCase();
+        const isPublic = !auth || role === 'PENDING';
+        const canSeeDcb = !isPublic && FINANCE_ROLES.has(role);
+        const canEdit = !isPublic && HOWTO_EDITOR_ROLES.has(role);
         const now = Date.now();
         const videos = (data || [])
             .map((row: any) => {
@@ -10334,8 +10341,12 @@ const handleHowToVideos = async (req: any, res: any) => {
                     video_url: live || canEdit ? row.video_url : '',
                 };
             })
-            .filter((row: any) => !(row.category === 'dcb' && !canSeeDcb));
+            .filter((row: any) => !(row.category === 'dcb' && !canSeeDcb))
+            .filter((row: any) => !isPublic || HOWTO_PUBLIC_CATEGORIES.has(String(row.category)))
+            .map((row: any) => (isPublic ? { ...row, created_by: null } : row));
+        res.setHeader('Cache-Control', isPublic ? 'public, max-age=60' : 'private, no-store');
         return res.status(200).json({
+            isPublic,
             ok: true,
             videos,
             categoriesReady: hasCategory,

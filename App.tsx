@@ -80,7 +80,7 @@ import {
   SHOW_BUILT_IN_EVENTS,
 } from './api/_utils/fellowshipEventConfig';
 import MemberSetupGuide from './pages/help/MemberSetupGuide';
-import HowToVideosPage from './pages/help/HowToVideos';
+import HowToVideosPage, { PublicHowToPage } from './pages/help/HowToVideos';
 import FormsManagerPage from './pages/forms/FormsManager';
 import FormBuilderPage from './pages/forms/FormBuilder';
 import PublicFormPage from './pages/forms/PublicForm';
@@ -683,6 +683,8 @@ const App: React.FC = () => {
           <Route path="/family/huddle/join" element={<FamilyHuddleJoinPage />} />
           <Route path="/help/member-setup" element={<MemberSetupGuide />} />
           <Route path="/help/how-to-videos" element={<ProtectedRoute><AppShell><HowToVideosPage /></AppShell></ProtectedRoute>} />
+          {/* Dec 9: no sign-in needed — sign-up and sign-in videos for people who can't get in yet. */}
+          <Route path="/how-to" element={<PublicHowToPage />} />
           <Route path="/farewell" element={<Farewell />} />
           <Route path="/onboarding" element={<ProtectedRoute><OnboardingProcess /></ProtectedRoute>} />
           <Route path="/contact" element={<ContactChurchPage />} />

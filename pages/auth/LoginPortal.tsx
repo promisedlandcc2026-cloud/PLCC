@@ -791,6 +791,13 @@ const LoginPortal: React.FC = () => {
                 Create account
               </button>
             </div>
+            {/* Dec 9: sign-up help that works before you have an account. */}
+            <a
+              href="#/how-to"
+              className="mt-3 flex min-h-[44px] items-center justify-center gap-2 text-sm font-bold text-[#1d372c] underline underline-offset-4"
+            >
+              ▶ Need help? Watch how to create your account
+            </a>
           </div>
         )}
 

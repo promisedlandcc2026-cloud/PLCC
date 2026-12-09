@@ -26,7 +26,7 @@ import {
   AlertCircle,
   type LucideIcon,
 } from 'lucide-react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { fetchWithTimeout, getAuthHeaders, isAbortOrTimeoutError } from '../../lib/api';
 import Toast from '../../components/common/Toast';
 import VideoPlayer from '../../components/Video/VideoPlayer';
@@ -101,7 +101,7 @@ const CATEGORY_ICONS: Record<HowToCategoryKey, LucideIcon> = {
 
 function buildShareUrl(videoId: string): string {
   const origin = typeof window !== 'undefined' ? window.location.origin.replace(/\/$/, '') : '';
-  return `${origin}/#/help/how-to-videos?v=${encodeURIComponent(videoId)}`;
+  return `${origin}/#/how-to?v=${encodeURIComponent(videoId)}`;
 }
 
 async function copyText(text: string): Promise<boolean> {
@@ -143,6 +143,9 @@ function byEpisode(a: HowToVideo, b: HowToVideo): number {
   if (ea !== eb) return ea - eb;
   return String(b.created_at || '').localeCompare(String(a.created_at || ''));
 }
+
+/** Matches the server's HOWTO_PUBLIC_CATEGORIES. */
+const HOWTO_PUBLIC_KEYS: HowToCategoryKey[] = ['getting-started', 'account'];
 
 const Thumb: React.FC<{ v: HowToVideo; live: boolean; big?: boolean }> = ({ v, live, big }) => {
   const [broken, setBroken] = useState(false);
@@ -194,12 +197,19 @@ const Thumb: React.FC<{ v: HowToVideo; live: boolean; big?: boolean }> = ({ v, l
 
 const HowToVideosPage: React.FC = () => {
   const { userRole } = useNav();
+  const [isPublic, setIsPublic] = useState(false);
   const navigate = useNavigate();
   const canSeeDcb = canViewHowToDcb(userRole);
   const [serverCanEdit, setServerCanEdit] = useState<boolean | null>(null);
   const canEdit = serverCanEdit ?? canEditHowTo(userRole);
   const [scheduleReady, setScheduleReady] = useState(true);
-  const categories = useMemo(() => HOWTO_CATEGORIES.filter((c) => !c.financeOnly || canSeeDcb), [canSeeDcb]);
+  const categories = useMemo(
+    () =>
+      HOWTO_CATEGORIES.filter((c) => !c.financeOnly || canSeeDcb).filter(
+        (c) => !isPublic || HOWTO_PUBLIC_KEYS.includes(c.key)
+      ),
+    [canSeeDcb, isPublic]
+  );
 
   const [searchParams, setSearchParams] = useSearchParams();
   const [videos, setVideos] = useState<HowToVideo[]>([]);
@@ -234,6 +244,7 @@ const HowToVideosPage: React.FC = () => {
       setVideos((data.videos || []) as HowToVideo[]);
       if (typeof data.canEdit === 'boolean') setServerCanEdit(data.canEdit);
       if (typeof data.scheduleReady === 'boolean') setScheduleReady(data.scheduleReady);
+      setIsPublic(data.isPublic === true);
     } catch (err: any) {
       setVideos([]);
       setLoadError(
@@ -516,6 +527,21 @@ const HowToVideosPage: React.FC = () => {
         </div>
       </section>
 
+      {isPublic ? (
+        <div className="mt-4 flex flex-col gap-3 rounded-2xl border border-[#C9A35A]/40 bg-[#fbf5e6] px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between">
+          <p className="text-sm text-[#3d3420]">
+            <strong className="text-[#14261c]">Can’t get in yet?</strong> These videos show how to create your account and sign in. Sign in to see every guide.
+          </p>
+          <button
+            type="button"
+            onClick={() => navigate('/login')}
+            className="inline-flex h-11 shrink-0 items-center justify-center rounded-xl bg-[#0f3a28] px-5 font-bold text-white"
+          >
+            Sign in or create account
+          </button>
+        </div>
+      ) : null}
+
       {/* Sections */}
       <nav aria-label="Guide sections" className="-mx-3 mt-5 overflow-x-auto px-3 pb-1 sm:mx-0 sm:px-0">
         <div className="flex gap-2.5">
@@ -794,5 +820,31 @@ const Field: React.FC<{ label: string; hint?: string; children: React.ReactNode 
     {hint ? <span className="mt-1 block text-xs text-stone-500">{hint}</span> : null}
   </label>
 );
+
+/**
+ * /how-to — open to everyone (Dec 9). Signed-in members are sent to the full
+ * library inside Canaan; visitors get the sign-up and sign-in sections.
+ */
+export const PublicHowToPage: React.FC = () => {
+  const { isAuthenticated } = useNav();
+  const location = useLocation();
+  if (isAuthenticated) return <Navigate to={`/help/how-to-videos${location.search}`} replace />;
+  return (
+    <div className="min-h-screen bg-[#f6f3ec]">
+      <header className="sticky top-0 z-30 flex items-center justify-between bg-[#0f3a28] px-4 py-3 text-white shadow sm:px-8">
+        <a href="#/login" className="flex items-center gap-2.5">
+          <img src="/favicon.png" alt="" className="h-9 w-9 rounded-full bg-white/10 object-contain" />
+          <span className="text-lg font-extrabold tracking-tight">
+            PLCC <span className="text-[#C9A35A]">ONE</span>
+          </span>
+        </a>
+        <a href="#/login" className="rounded-xl bg-[#C9A35A] px-4 py-2 text-sm font-bold text-[#1a1a1a]">
+          Sign in
+        </a>
+      </header>
+      <HowToVideosPage />
+    </div>
+  );
+};
 
 export default HowToVideosPage;
