@@ -5,7 +5,7 @@ import { Section } from '../types';
 import { BIBLE_URL, CHURCH_LEADERSHIP_URL, SANCTUM_URL, returnFromKaLinkWorkspace, firstNameOf, shepherdAssistUrl, signedInAppUrl, takePendingApp, type AwcOneAppId } from '../lib/awcOne';
 import { PlccHelpCard } from '../components/awcone/PlccHelpCard';
 import { authedFetch } from '../lib/authedFetch';
-import { BookOpen, CalendarDays, Church, Flag, Globe2, HandHeart, Headphones, Heart, HelpCircle, Home, MessageCircle, ShieldAlert, UserPlus, Users } from 'lucide-react';
+import { BookOpen, CalendarDays, Church, Flag, Globe2, HandHeart, Headphones, Heart, HelpCircle, Home, MessageCircle, PlayCircle, ShieldAlert, UserPlus, Users } from 'lucide-react';
 import { Role } from '../types';
 import { openReport } from '../lib/report';
 import { ReportHost } from '../components/common/ReportModal';
@@ -199,6 +199,7 @@ const AwcOneLauncherPage: React.FC = () => {
     ...(canAdmit || role === Role.SUPER_ADMIN ? [{ label: 'Admit new members', Icon: UserPlus, run: () => navigate('/admit-members') }] : []),
     { label: 'Messages', Icon: MessageCircle, run: () => void open('chat', '/community/chat?tab=messages') },
     { label: 'Find a Group', Icon: Users, run: () => void open('connect') },
+    ...(can('/help/how-to-videos') ? [{ label: 'How To videos', Icon: PlayCircle, run: () => go('/help/how-to-videos') }] : []),
     { label: 'Get Support', Icon: Headphones, run: () => void openHelp() },
   ];
 
@@ -213,7 +214,8 @@ const AwcOneLauncherPage: React.FC = () => {
     ...(can('/notifications') ? [{ label: 'Notifications', hint: 'Alerts and messages', run: () => go('/notifications') }] : []),
     { label: 'Report a problem', hint: 'Something not working in an app', run: () => void openHelp() },
     { label: 'Report a safety concern', hint: 'Harassment, scams, impersonation', run: () => openReport({ kind: 'safety' }) },
-    ...(can('/help/member-setup') ? [{ label: 'Help', hint: 'Member setup and how-to videos', run: () => go('/help/member-setup') }] : []),
+    ...(can('/help/how-to-videos') ? [{ label: 'How To', hint: 'Step-by-step video guides for PLCC ONE', run: () => go('/help/how-to-videos') }] : []),
+    ...(can('/help/member-setup') ? [{ label: 'Help', hint: 'Member setup', run: () => go('/help/member-setup') }] : []),
   ];
 
   const sideNav: NavItem[] = [
@@ -224,6 +226,9 @@ const AwcOneLauncherPage: React.FC = () => {
     { label: 'Live prayer', Icon: Globe2, onClick: () => void open('chat', '/live') },
     { label: 'Bible', Icon: BookOpen, onClick: () => window.open(BIBLE_URL, '_blank', 'noopener') },
     ...(can('/giving') ? [{ label: 'Giving', Icon: HandHeart, onClick: () => go('/giving') }] : []),
+    ...(can('/help/how-to-videos')
+      ? [{ label: 'How To', Icon: PlayCircle, onClick: () => go('/help/how-to-videos') }]
+      : []),
     ...(can('/help/member-setup')
       ? [{ label: 'Help & Support', Icon: HelpCircle, onClick: () => go('/help/member-setup') }]
       : []),

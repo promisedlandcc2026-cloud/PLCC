@@ -10284,6 +10284,27 @@ const howtoCategorySupported = async (supabaseAdmin: any): Promise<boolean> => {
     return howtoCategoryColumnReady;
 };
 
+/** Dec 9: go-live time, episode, featured and length (howto_videos_schedule.sql). */
+let howtoScheduleColumnsReady: boolean | null = null;
+const howtoScheduleSupported = async (supabaseAdmin: any): Promise<boolean> => {
+    if (howtoScheduleColumnsReady === true) return true;
+    const { error } = await supabaseAdmin.from('howto_videos').select('available_at, episode, featured, duration').limit(1);
+    howtoScheduleColumnsReady = !error;
+    return howtoScheduleColumnsReady;
+};
+
+/** Only these roles add, edit or remove how-to videos (members just watch). */
+const HOWTO_EDITOR_ROLES = new Set(['SUPER_ADMIN', 'ADMIN', 'ADMIN_STAFF', 'PASTOR']);
+
+const howtoScheduleFields = (parsed: any): Record<string, unknown> => {
+    const out: Record<string, unknown> = {};
+    if (parsed.availableAt !== undefined) out.available_at = parsed.availableAt || null;
+    if (parsed.episode !== undefined) out.episode = parsed.episode ?? null;
+    if (parsed.featured !== undefined) out.featured = Boolean(parsed.featured);
+    if (parsed.duration !== undefined) out.duration = String(parsed.duration || '').trim() || null;
+    return out;
+};
+
 // --- HOW TO VIDEOS (external hotlink library) ---
 const handleHowToVideos = async (req: any, res: any) => {
     const { id } = req.query;
@@ -10299,100 +10320,82 @@ const handleHowToVideos = async (req: any, res: any) => {
             .select('*')
             .order('created_at', { ascending: false });
         if (error) throw error;
-        const canSeeDcb = FINANCE_ROLES.has(String(auth.role || '').toUpperCase());
+        const role = String(auth.role || '').toUpperCase();
+        const canSeeDcb = FINANCE_ROLES.has(role);
+        const canEdit = HOWTO_EDITOR_ROLES.has(role);
+        const now = Date.now();
         const videos = (data || [])
-            .map((row: any) => ({
-                ...row,
-                category: row?.category || 'vault',
-            }))
-            .filter((row: any) => {
-                if (row.category === 'dcb' && !canSeeDcb) return false;
-                return true;
-            });
-        return res.status(200).json({ ok: true, videos, categoriesReady: hasCategory });
+            .map((row: any) => {
+                const live = !row?.available_at || Date.parse(row.available_at) <= now;
+                return {
+                    ...row,
+                    category: row?.category || 'getting-started',
+                    // Before go-live, members get the card ("Coming soon") but not the link.
+                    video_url: live || canEdit ? row.video_url : '',
+                };
+            })
+            .filter((row: any) => !(row.category === 'dcb' && !canSeeDcb));
+        return res.status(200).json({
+            ok: true,
+            videos,
+            categoriesReady: hasCategory,
+            scheduleReady: await howtoScheduleSupported(supabaseAdmin),
+            canEdit,
+        });
+    }
+
+    const auth = await requireAuth(req, res, supabaseAdmin);
+    if (!auth) return;
+    const role = String(auth.role || '').toUpperCase();
+    if (!HOWTO_EDITOR_ROLES.has(role)) {
+        return res.status(403).json({ error: 'Only church admins can change How To videos.' });
     }
 
     if (req.method === 'POST') {
-        const auth = await requireAuth(req, res, supabaseAdmin);
-        if (!auth) return;
         const parsed = HowToVideoSchema.parse(req.body);
-        const category = parsed.category || 'vault';
-        if (category === 'dcb' && !FINANCE_ROLES.has(String(auth.role || '').toUpperCase())) {
-            return res.status(403).json({ error: 'Only the finance team can add PLCC-DCB how-to videos.' });
+        const category = parsed.category || 'getting-started';
+        if (category === 'dcb' && !FINANCE_ROLES.has(role)) {
+            return res.status(403).json({ error: 'Only the finance team can add finance how-to videos.' });
         }
-        if (!hasCategory && category !== 'vault') {
-            return res.status(503).json({
-                error: 'How-to sections are not enabled in the database yet. Apply howto_videos_category.sql, then retry.',
-            });
-        }
-        const provider = deriveHowToVideoProvider(parsed.videoUrl);
         const row: Record<string, unknown> = {
             title: parsed.title.trim(),
             description: parsed.description?.trim() || null,
             video_url: parsed.videoUrl.trim(),
             thumbnail_url: parsed.thumbnailUrl.trim(),
-            provider,
+            provider: deriveHowToVideoProvider(parsed.videoUrl),
             created_by: auth.user?.id || null,
         };
         if (hasCategory) row.category = category;
-        const { data, error } = await supabaseAdmin
-            .from('howto_videos')
-            .insert(row)
-            .select()
-            .single();
+        if (await howtoScheduleSupported(supabaseAdmin)) Object.assign(row, howtoScheduleFields(parsed));
+        const { data, error } = await supabaseAdmin.from('howto_videos').insert(row).select().single();
         if (error) throw error;
-        return res.status(201).json({
-            ok: true,
-            video: { ...data, category: (data as any)?.category || category },
-        });
+        return res.status(201).json({ ok: true, video: { ...data, category: (data as any)?.category || category } });
     }
 
     if (req.method === 'PATCH') {
-        const auth = await requireAuth(req, res, supabaseAdmin);
-        if (!auth) return;
         if (!id) return res.status(400).json({ error: 'ID required' });
         const parsed = HowToVideoUpdateSchema.parse(req.body);
         const updates: Record<string, unknown> = { updated_at: new Date().toISOString() };
         if (parsed.title !== undefined) updates.title = parsed.title.trim();
-        if (parsed.description !== undefined) {
-            updates.description = parsed.description?.trim() || null;
-        }
+        if (parsed.description !== undefined) updates.description = parsed.description?.trim() || null;
         if (parsed.videoUrl !== undefined) {
             updates.video_url = parsed.videoUrl.trim();
             updates.provider = deriveHowToVideoProvider(parsed.videoUrl);
         }
         if (parsed.thumbnailUrl !== undefined) updates.thumbnail_url = parsed.thumbnailUrl.trim();
         if (parsed.category !== undefined) {
-            if (
-                parsed.category === 'dcb' &&
-                !FINANCE_ROLES.has(String(auth.role || '').toUpperCase())
-            ) {
-                return res.status(403).json({ error: 'Only the finance team can move videos into PLCC-DCB.' });
+            if (parsed.category === 'dcb' && !FINANCE_ROLES.has(role)) {
+                return res.status(403).json({ error: 'Only the finance team can move videos into the finance section.' });
             }
-            if (!hasCategory) {
-                return res.status(503).json({
-                    error: 'How-to sections are not enabled in the database yet. Apply howto_videos_category.sql, then retry.',
-                });
-            }
-            updates.category = parsed.category;
+            if (hasCategory) updates.category = parsed.category;
         }
-
-        const { data, error } = await supabaseAdmin
-            .from('howto_videos')
-            .update(updates)
-            .eq('id', id)
-            .select()
-            .single();
+        if (await howtoScheduleSupported(supabaseAdmin)) Object.assign(updates, howtoScheduleFields(parsed));
+        const { data, error } = await supabaseAdmin.from('howto_videos').update(updates).eq('id', id).select().single();
         if (error) throw error;
-        return res.status(200).json({
-            ok: true,
-            video: { ...data, category: (data as any)?.category || 'vault' },
-        });
+        return res.status(200).json({ ok: true, video: { ...data, category: (data as any)?.category || 'getting-started' } });
     }
 
     if (req.method === 'DELETE') {
-        const auth = await requireAuth(req, res, supabaseAdmin);
-        if (!auth) return;
         if (!id) return res.status(400).json({ error: 'ID required' });
         const { error } = await supabaseAdmin.from('howto_videos').delete().eq('id', id);
         if (error) throw error;

@@ -18,20 +18,33 @@ export const HowToVideoSchema = z.object({
   description: z.string().max(2000).optional().nullable(),
   videoUrl: z.string().url(),
   thumbnailUrl: z.string().url(),
-  category: z.enum(['vault', 'connect', 'dcb', 'tithe']).optional().default('vault'),
+  category: z.enum(['getting-started', 'profile', 'tribes', 'ka-link', 'giving', 'events', 'account', 'dcb', 'vault', 'connect', 'tithe']).optional().default('getting-started'),
+  /** ISO time the video goes live (YouTube scheduled / premiere). Null = live now. */
+  availableAt: z.string().datetime({ offset: true }).optional().nullable(),
+  episode: z.number().int().min(1).max(999).optional().nullable(),
+  featured: z.boolean().optional(),
+  duration: z.string().max(12).optional().nullable(),
 });
 export const HowToVideoUpdateSchema = z.object({
   title: z.string().min(1).max(200).optional(),
   description: z.string().max(2000).optional().nullable(),
   videoUrl: z.string().url().optional(),
   thumbnailUrl: z.string().url().optional(),
-  category: z.enum(['vault', 'connect', 'dcb', 'tithe']).optional(),
+  category: z.enum(['getting-started', 'profile', 'tribes', 'ka-link', 'giving', 'events', 'account', 'dcb', 'vault', 'connect', 'tithe']).optional(),
+  availableAt: z.string().datetime({ offset: true }).optional().nullable(),
+  episode: z.number().int().min(1).max(999).optional().nullable(),
+  featured: z.boolean().optional(),
+  duration: z.string().max(12).optional().nullable(),
 }).refine(
   (v) =>
     v.title !== undefined ||
     v.description !== undefined ||
     v.videoUrl !== undefined ||
     v.thumbnailUrl !== undefined ||
-    v.category !== undefined,
+    v.category !== undefined ||
+    v.availableAt !== undefined ||
+    v.episode !== undefined ||
+    v.featured !== undefined ||
+    v.duration !== undefined,
   { message: 'At least one field is required' }
 );
