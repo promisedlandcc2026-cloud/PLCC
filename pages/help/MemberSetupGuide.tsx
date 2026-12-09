@@ -1,6 +1,7 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
 import {
+  PlayCircle,
   ArrowLeft,
   ArrowRight,
   CheckCircle2,
@@ -161,6 +162,21 @@ const MemberSetupGuide: React.FC = () => {
           Create your PLCC Canaan login, then choose whether you are <strong className="font-bold text-[#0d1a14]">new to PLCC</strong> or{' '}
           <strong className="font-bold text-[#0d1a14]">already a member</strong>. Each path has a short setup made for you.
         </p>
+
+        {/* Dec 9: the step-by-step videos (open without signing in). */}
+        <Link
+          to="/how-to"
+          className="mt-6 flex items-center gap-4 rounded-2xl bg-[#0f3a28] p-4 text-white shadow-md transition hover:bg-[#0b2e20] sm:p-5"
+        >
+          <span className="grid h-12 w-12 shrink-0 place-items-center rounded-xl border-2 border-[#C9A35A] text-[#C9A35A]">
+            <PlayCircle size={26} />
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block text-base font-extrabold">Prefer to watch? See the How To videos</span>
+            <span className="block text-sm text-white/80">Step-by-step: create your account on a computer or a phone.</span>
+          </span>
+          <ArrowRight size={20} className="shrink-0 text-[#C9A35A]" />
+        </Link>
 
         <div className="mt-8 grid sm:grid-cols-3 gap-3">
           {[
