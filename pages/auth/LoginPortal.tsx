@@ -1,7 +1,7 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
 import {
   ShieldCheck, Lock,
-  ArrowRight, ArrowLeft, Loader2, Key, Mail, RefreshCcw,
+  ArrowRight, ArrowLeft, PlayCircle, Loader2, Key, Mail, RefreshCcw,
   LogIn, Fingerprint, HelpCircle, Phone,
 } from 'lucide-react';
 import { useNavigate, useLocation, Link } from 'react-router-dom';
@@ -743,6 +743,21 @@ const LoginPortal: React.FC = () => {
                 Give without signing in
               </a>
             </div>
+
+            {/* Dec 9: visitors can watch the step-by-step videos with no account. */}
+            <Link
+              to="/how-to"
+              className="mt-6 flex items-center gap-3.5 rounded-2xl border border-[#C9A35A]/50 bg-[#fbf5e6] p-4 text-left transition hover:border-[#C9A35A]"
+            >
+              <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-[#1d372c] text-[#C9A35A]">
+                <PlayCircle size={24} />
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block text-[15px] font-extrabold text-[#16251f]">Watch the How To videos</span>
+                <span className="block text-sm text-[#16251f]/70">See how to create your account and sign in. No account needed.</span>
+              </span>
+              <ArrowRight size={18} className="shrink-0 text-[#1d372c]" />
+            </Link>
 
             {localUiPreviewAvailable && (
               <button
