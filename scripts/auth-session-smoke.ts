@@ -132,6 +132,9 @@ async function main() {
   assert(isAuthLandingHash('#/login') === true, 'K: login is auth landing');
   assert(isAuthLandingHash('#/farewell') === true, 'K: farewell is auth landing');
   assert(isAuthLandingHash('#/dashboard') === false, 'K: dashboard is not auth landing');
+  assert(isAuthLandingHash('#/how-to') === true, 'K: How To opens signed out');
+  assert(isAuthLandingHash('#/how-to?v=abc') === true, 'K: How To deep link opens signed out');
+  assert(isAuthLandingHash('#/contact') === true, 'K: Contact opens signed out');
   assert(
     sanitizeReturnTo('/community/chat?channel=bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb') ===
       '/community/chat?channel=bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb',

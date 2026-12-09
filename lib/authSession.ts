@@ -173,7 +173,10 @@ export function isAuthLandingHash(hash: string = typeof window !== 'undefined' ?
     h.startsWith('#/login') ||
     h.startsWith('#/farewell') ||
     h.startsWith('#/ka-link-workspace-auth') ||
-    h.startsWith('#/help/')
+    h.startsWith('#/help/') ||
+    // Dec 9: How To (sign-up videos) and Contact must open for people who can't sign in yet.
+    h.startsWith('#/how-to') ||
+    h.startsWith('#/contact')
   );
 }
 
