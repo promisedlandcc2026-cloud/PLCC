@@ -180,7 +180,7 @@ interface ChurchContextType {
   selfProfileState: 'loading' | 'linked' | 'unlinked';
   persistLinkedIdentity: (updates: Partial<Member>) => Promise<void>;
   updateHousehold: (householdId: string, updates: Partial<Household>) => void;
-  removeHouseholdMember: (householdId: string, memberId: string) => void;
+  removeHouseholdMember: (householdId: string, memberId: string) => Promise<{ ok: boolean; error?: string }>;
   addHouseholdMember: (
     householdId: string,
     input: {
@@ -1208,7 +1208,10 @@ export const ChurchProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     }, 500);
   };
 
-  const removeHouseholdMember = (householdId: string, memberId: string) => {
+  /** Dec 9: Remove now saves to Canaan (it used to only hide the person until the next reload). */
+  const removeHouseholdMember = async (householdId: string, memberId: string) => {
+    const before = households;
+    const beforeMembers = members;
     setHouseholds((prev) =>
       prev.map((h) => {
         if (h.id !== householdId) return h;
@@ -1220,6 +1223,26 @@ export const ChurchProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         };
       })
     );
+    setMembers((prev) => prev.map((m) => (m.id === memberId && m.householdId === householdId ? { ...m, householdId: '' } : m)));
+    // Someone added a moment ago that never reached the server: nothing to delete there.
+    if (memberId.startsWith('mem_')) {
+      setMembers((prev) => prev.filter((m) => m.id !== memberId));
+      return { ok: true };
+    }
+    try {
+      const res = await fetchAuthorized(
+        `/api/vault?resource=people&subResource=member-household&memberId=${encodeURIComponent(memberId)}`,
+        { method: 'DELETE' }
+      );
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || data?.ok !== true) throw new Error(String(data?.error || 'Could not remove that family member.'));
+      if (data?.removed === 'profile') setMembers((prev) => prev.filter((m) => m.id !== memberId));
+      return { ok: true };
+    } catch (error: any) {
+      setHouseholds(before);
+      setMembers(beforeMembers);
+      return { ok: false, error: error?.message || 'Could not remove that family member.' };
+    }
   };
 
   const addHouseholdMember = (

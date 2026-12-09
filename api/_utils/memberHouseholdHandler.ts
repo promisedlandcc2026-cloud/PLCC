@@ -4,6 +4,7 @@
  * PATCH name and address
  * POST  add a family member
  * PATCH ?memberId= update a family member's name, role, and age
+ * DELETE ?memberId= take someone out of the household (Dec 9, 2026)
  * Never returns email, phone, or access codes.
  */
 import { getSupabaseAdmin, requireAuth } from './auth.js';
@@ -441,5 +442,73 @@ export async function handleMemberHousehold(req: any, res: any) {
     return res.status(200).json({ ok: true, memberId });
   }
 
+  if (method === 'DELETE') {
+    const memberId = String(req.query?.memberId || '').trim();
+    if (!UUID_RE.test(memberId)) return res.status(400).json({ ok: false, error: 'Member id is not valid.' });
+    if (memberId === selfId) {
+      return res.status(400).json({ ok: false, error: 'You cannot remove yourself from your own household here.' });
+    }
+    const family = await loadFamily(supabase, placeId, selfId);
+    if (!family.some((person) => person.id === memberId)) {
+      // Already gone (removed on another phone, or a double tap): treat as done.
+      return res.status(200).json({ ok: true, memberId, removed: 'household' });
+    }
+    const result = await removeFromHousehold(supabase, placeId, memberId);
+    if (!result.ok) return res.status(502).json({ ok: false, error: 'Could not remove that family member.' });
+    return res.status(200).json({ ok: true, memberId, removed: result.removed });
+  }
+
   return res.status(405).json({ ok: false, error: 'Method not allowed' });
+}
+
+/**
+ * Take a person out of a household (Dec 9). Family-only profiles (added from
+ * the tree: no sign-in, no email, no phone) are deleted outright so they don't
+ * linger in the directory. Real members keep their own profile and just leave
+ * the household.
+ */
+export async function removeFromHousehold(
+  supabase: any,
+  householdId: string,
+  memberId: string
+): Promise<{ ok: boolean; removed: 'profile' | 'household' }> {
+  const { error: linkErr } = await supabase
+    .from('household_members')
+    .update({ status: 'inactive' })
+    .eq('household_id', householdId)
+    .eq('member_id', memberId);
+  if (linkErr) {
+    console.error('[member-household] remove link:', linkErr.message);
+    return { ok: false, removed: 'household' };
+  }
+  const { error: memberErr } = await supabase
+    .from('members')
+    .update({ household_id: null, household_name: null })
+    .eq('id', memberId)
+    .eq('household_id', householdId);
+  if (memberErr && !/household_id|household_name/i.test(String(memberErr.message || ''))) {
+    console.error('[member-household] remove member:', memberErr.message);
+    return { ok: false, removed: 'household' };
+  }
+
+  if (await isFamilyOnlyProfile(supabase, memberId)) {
+    const { error: delErr } = await supabase.from('members').delete().eq('id', memberId);
+    if (!delErr) {
+      await supabase.from('household_members').delete().eq('member_id', memberId);
+      return { ok: true, removed: 'profile' };
+    }
+    // Something else still points at them (attendance, etc.): leave the profile, unlinked.
+    console.warn('[member-household] could not delete family-only profile:', delErr.message);
+  }
+  return { ok: true, removed: 'household' };
+}
+
+async function isFamilyOnlyProfile(supabase: any, memberId: string): Promise<boolean> {
+  const [{ data: member }, { data: user }, { data: link }] = await Promise.all([
+    supabase.from('members').select('id, email, phone').eq('id', memberId).maybeSingle(),
+    supabase.from('users').select('id').eq('id', memberId).maybeSingle(),
+    supabase.from('user_member_links').select('member_id').eq('member_id', memberId).limit(1).maybeSingle(),
+  ]);
+  if (!member || user || link) return false;
+  return !String(member.email || '').trim() && !String(member.phone || '').trim();
 }

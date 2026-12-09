@@ -52,6 +52,18 @@ export const HouseholdRelationshipTree: React.FC<HouseholdRelationshipTreeProps>
   } = useChurch();
 
   const [isExpandedModalOpen, setIsExpandedModalOpen] = useState(false);
+  const [removingId, setRemovingId] = useState<string | null>(null);
+  const [removeNote, setRemoveNote] = useState('');
+  const removeMember = async (member: Member) => {
+    if (!household || removingId) return;
+    const who = member.preferredName || member.fullName || 'this person';
+    if (!window.confirm(`Remove ${who} from your household?`)) return;
+    setRemovingId(member.id);
+    setRemoveNote('');
+    const result = await removeHouseholdMember(household.id, member.id);
+    setRemovingId(null);
+    setRemoveNote(result.ok ? `${who} was removed from your household.` : result.error || 'Could not remove that family member.');
+  };
   const [selectedChildForLock, setSelectedChildForLock] = useState<Member | null>(null);
   const [isLockModalOpen, setIsLockModalOpen] = useState(false);
   const [viewMode, setViewMode] = useState<'tree' | 'grid'>('tree');
@@ -420,13 +432,14 @@ export const HouseholdRelationshipTree: React.FC<HouseholdRelationshipTreeProps>
             {member.id !== currentUser.id && (
               <button
                 type="button"
+                disabled={removingId === member.id}
                 onClick={(e) => {
                   e.stopPropagation();
-                  removeHouseholdMember(household.id, member.id);
+                  void removeMember(member);
                 }}
-                className="font-semibold text-stone-400 hover:text-rose-700"
+                className="font-semibold text-stone-400 hover:text-rose-700 disabled:opacity-60"
               >
-                Remove
+                {removingId === member.id ? 'Removing…' : 'Remove'}
               </button>
             )}
           </div>
@@ -437,6 +450,11 @@ export const HouseholdRelationshipTree: React.FC<HouseholdRelationshipTreeProps>
 
   const renderTreeContent = () => (
     <div className="space-y-6">
+      {removeNote ? (
+        <p role="status" className="rounded-lg bg-[#EEF3EF] px-3 py-2 text-xs font-semibold text-[#1d372c]">
+          {removeNote}
+        </p>
+      ) : null}
       {viewMode === 'tree' ? (
         <div className="relative py-2 flex flex-col items-center">
           {/* LEVEL 1: Parents / Heads of Household */}

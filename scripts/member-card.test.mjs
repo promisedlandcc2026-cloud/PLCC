@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildMemberCard } from '../api/_utils/memberCard.ts';
+import cardMod from '../api/_utils/memberCard.ts';
+const { buildMemberCard } = cardMod;
 
 const id = '11111111-2222-3333-4444-555555555555';
 
