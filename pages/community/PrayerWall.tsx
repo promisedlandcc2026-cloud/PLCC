@@ -37,7 +37,9 @@ interface PrayerRequest {
   id: string;
   member: string;
   content: string;
-  category: 'Healing' | 'Guidance' | 'Praise' | 'Family' | 'Financial';
+  category: 'Healing' | 'Guidance' | 'Praise' | 'Family' | 'Financial' | 'Other';
+  /** What the member typed when they chose Other. */
+  category_other?: string | null;
   status: 'Vetting' | 'Published' | 'Confidential';
   date: string;
   prayedCount: number;
@@ -175,12 +177,17 @@ const PrayerWallPage: React.FC = () => {
 
   // Submit Handler
   const [newPrayerCategory, setNewPrayerCategory] = useState("Healing");
+  const [newPrayerCategoryOther, setNewPrayerCategoryOther] = useState("");
   const [newPrayerShareWith, setNewPrayerShareWith] = useState<'wall' | 'intercessors' | 'pastor'>('wall');
   const [newPrayerContent, setNewPrayerContent] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const handleSubmit = async () => {
     if (!newPrayerContent) return;
+    if (newPrayerCategory === 'Other' && !newPrayerCategoryOther.trim()) {
+      alert('Please type what your prayer request is about, or choose another category.');
+      return;
+    }
     setIsSubmitting(true);
     try {
       const headers = await getAuthHeaders();
@@ -189,6 +196,7 @@ const PrayerWallPage: React.FC = () => {
         headers: { ...headers,  'Content-Type': 'application/json' },
         body: JSON.stringify({
           category: newPrayerCategory,
+          category_other: newPrayerCategory === 'Other' ? newPrayerCategoryOther.trim().slice(0, 60) : undefined,
           share_with: newPrayerShareWith,
           content: newPrayerContent,
           member_name: userName || 'Anonymous',
@@ -200,6 +208,8 @@ const PrayerWallPage: React.FC = () => {
         const created = await res.json().catch(() => null);
         setIsSubmitModalOpen(false);
         setNewPrayerContent("");
+        setNewPrayerCategory("Healing");
+        setNewPrayerCategoryOther("");
         fetchPrayers();
         alert(
           created?.status === 'Published'
@@ -332,7 +342,7 @@ const PrayerWallPage: React.FC = () => {
                     </div>
                   </div>
                   <span className="px-2 py-0.5 rounded-full text-[7px] md:text-[8px] font-black uppercase tracking-widest border bg-gold-cream/50 text-gold border-gold/10">
-                    {prayer.category}
+                    {prayer.category === 'Other' && prayer.category_other ? prayer.category_other : prayer.category}
                   </span>
                 </div>
 
@@ -448,12 +458,25 @@ const PrayerWallPage: React.FC = () => {
                   onChange={(e) => setNewPrayerCategory(e.target.value)}
                   className="w-full px-6 py-4 rounded-[1.2rem] md:rounded-[1.5rem] bg-gray-50 border border-transparent focus:bg-white focus:border-gold outline-none transition-all font-bold text-[#0d1a14] appearance-none shadow-inner"
                 >
-                  <option>Healing</option>
-                  <option>Guidance</option>
-                  <option>Praise Report</option>
-                  <option>Family</option>
-                  <option>Financial</option>
+                  <option value="Healing">Healing</option>
+                  <option value="Guidance">Guidance</option>
+                  <option value="Praise">Praise Report</option>
+                  <option value="Family">Family</option>
+                  <option value="Financial">Financial</option>
+                  <option value="Other">Other</option>
                 </select>
+                {newPrayerCategory === 'Other' && (
+                  <input
+                    type="text"
+                    value={newPrayerCategoryOther}
+                    onChange={(e) => setNewPrayerCategoryOther(e.target.value)}
+                    maxLength={60}
+                    autoFocus
+                    aria-label="Other category"
+                    placeholder="What is it about? e.g. Studies, Travel, Marriage"
+                    className="w-full px-6 py-4 rounded-[1.2rem] md:rounded-[1.5rem] bg-gray-50 border border-transparent focus:bg-white focus:border-gold outline-none transition-all font-bold text-[#0d1a14] shadow-inner"
+                  />
+                )}
               </div>
               <div className="space-y-2">
                 <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest ml-2">Content</label>

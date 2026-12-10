@@ -187,13 +187,20 @@ export function parsePrayerListWindow(
     return { from: safeFrom, to: safeTo };
 }
 
+/** "Other" shows what the member typed (e.g. "Studies"), when they typed something. */
+export function categoryLabel(row: Record<string, unknown>): string {
+    const cat = String(row.category || 'Other');
+    const other = String(row.category_other || '').replace(/\s+/g, ' ').trim().slice(0, 60);
+    return cat === 'Other' && other ? other : cat;
+}
+
 /** What the printed list shows for one request. */
 export function toIntercessorListItem(row: Record<string, unknown>) {
     const anonymous = row.is_anonymous === true;
     return {
         id: String(row.id || ''),
         name: anonymous ? 'Anonymous' : String(row.member_name || 'Anonymous').trim() || 'Anonymous',
-        category: String(row.category || 'Other'),
+        category: categoryLabel(row),
         content: String(row.content || ''),
         createdAt: String(row.created_at || ''),
         onWall: String(row.status || '') === 'Published',

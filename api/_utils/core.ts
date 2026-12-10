@@ -4461,7 +4461,13 @@ const handleCommunication = async (req: any, res: any) => {
  * wall and Pastor-only requests still save; Intercessors-only asks for the setup first.
  */
 async function insertPrayerRow(supabaseAdmin: any, row: Record<string, unknown>, select = '*') {
-    const first = await supabaseAdmin.from('prayer_requests').insert([row]).select(select);
+    const tried = await supabaseAdmin.from('prayer_requests').insert([row]).select(select);
+    // Until prayer_category_other.sql is run, keep the typed category by putting it in the message.
+    if (tried.error && 'category_other' in row && /category_other/i.test(String(tried.error.message || ''))) {
+        const { category_other, ...rest } = row;
+        return insertPrayerRow(supabaseAdmin, { ...rest, content: `(${String(category_other)}) ${String(rest.content || '')}` }, select);
+    }
+    const first = tried;
     if (!first.error || !isMissingShareWithColumn(first.error.message)) return first;
     if (String(row.share_with || '') === 'intercessors') {
         return {
@@ -4851,6 +4857,10 @@ const handleCommunity = async (req: any, res: any) => {
             const body = { ...(req.body || {}) } as Record<string, unknown>;
             if (!body.user_id) body.user_id = authUserId;
             if (!(PRAYER_CATEGORIES as readonly string[]).includes(String(body.category || ''))) body.category = 'Other';
+            // Dec 2026: "Other" carries a short member-typed category (e.g. "Studies").
+            const otherText = String(body.category_other || '').replace(/\s+/g, ' ').trim().slice(0, 60);
+            if (body.category === 'Other' && otherText) body.category_other = otherText;
+            else delete body.category_other;
             if (!String(body.member_name || '').trim()) body.member_name = authDisplayName;
             applyTeamSharing(body);
             const statusVal = String(body.status || 'Vetting');

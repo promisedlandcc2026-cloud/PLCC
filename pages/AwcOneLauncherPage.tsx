@@ -198,7 +198,8 @@ const AwcOneLauncherPage: React.FC = () => {
     ...(can('/community/prayer-wall') ? [{ label: 'Prayer Wall', Icon: Heart, run: () => go('/community/prayer-wall') }] : []),
     ...(canAdmit || role === Role.SUPER_ADMIN ? [{ label: 'Admit new members', Icon: UserPlus, run: () => navigate('/admit-members') }] : []),
     { label: 'Messages', Icon: MessageCircle, run: () => void open('chat', '/community/chat?tab=messages') },
-    { label: 'Find a Group', Icon: Users, run: () => void open('connect') },
+    // Groups live on Tribes' Ministries page, not the Tribes home page.
+    { label: 'Find a Group', Icon: Users, run: () => void open('connect', '/ministries') },
     ...(can('/help/how-to-videos') ? [{ label: 'How To videos', Icon: PlayCircle, run: () => go('/help/how-to-videos') }] : []),
     ...(can('/community/word-of-faith') ? [{ label: 'Word of Faith', Icon: Puzzle, run: () => go('/community/word-of-faith') }] : []),
     { label: 'Get Support', Icon: Headphones, run: () => void openHelp() },
