@@ -248,6 +248,8 @@ export const PATH_PERMISSIONS: Record<string, Role[]> = {
   '/admin/policies': ALL_APP_ROLES,
   '/help/how-to-videos': ALL_APP_ROLES,
   '/community/word-of-faith': ALL_APP_ROLES,
+  '/community/games': ALL_APP_ROLES,
+  '/community/games/bible-trivia': ALL_APP_ROLES,
   '/community/chat': ALL_APP_ROLES,
   '/settings': ALL_APP_ROLES,
   '/scan-in': ALL_APP_ROLES,

@@ -201,7 +201,7 @@ const AwcOneLauncherPage: React.FC = () => {
     // Groups live on Tribes' Ministries page, not the Tribes home page.
     { label: 'Find a Group', Icon: Users, run: () => void open('connect', '/ministries') },
     ...(can('/help/how-to-videos') ? [{ label: 'How To videos', Icon: PlayCircle, run: () => go('/help/how-to-videos') }] : []),
-    ...(can('/community/word-of-faith') ? [{ label: 'Word of Faith', Icon: Puzzle, run: () => go('/community/word-of-faith') }] : []),
+    ...(can('/community/games') ? [{ label: 'Games', Icon: Puzzle, run: () => go('/community/games') }] : []),
     { label: 'Get Support', Icon: Headphones, run: () => void openHelp() },
   ];
 
@@ -212,7 +212,9 @@ const AwcOneLauncherPage: React.FC = () => {
     { label: 'Get Involved', hint: 'Sponsorship, building project, and church activities', run: () => go(INVOLVED_PATH) },
     ...quick.map((q) => ({ label: q.label, hint: 'Quick action', run: q.run })),
     { label: 'Bible', hint: 'Read the Word in Luganda, Kiswahili, English and more', run: () => window.open(BIBLE_URL, '_blank', 'noopener') },
+    ...(can('/community/games') ? [{ label: 'Games', hint: 'Word of Faith and Bible trivia', run: () => go('/community/games') }] : []),
     ...(can('/community/word-of-faith') ? [{ label: 'Word of Faith', hint: 'Daily Bible word puzzle', run: () => go('/community/word-of-faith') }] : []),
+    ...(can('/community/games/bible-trivia') ? [{ label: 'Who Knows the Bible Better?', hint: 'KJV Bible trivia', run: () => go('/community/games/bible-trivia') }] : []),
     ...(can('/giving') ? [{ label: 'Giving', hint: 'Give and tithe: MTN, Airtel, Sendwave', run: () => go('/giving') }] : []),
     ...(can('/notifications') ? [{ label: 'Notifications', hint: 'Alerts and messages', run: () => go('/notifications') }] : []),
     { label: 'Report a problem', hint: 'Something not working in an app', run: () => void openHelp() },
@@ -228,7 +230,7 @@ const AwcOneLauncherPage: React.FC = () => {
     // Live prayer happens in Ka Link's Live Huddles; PLCC Sanctum is the overflow room (its own tile).
     { label: 'Live prayer', Icon: Globe2, onClick: () => void open('chat', '/live') },
     { label: 'Bible', Icon: BookOpen, onClick: () => window.open(BIBLE_URL, '_blank', 'noopener') },
-    ...(can('/community/word-of-faith') ? [{ label: 'Word of Faith', Icon: Puzzle, onClick: () => go('/community/word-of-faith') }] : []),
+    ...(can('/community/games') ? [{ label: 'Games', Icon: Puzzle, onClick: () => go('/community/games') }] : []),
     ...(can('/giving') ? [{ label: 'Giving', Icon: HandHeart, onClick: () => go('/giving') }] : []),
     ...(can('/help/how-to-videos')
       ? [{ label: 'How To', Icon: PlayCircle, onClick: () => go('/help/how-to-videos') }]

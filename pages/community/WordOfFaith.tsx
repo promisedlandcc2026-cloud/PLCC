@@ -438,6 +438,9 @@ const WordOfFaithPage: React.FC = () => {
     <div className="min-h-full bg-[#F6F1E6] font-inter text-[#16251f]">
       <WofStyles />
       <div className="mx-auto w-full max-w-[1320px] px-3 pb-10 pt-3 sm:px-6 sm:pt-5 lg:px-8">
+        <a href="#/community/games" className="mb-2 inline-flex items-center gap-1 rounded-full px-2 py-1 text-sm font-semibold text-[#1d372c] hover:bg-[#EFE7D6]">
+          ‹ All games
+        </a>
         <Hero number={puzzle.number} archiveDate={archiveLabel} onBackToToday={() => pickArchive(todayKey)} />
 
         <div className="mt-4 grid grid-cols-1 gap-5 sm:mt-6 lg:grid-cols-[280px_minmax(0,1fr)_320px] lg:items-start xl:grid-cols-[300px_minmax(0,1fr)_350px]">

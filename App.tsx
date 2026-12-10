@@ -82,6 +82,9 @@ import {
 import MemberSetupGuide from './pages/help/MemberSetupGuide';
 import HowToVideosPage, { PublicHowToPage } from './pages/help/HowToVideos';
 const WordOfFaithPage = React.lazy(() => import('./pages/community/WordOfFaith'));
+const GamesPage = React.lazy(() => import('./pages/community/Games'));
+const BibleTriviaPage = React.lazy(() => import('./pages/community/BibleTrivia'));
+const gameFallback = <div className="p-10 text-center text-sm text-gray-500">Loading…</div>;
 import FormsManagerPage from './pages/forms/FormsManager';
 import FormBuilderPage from './pages/forms/FormBuilder';
 import PublicFormPage from './pages/forms/PublicForm';
@@ -825,6 +828,10 @@ const App: React.FC = () => {
           <Route path="/communication/emails" element={<ProtectedRoute><AppShell><EmailCenterPage /></AppShell></ProtectedRoute>} />
           <Route path="/community/word-of-faith" element={<ProtectedRoute><AppShell><React.Suspense fallback={<div className="p-10 text-center text-sm text-gray-500">Loading Word of Faith…</div>}><WordOfFaithPage /></React.Suspense></AppShell></ProtectedRoute>} />
           <Route path="/word-of-faith" element={<Navigate to="/community/word-of-faith" replace />} />
+          <Route path="/community/games" element={<ProtectedRoute><AppShell><React.Suspense fallback={gameFallback}><GamesPage /></React.Suspense></AppShell></ProtectedRoute>} />
+          <Route path="/community/games/bible-trivia" element={<ProtectedRoute><AppShell><React.Suspense fallback={gameFallback}><BibleTriviaPage /></React.Suspense></AppShell></ProtectedRoute>} />
+          <Route path="/games" element={<Navigate to="/community/games" replace />} />
+          <Route path="/bible-trivia" element={<Navigate to="/community/games/bible-trivia" replace />} />
           <Route path="/community/daily-devotional" element={<ProtectedRoute><AppShell><DailyDevotionalsPage /></AppShell></ProtectedRoute>} />
           <Route path="/communication/announcements" element={<ProtectedRoute><AppShell><AnnouncementsPage /></AppShell></ProtectedRoute>} />
           <Route path="/communication/minutes" element={<ProtectedRoute><AppShell><MinutesManagerPage /></AppShell></ProtectedRoute>} />

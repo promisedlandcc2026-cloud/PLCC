@@ -11302,6 +11302,10 @@ const handleSettings = async (req: any, res: any) => {
                 const { handleArk } = await import('./arkHandler.js');
                 return handleArk(req, res);
             }
+            case 'bible-trivia': {
+                const { handleBibleTrivia } = await import('./bibleTriviaHandler.js');
+                return handleBibleTrivia(req, res);
+            }
             case 'word-of-faith': {
                 const { handleWordOfFaith } = await import('./wordOfFaithHandler.js');
                 return handleWordOfFaith(req, res);

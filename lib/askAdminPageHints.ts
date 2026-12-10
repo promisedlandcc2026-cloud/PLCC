@@ -49,6 +49,8 @@ export const ASK_ADMIN_PAGE_HINTS: Record<string, string> = {
   '/admin/sign-in-problems': "Who can't sign in, and how do I fix it?",
   '/help/how-to-videos': 'How do I find or add Canaan how-to videos?',
   '/community/word-of-faith': 'How do I play Word of Faith?',
+  '/community/games': 'What games are in PLCC ONE?',
+  '/community/games/bible-trivia': 'How do I play Who Knows the Bible Better?',
   '/community/chat': 'How do I use Chat and start a Live Ka Link?',
   '/settings': 'How do I update my Settings and profile?',
 };
