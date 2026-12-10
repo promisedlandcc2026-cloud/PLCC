@@ -5,6 +5,7 @@
  */
 import { authedFetch } from '../authedFetch';
 import type { SessionSummary } from './engine';
+import { deviceTzOffset } from '../wordOfFaith/puzzles';
 import type { TriviaAnswer, TriviaRoundResult } from './types';
 
 export interface TriviaPrefs {
@@ -90,7 +91,7 @@ export const postRound = (round: PendingRound) =>
   call<{ session: SessionSummary; result: TriviaRoundResult }>('&action=session', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(round),
+    body: JSON.stringify({ ...round, tzOffset: deviceTzOffset() }),
   });
 
 export const makeChallenge = (sessionId: string) =>
@@ -114,4 +115,4 @@ export interface TriviaBoard {
   mine: TriviaBoard['rows'][number] | null;
   players: number;
 }
-export const fetchBoard = (period: 'week' | 'all') => call<TriviaBoard>(`&action=board&period=${period}`);
+export const fetchBoard = (period: 'week' | 'all') => call<TriviaBoard>(`&action=board&period=${period}&tz=${deviceTzOffset()}`);

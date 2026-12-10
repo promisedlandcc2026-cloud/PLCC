@@ -10,6 +10,7 @@ import {
   WOF_PROPHET_CALENDAR,
   gameKey,
   levelInfo,
+  cleanTzOffset,
   msUntilNextPuzzle,
   parseGameKey,
   weekStart,
@@ -71,10 +72,17 @@ t('calendar: No. 1 is LIGHT on 10 Dec 2026, Christmas and New Year words line up
   for (const p of WOF_CALENDAR) assert.ok(!p.clue.toUpperCase().includes(p.word), `clue gives away ${p.word}`);
 });
 
-t('day changes at midnight Uganda time', () => {
-  assert.equal(wofDateKey(new Date('2026-12-09T20:59:59Z')), '2026-12-09');
-  assert.equal(wofDateKey(new Date('2026-12-09T21:00:00Z')), '2026-12-10');
-  assert.equal(msUntilNextPuzzle(new Date('2026-12-09T20:59:00Z')), 60_000);
+t('the day follows each player’s own clock (local midnight)', () => {
+  const at = new Date('2026-12-10T22:30:00Z'); // 5:30 pm New York, 1:30 am Kampala
+  assert.equal(wofDateKey(at, 300), '2026-12-10', 'New York (UTC-5) is still Thursday');
+  assert.equal(wofDateKey(at, -180), '2026-12-11', 'Kampala (UTC+3) is already Friday');
+  assert.equal(wofDateKey(at, 0), '2026-12-10');
+  assert.equal(msUntilNextPuzzle(new Date('2026-12-11T04:59:00Z'), 300), 60_000, 'one minute to New York midnight');
+  assert.equal(msUntilNextPuzzle(new Date('2026-12-09T20:59:00Z'), -180), 60_000, 'one minute to Kampala midnight');
+  assert.equal(cleanTzOffset(300), 300);
+  assert.equal(cleanTzOffset(-840), -840);
+  assert.equal(cleanTzOffset(9999), null);
+  assert.equal(cleanTzOffset('abc'), null);
   assert.equal(weekStart('2026-12-10'), '2026-12-07'); // Thursday → Monday
 });
 

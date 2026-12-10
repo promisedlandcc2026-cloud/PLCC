@@ -1,9 +1,10 @@
 /**
  * Word of Faith — PLCC's daily Bible word puzzle.
  *
- * One puzzle a day for the whole church, on Uganda time (Africa/Kampala, UTC+3, no DST),
- * so members everywhere play the same word on the same day. Puzzle No. 1 is Thursday
- * 10 December 2026; the calendar below repeats once it runs out.
+ * One puzzle a day. Since Dec 10 2026 the day follows each player's own clock: a new word
+ * at the player's own midnight, wherever they live (so members in different countries can be
+ * on different words for a few hours). The server is told the player's time-zone offset.
+ * Puzzle No. 1 is Thursday 10 December 2026; the calendar below repeats once it runs out.
  *
  * Scripture is King James Version (public domain), matching the church's mockups.
  * Shared by the page and the server (api/_utils/wordOfFaithHandler.ts), so keep it free
@@ -12,7 +13,9 @@
 
 export const WOF_LAUNCH_DATE = '2026-12-10';
 export const WOF_MAX_ATTEMPTS = 6;
-const KAMPALA_OFFSET_MS = 3 * 60 * 60 * 1000;
+/** Offsets the server accepts, in minutes as Date.getTimezoneOffset() gives them (UTC−12 … UTC+14). */
+export const MIN_TZ_OFFSET = -14 * 60;
+export const MAX_TZ_OFFSET = 12 * 60;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 export interface WofPuzzleSeed {
@@ -28,7 +31,7 @@ export interface WofPuzzleSeed {
 
 export interface WofPuzzle extends WofPuzzleSeed {
   number: number;
-  dateKey: string; // YYYY-MM-DD (Kampala)
+  dateKey: string; // YYYY-MM-DD (the player's own calendar day)
   translation: 'KJV';
   level: WofLevel;
   group: WofGroup;
@@ -430,9 +433,20 @@ export const WOF_PROPHET_CALENDAR: HardSeed[] = [
   H('HOSANNA', 'The King Comes', 'What the crowds cried to the Son of David.', 'Matthew 21:9', 'And the multitudes that went before, and that followed, cried, saying, Hosanna to the Son of David: Blessed is he that cometh in the name of the Lord: Hosanna in the highest.'),
 ];
 
-/** Kampala calendar day for an instant, as YYYY-MM-DD. */
-export function wofDateKey(at: Date = new Date()): string {
-  return new Date(at.getTime() + KAMPALA_OFFSET_MS).toISOString().slice(0, 10);
+/** This device's time-zone offset in minutes (Date.getTimezoneOffset: New York in winter = 300, Kampala = -180). */
+export function deviceTzOffset(at: Date = new Date()): number {
+  return at.getTimezoneOffset();
+}
+
+/** Valid offset from a request, or null. */
+export function cleanTzOffset(value: unknown): number | null {
+  const n = Math.round(Number(value));
+  return Number.isFinite(n) && n >= MIN_TZ_OFFSET && n <= MAX_TZ_OFFSET ? n : null;
+}
+
+/** Calendar day (YYYY-MM-DD) at a time-zone offset; default = this device's own clock. */
+export function wofDateKey(at: Date = new Date(), tzOffset: number = at.getTimezoneOffset()): string {
+  return new Date(at.getTime() - tzOffset * 60_000).toISOString().slice(0, 10);
 }
 
 function dayNumber(dateKey: string): number {
@@ -447,7 +461,7 @@ export function daysBetween(fromKey: string, toKey: string): number {
   return dayNumber(toKey) - dayNumber(fromKey);
 }
 
-/** Puzzle number for a Kampala date (1 on launch day; < 1 before launch). */
+/** Puzzle number for a calendar date (1 on launch day; < 1 before launch). */
 export function wofPuzzleNumber(dateKey: string): number {
   return daysBetween(WOF_LAUNCH_DATE, dateKey) + 1;
 }
@@ -483,13 +497,13 @@ export function wofTodayPuzzle(at: Date = new Date(), level: WofLevel = 'discipl
   return wofPuzzleForDate(wofDateKey(at), level);
 }
 
-/** Milliseconds until the next puzzle (midnight in Kampala). */
-export function msUntilNextPuzzle(at: Date = new Date()): number {
-  const local = at.getTime() + KAMPALA_OFFSET_MS;
+/** Milliseconds until the next puzzle (the player's own midnight). */
+export function msUntilNextPuzzle(at: Date = new Date(), tzOffset: number = at.getTimezoneOffset()): number {
+  const local = at.getTime() - tzOffset * 60_000;
   return DAY_MS - (local % DAY_MS);
 }
 
-/** Monday of the Kampala week containing dateKey. */
+/** Monday of the week containing dateKey. */
 export function weekStart(dateKey: string): string {
   const dow = new Date(`${dateKey}T00:00:00Z`).getUTCDay(); // 0 = Sunday
   return addDays(dateKey, -((dow + 6) % 7));

@@ -1,7 +1,7 @@
 /**
  * Word of Faith — PLCC's daily Bible word puzzle (PLCC ONE → /community/word-of-faith).
  *
- * Same word for the whole church each day (Uganda time). Progress is saved on the device
+ * A new word at each player's own midnight. Progress is saved on the device
  * at every guess and finished games go to the server, so streaks follow members across
  * phones and feed the weekly church leaderboard. Scripture unlocks once the word is found.
  */
@@ -98,7 +98,7 @@ const WordOfFaithPage: React.FC = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // New word at midnight Uganda time, even if the page stays open.
+  // New word at the player's own midnight, even if the page stays open.
   useEffect(() => {
     const t = window.setInterval(() => {
       const now = wofDateKey();

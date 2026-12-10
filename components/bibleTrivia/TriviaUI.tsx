@@ -202,7 +202,7 @@ export const HomeScreen: React.FC<HomeProps> = ({ verse, dailyDone, stats, prefs
                 </button>
               )}
             </div>
-            <p className="mt-3 text-xs text-[#6b746d]">Same questions for the whole church today. One try each day.</p>
+            <p className="mt-3 text-xs text-[#6b746d]">Same questions for everyone on today’s date. One try each day; new ones at your midnight.</p>
           </div>
         </section>
 

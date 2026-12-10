@@ -5,7 +5,7 @@
  */
 import { authedFetch } from '../authedFetch';
 import { outcomeOf, type WofResult } from './logic';
-import { levelInfo, parseGameKey, wofPuzzleForGroup, type WofGroup, type WofLevel } from './puzzles';
+import { deviceTzOffset, levelInfo, parseGameKey, wofPuzzleForGroup, type WofGroup, type WofLevel } from './puzzles';
 
 export interface WofGame {
   guesses: string[];
@@ -130,7 +130,7 @@ export async function postResult(dateKey: string, level: WofLevel, guesses: stri
     const r = await authedFetch(`${API}&action=result`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ dateKey, level: levelInfo(level).id, guesses }),
+      body: JSON.stringify({ dateKey, level: levelInfo(level).id, guesses, tzOffset: deviceTzOffset() }),
     });
     return r.ok;
   } catch {
@@ -140,7 +140,7 @@ export async function postResult(dateKey: string, level: WofLevel, guesses: stri
 
 export async function fetchLeaderboard(): Promise<LeaderboardData | { error: string }> {
   try {
-    const r = await authedFetch(`${API}&action=board`);
+    const r = await authedFetch(`${API}&action=board&tz=${deviceTzOffset()}`);
     const d = await r.json().catch(() => null);
     if (!r.ok || !d?.ok) return { error: d?.error || 'The church leaderboard is not available right now.' };
     return d as LeaderboardData;

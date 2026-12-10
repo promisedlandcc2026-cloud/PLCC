@@ -438,7 +438,7 @@ const BibleTriviaPage: React.FC = () => {
         <div className="space-y-3 text-[15px] text-[#3f4a43]">
           <p>Answer Bible questions from the King James Version. After every answer you see the verse, so you learn as you play.</p>
           <ul className="list-disc space-y-1.5 pl-5 text-sm">
-            <li><strong>Daily Challenge:</strong> the same 5 questions for the whole church each day (resets at midnight Uganda time). One try a day; keep your daily streak going.</li>
+            <li><strong>Daily Challenge:</strong> 5 new questions every day (a new set at your own midnight), the same for everyone on that date. One try a day; keep your daily streak going.</li>
             <li><strong>Categories:</strong> Old Testament, New Testament, Psalms, Parables or Mixed. Choose 5, 10 or 15 questions and a timer.</li>
             <li><strong>Levels:</strong> Easy and Any are open to everyone. Medium unlocks after 15 correct answers, and Hard after 40.</li>
             <li><strong>Points:</strong> 100 / 150 / 200 for easy / medium / hard questions, plus bonuses for answering quickly and for streaks.</li>

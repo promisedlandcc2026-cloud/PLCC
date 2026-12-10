@@ -7,7 +7,9 @@
  *                  guess against that level's answer (and the hard rules on Apostle/Prophet);
  *                  the client never sends a score.
  *   GET  board   → this week's church leaderboard by points (Seed 1 · Disciple 2 · Apostle 3 ·
- *                  Prophet 4 per word solved on the day), Monday–Sunday, Uganda time
+ *                  Prophet 4 per word solved on the day), Monday–Sunday
+ *
+ * Days follow each player's own clock: the client sends its time-zone offset (tzOffset / tz).
  *
  * Table: supabase/migrations/word_of_faith.sql. Until it is run, the game still works on
  * each device and these calls answer 503 with a clear message.
@@ -20,6 +22,7 @@ import {
   WOF_LAUNCH_DATE,
   WOF_MAX_ATTEMPTS,
   addDays,
+  cleanTzOffset,
   daysBetween,
   levelInfo,
   weekStart,
@@ -77,7 +80,10 @@ export async function handleWordOfFaith(req: any, res: any) {
   const role = String(auth.role || '').toUpperCase();
   const action = String(req.query?.action || req.body?.action || '').toLowerCase();
   const method = String(req.method || 'GET').toUpperCase();
-  const today = wofDateKey();
+  // The player's own calendar day (their device's time zone; Uganda if none was sent).
+  const rawBody = typeof req.body === 'string' ? (() => { try { return JSON.parse(req.body || '{}'); } catch { return {}; } })() : req.body || {};
+  const tz = cleanTzOffset(req.query?.tz ?? rawBody.tzOffset) ?? -180;
+  const today = wofDateKey(new Date(), tz);
 
   if (role === 'KIOSK') return fail(res, 403, 'not_authorized', 'Sign in with your own account to play.');
 
@@ -104,7 +110,7 @@ export async function handleWordOfFaith(req: any, res: any) {
     }
 
     if (method === 'POST' && action === 'result') {
-      const body = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : req.body || {};
+      const body = rawBody;
       const dateKey = String(body.dateKey || '');
       if (!DATE_RE.test(dateKey) || daysBetween(WOF_LAUNCH_DATE, dateKey) < 0 || daysBetween(dateKey, today) < 0) {
         return fail(res, 400, 'invalid_date', 'That puzzle is not available.');

@@ -70,7 +70,7 @@ export const HowToPlay: React.FC<{ open: boolean; onClose: () => void; highContr
       <Example word="FAITH" at={2} state="present" hc={highContrast} text={<><strong>I</strong> is in the word but in the wrong spot.</>} />
       <Example word="PEACE" at={4} state="absent" hc={highContrast} text={<><strong>E</strong> is not in the word.</>} />
       <div className="rounded-xl bg-[#F7F1E3] p-3 text-sm">
-        When you finish, today’s <strong>Scripture, reflection and prayer</strong> unlock. A new word comes every day at midnight Uganda time, the same word for the whole PLCC family.
+        When you finish, today’s <strong>Scripture, reflection and prayer</strong> unlock. A new word comes every day at midnight, your own local time.
       </div>
       <div>
         <p className="font-semibold text-[#16251f]">Choose your level</p>

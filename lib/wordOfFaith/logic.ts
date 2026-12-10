@@ -156,7 +156,7 @@ export interface WofStats {
 }
 
 /**
- * Streak = consecutive Kampala days solved on the day, ending today (or yesterday,
+ * Streak = consecutive days (the player's own calendar) solved on the day, ending today (or yesterday,
  * so the streak still shows before today's puzzle is played).
  */
 export function computeStats(results: WofResult[], todayKey: string, group: WofGroup = 'daily'): WofStats {

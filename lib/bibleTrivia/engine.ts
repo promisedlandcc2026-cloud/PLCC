@@ -1,7 +1,7 @@
 /**
  * Who Knows the Bible Better? — rules shared by the page, the server and the smoke test.
- * Same day boundary as Word of Faith (midnight Uganda time), so the whole church gets
- * the same Daily Challenge.
+ * Same day boundary as Word of Faith: each player's own midnight. Everyone on the same
+ * calendar date gets the same Daily Challenge.
  */
 import { BADGE_DEFINITIONS, type BadgeDefinition } from './badges';
 import { DAILY_VERSES, type DailyVerseEntry } from './dailyVerses';
@@ -33,7 +33,7 @@ export function difficultyUnlocked(difficulty: number, correctAnswers: number): 
 const BY_ID = new Map(TRIVIA_QUESTIONS.map((q) => [q.id, q]));
 export const questionById = (id: string) => BY_ID.get(id);
 
-export const triviaDateKey = (at: Date = new Date()) => wofDateKey(at);
+export const triviaDateKey = (at: Date = new Date(), tzOffset: number = at.getTimezoneOffset()) => wofDateKey(at, tzOffset);
 
 export function hashString(str: string): number {
   let hash = 2166136261;

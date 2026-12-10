@@ -5,7 +5,8 @@
  *   GET  me         → this member's rounds (stats, streaks and badges are worked out from them)
  *   POST session    → save a finished round { mode, category, difficulty, timerSec, questionIds, answers, challengeCode? }
  *                     The server re-scores every answer from the question bank; the client never sends a score.
- *                     Daily Challenge: today's questions only, once per member per day (Uganda time).
+ *                     Daily Challenge: today's questions only, once per member per day (the player's own
+ *                     calendar day; the client sends its time-zone offset).
  *   POST challenge  → turn one of your finished rounds into a challenge link { sessionId }
  *   GET  challenge  → a challenge's questions and everyone's results { code }
  *   GET  board      → church leaderboard { period: week | all } (first name + initial only)
@@ -25,7 +26,7 @@ import {
   scoreRound,
   triviaDateKey,
 } from '../../lib/bibleTrivia/engine.js';
-import { weekStart } from '../../lib/wordOfFaith/puzzles.js';
+import { cleanTzOffset, weekStart } from '../../lib/wordOfFaith/puzzles.js';
 
 const NOT_READY = 'Bible trivia is not set up on the server yet. Run supabase/migrations/bible_trivia.sql in Supabase.';
 const CODE_RE = /^[A-Z0-9]{6}$/;
@@ -76,9 +77,11 @@ export async function handleBibleTrivia(req: any, res: any) {
   const role = String(auth.role || '').toUpperCase();
   const action = String(req.query?.action || req.body?.action || '').toLowerCase();
   const method = String(req.method || 'GET').toUpperCase();
-  const today = triviaDateKey();
   if (role === 'KIOSK') return fail(res, 403, 'not_authorized', 'Sign in with your own account to play.');
-  const body = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : req.body || {};
+  const body = typeof req.body === 'string' ? (() => { try { return JSON.parse(req.body || '{}'); } catch { return {}; } })() : req.body || {};
+  // The player's own calendar day (their device's time zone; Uganda if none was sent).
+  const tz = cleanTzOffset(req.query?.tz ?? body.tzOffset) ?? -180;
+  const today = triviaDateKey(new Date(), tz);
 
   try {
     // ---- my rounds -------------------------------------------------------------------
