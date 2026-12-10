@@ -11,6 +11,8 @@ export {
   HEAD_ASSIGNABLE,
 } from '../api/_utils/departments/access';
 export type { DeptPermission, DeptRole };
+import type { SidebarWidget } from '../api/_utils/departments/sidebar';
+export type { SidebarWidget };
 
 export type ChurchAccess = { isStructureAdmin: boolean; isOversight: boolean; isFinance: boolean; isFinanceOfficer?: boolean; isFullRights?: boolean };
 
@@ -112,6 +114,8 @@ export type TeamShift = {
 };
 
 export type DepartmentDetail = {
+  /** Dec 10 2026: this department's Overview sidebar. widgets null = not customised yet. */
+  sidebar?: { ready: boolean; widgets: SidebarWidget[] | null };
   /** Team rota (Dec 2026). null = not set up yet; undefined = an older server. */
   shifts?: TeamShift[] | null;
   canInviteToKaLink?: boolean;
@@ -254,6 +258,8 @@ export function describeAudit(e: AuditEntry, nameOf: (userId: string) => string)
     case 'report.deleted': return `deleted the report “${d.title}”`;
     case 'activity.deleted': return `deleted the activity “${d.title}”`;
     case 'report.attachment_added': return `added a receipt to the report “${d.title}”`;
+    case 'department.sidebar_updated': return `rearranged the Overview sidebar`;
+    case 'department.sidebar_reset': return `reset the Overview sidebar to the starter layout`;
     case 'report.attachment_removed': return `removed a receipt from the report “${d.title}”`;
     default: return e.action.replace(/[._]/g, ' ');
   }

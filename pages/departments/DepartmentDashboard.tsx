@@ -44,6 +44,7 @@ import {
 import { DeptIcon } from './DeptIcon';
 import { DeptNavContext, NoteCard, StatTile, TabLayout, type DeptIntent, type DeptNav } from './TabKit';
 import TeamSchedule from './TeamSchedule';
+import DepartmentSidebar from './DepartmentSidebar';
 import { RolesRights } from './RolesRights';
 
 type Tab = 'overview' | 'members' | 'schedule' | 'activities' | 'attendance' | 'reports' | 'requisitions' | 'communication' | 'audit' | 'settings';
@@ -193,7 +194,7 @@ export default function DepartmentDashboard() {
               </div>
             )}
             {!data.amIMember && data.joins && <JoinButton key={id} requested={data.joins.requested} onSave={save} />}
-            <Overview data={data} onSave={save} onOpen={setTab} />
+            <Overview data={data} onSave={save} onOpen={setTab} canOpen={(t) => navValue.visible.has(t as Tab)} />
           </>
         ) : null}
         {tab === 'schedule' ? <TeamSchedule key={id} data={data} onSave={save} /> : null}
@@ -274,7 +275,7 @@ function ListEditor({ initial, placeholder, onCancel, onSave }: { initial: strin
   );
 }
 
-function Overview({ data, onSave, onOpen }: { data: DepartmentDetail; onSave: (b: Record<string, unknown>, done?: string) => Promise<void>; onOpen: (t: Tab) => void }) {
+function Overview({ data, onSave, onOpen, canOpen }: { data: DepartmentDetail; onSave: (b: Record<string, unknown>, done?: string) => Promise<void>; onOpen: (t: Tab) => void; canOpen: (t: string) => boolean }) {
   const { department: d, can } = data;
   const [editing, setEditing] = useState<'' | 'mission' | 'coreValues' | 'responsibilities' | 'accountability'>('');
   const [mission, setMission] = useState(d.mission);
@@ -330,36 +331,47 @@ function Overview({ data, onSave, onOpen }: { data: DepartmentDetail; onSave: (b
       </div>
 
       <div className="space-y-5 min-w-0">
-        <ComingUp data={data} onOpen={onOpen} />
-
-        <Card title="Core values" icon={<Crown size={18} className="text-[#b8862f]" />} action={editing !== 'coreValues' ? edit('coreValues') : null}>
-          {editing === 'coreValues' ? (
-            <ListEditor initial={d.coreValues} placeholder="e.g. Faithfulness" onCancel={() => setEditing('')} onSave={async (v) => { await onSave({ action: 'update', coreValues: v }); setEditing(''); }} />
-          ) : d.coreValues.length ? (
-            <div className="flex flex-wrap gap-2">
-              {d.coreValues.map((v, i) => (
-                <span key={i} className="rounded-full px-3 py-1.5 text-sm font-bold" style={{ background: `${d.color}14`, color: d.color }}>{v}</span>
-              ))}
-            </div>
-          ) : empty('No core values yet.')}
-        </Card>
-
-        <Card title="Leadership" icon={<Users size={18} className="text-[#b8862f]" />}>
-          {data.leadership.length ? (
-            <ul className="divide-y divide-gray-50">
-              {data.leadership.map((l) => (
-                <li key={l.userId} className="flex items-center gap-3 py-2.5">
-                  <Avatar name={l.name} color={d.color} />
-                  <span className="flex-1 min-w-0">
-                    <span className="block font-bold text-sm text-[#0d1a14] truncate">{l.name}</span>
-                    {l.title ? <span className="block text-xs text-gray-400 truncate">{l.title}</span> : null}
-                  </span>
-                  <span className={`shrink-0 rounded-full px-2.5 py-1 text-[11px] font-bold ${ROLE_STYLE[l.deptRole]}`}>{DEPT_ROLE_LABELS[l.deptRole]}</span>
-                </li>
-              ))}
-            </ul>
-          ) : empty(data.me.isStructureAdmin ? 'No leaders yet. Add a Head in the Members tab.' : 'No leaders assigned yet.')}
-        </Card>
+        {/* Dec 10 2026: each department arranges this sidebar itself (Customize). */}
+        <DepartmentSidebar
+          data={data}
+          onSave={onSave}
+          onOpen={(t) => onOpen(t as Tab)}
+          canOpen={canOpen}
+          builtIn={(type, title) => {
+            if (type === 'coming_up') return <ComingUp data={data} onOpen={onOpen} title={title} />;
+            if (type === 'core_values') return (
+              <Card title={title} icon={<Crown size={18} className="text-[#b8862f]" />} action={editing !== 'coreValues' ? edit('coreValues') : null}>
+                {editing === 'coreValues' ? (
+                  <ListEditor initial={d.coreValues} placeholder="e.g. Faithfulness" onCancel={() => setEditing('')} onSave={async (v) => { await onSave({ action: 'update', coreValues: v }); setEditing(''); }} />
+                ) : d.coreValues.length ? (
+                  <div className="flex flex-wrap gap-2">
+                    {d.coreValues.map((v, i) => (
+                      <span key={i} className="rounded-full px-3 py-1.5 text-sm font-bold" style={{ background: `${d.color}14`, color: d.color }}>{v}</span>
+                    ))}
+                  </div>
+                ) : empty('No core values yet.')}
+              </Card>
+            );
+            return (
+              <Card title={title} icon={<Users size={18} className="text-[#b8862f]" />}>
+                {data.leadership.length ? (
+                  <ul className="divide-y divide-gray-50">
+                    {data.leadership.map((l) => (
+                      <li key={l.userId} className="flex items-center gap-3 py-2.5">
+                        <Avatar name={l.name} color={d.color} />
+                        <span className="flex-1 min-w-0">
+                          <span className="block font-bold text-sm text-[#0d1a14] truncate">{l.name}</span>
+                          {l.title ? <span className="block text-xs text-gray-400 truncate">{l.title}</span> : null}
+                        </span>
+                        <span className={`shrink-0 rounded-full px-2.5 py-1 text-[11px] font-bold ${ROLE_STYLE[l.deptRole]}`}>{DEPT_ROLE_LABELS[l.deptRole]}</span>
+                      </li>
+                    ))}
+                  </ul>
+                ) : empty(data.me.isStructureAdmin ? 'No leaders yet. Add a Head in the Members tab.' : 'No leaders assigned yet.')}
+              </Card>
+            );
+          }}
+        />
 
         {!data.can['finance.view'] && data.amIMember ? (
           <p className="flex items-start gap-2 rounded-2xl bg-white border border-gray-100 p-4 text-xs text-gray-500">
@@ -372,7 +384,7 @@ function Overview({ data, onSave, onOpen }: { data: DepartmentDetail; onSave: (b
 }
 
 /** Next approved activity and the latest announcement, on the Overview. */
-function ComingUp({ data, onOpen }: { data: DepartmentDetail; onOpen: (t: Tab) => void }) {
+function ComingUp({ data, onOpen, title = 'Coming up' }: { data: DepartmentDetail; onOpen: (t: Tab) => void; title?: string }) {
   const d = data.department;
   const next = (data.activities || [])
     .filter((a) => a.status === 'APPROVED' && +new Date(a.endsAt || a.startsAt) >= Date.now())
@@ -381,7 +393,7 @@ function ComingUp({ data, onOpen }: { data: DepartmentDetail; onOpen: (t: Tab) =
   const latest = [...(data.announcements || [])].sort((a, b) => Number(b.pinned) - Number(a.pinned) || +new Date(b.createdAt) - +new Date(a.createdAt))[0];
   if (!data.activities && !data.announcements) return null;
   return (
-    <Card title="Coming up" icon={<CalendarDays size={18} className="text-[#b8862f]" />}>
+    <Card title={title} icon={<CalendarDays size={18} className="text-[#b8862f]" />}>
       {next ? (
         <button type="button" onClick={() => onOpen('activities')} className="w-full text-left flex gap-3">
           <DateBlock iso={next.startsAt} color={d.color} />

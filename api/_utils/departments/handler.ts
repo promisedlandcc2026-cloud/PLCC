@@ -38,12 +38,32 @@ import { handleAssignmentAction, loadAssignments } from './assignments.js';
 import { handleShiftAction, loadShifts } from './shifts.js';
 import { handleJoinAction, loadJoinRequests } from './joinRequests.js';
 import { handleRolesAction } from './roles.js';
+import { cleanSidebar, sidebarForViewer } from './sidebar.js';
 import { handlePhase3Action, isFinanceOfficer, loadPerformanceOverview, loadPhase3, loadQueues } from './phase3.js';
 import { ACT_COLS, PHASE2_MSG, UUID, audit, deptMemberIds, isMissingTable, loadCustomRoles, loadDeptOverrides, loadMatrix, loadMemberRows, namesFor, notifyMany, oversightIds, shapeActivity } from './common.js';
 
 const COLOR = /^#[0-9a-f]{6}$/i;
 const SETUP_MSG = 'Departments are not set up yet. Run supabase/migrations/plcc_departments.sql in Supabase first.';
 const DEPT_COLS = 'id, slug, name, mission, core_values, responsibilities, accountability, color, icon, sort_order, is_active, updated_at';
+
+const SIDEBAR_SETUP_MSG = 'Custom sidebars need a quick database update. Run supabase/migrations/20261210120000_department_sidebar.sql in Supabase first.';
+const LEADER_ROLES = new Set(['HEAD', 'ASSISTANT_HEAD', 'SECRETARY', 'TREASURER']);
+
+/** Dec 10 2026: departments.sidebar may not exist yet on an older database. */
+function isSidebarMissing(error: any): boolean {
+  return ['42703', 'PGRST204'].includes(error?.code) || String(error?.message || '').includes('sidebar');
+}
+
+/** This department's saved sidebar, trimmed to what this viewer may see. */
+async function loadSidebar(admin: any, id: string, viewer: { canEdit: boolean; isMember: boolean; isLeader: boolean }) {
+  const { data, error } = await admin.from('departments').select('sidebar').eq('id', id).maybeSingle();
+  if (error) {
+    if (isSidebarMissing(error)) return { ready: false, widgets: null };
+    throw error;
+  }
+  const saved = data?.sidebar == null ? null : cleanSidebar(data.sidebar, false);
+  return { ready: true, widgets: sidebarForViewer(saved, viewer) };
+}
 
 function isActivityVisibilityMissing(error: any): boolean {
   return ['42703', 'PGRST204'].includes(error?.code) && String(error?.message).includes('visible_to_church');
@@ -308,9 +328,15 @@ async function handleGet(req: any, res: any, admin: any, me: string, church: Ret
     const { data: link } = await admin.from('departments').select('ka_link_channel_id').eq('id', id).maybeSingle();
     canInviteToKaLink = Boolean(link?.ka_link_channel_id);
   }
+  const sidebar = await loadSidebar(admin, id, {
+    canEdit: perms['profile.edit'],
+    isMember: Boolean(myRole),
+    isLeader: (myRole !== null && LEADER_ROLES.has(myRole)) || church.isOversight || church.isStructureAdmin || Boolean(church.isFullRights),
+  });
   return res.status(200).json({
     ok: true,
     ...phase3,
+    sidebar,
     canInviteToKaLink,
     kaLink,
     me: { ...church, isFinanceOfficer: financeOfficer },
@@ -449,6 +475,20 @@ async function handlePost(req: any, res: any, admin: any, me: string, church: Re
 
   const rolesResult = await handleRolesAction(action, { admin, me, id, church, myRole, body, roles: postRoles, members: postMembers });
   if (rolesResult) return res.status(rolesResult[0]).json(rolesResult[1]);
+
+  // Dec 10 2026: the department arranges its own Overview sidebar.
+  if (action === 'set_sidebar') {
+    if (!perms['profile.edit']) return res.status(403).json({ ok: false, error: 'You cannot change this department’s sidebar.' });
+    const widgets = body.widgets === null ? null : cleanSidebar(body.widgets, true);
+    if (body.widgets !== null && !widgets) return res.status(400).json({ ok: false, error: 'That sidebar could not be saved. Check the widget settings (links must start with https://) and try again.' });
+    const { error } = await admin.from('departments').update({ sidebar: widgets, updated_by: me, updated_at: new Date().toISOString() }).eq('id', id);
+    if (error) {
+      if (isSidebarMissing(error)) return res.status(503).json({ ok: false, setupNeeded: true, error: SIDEBAR_SETUP_MSG });
+      throw error;
+    }
+    await audit(admin, id, me, widgets ? 'department.sidebar_updated' : 'department.sidebar_reset', { widgets: widgets ? widgets.length : 0 });
+    return res.status(200).json({ ok: true });
+  }
 
   if (action === 'update') {
     if (!perms['profile.edit']) return res.status(403).json({ ok: false, error: 'You cannot edit this department.' });
