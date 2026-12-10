@@ -123,7 +123,7 @@ function fakeDb(tables: Record<string, Row[]>) {
       order: () => q,
       limit: () => q,
       insert: (row: Row | Row[]) => {
-        if (Array.isArray(row)) { row.forEach((x) => tables[t].push({ ...x })); inserted = row; return q; }
+        if (Array.isArray(row)) { inserted = row.map((x) => ({ id: x.id || `00000000-0000-4000-9000-${String(tables[t].length + 100 + Math.random() * 1e6 | 0).padStart(12, '0')}`, ...x })); inserted.forEach((x) => tables[t].push(x)); return q; }
         if (t === 'departments' && tables[t].some((r) => r.slug === row.slug)) {
           inserted = null;
           q._err = { code: '23505', message: 'duplicate' };
@@ -370,6 +370,56 @@ const run = async () => {
   assert.equal((await call(users.head, 'POST', response)).status, 404, 'leaders cannot respond for another person');
   assert.equal((await call(users.member, 'POST', response)).status, 200);
   assert.equal((await call(users.head, 'GET', { id: DEPT })).body.assignments[0].response, 'CONFIRMED');
+
+  // ---------- Team rota (Dec 2026): leaders add shifts, members sign up / confirm ----------
+  const shift = { action: 'shift_save', id: DEPT, title: 'Sunday 1st service', date: kampalaDate, start: '07:30', end: '10:00', location: 'Main hall', slots: 2, repeatWeeks: 3 };
+  assert.equal((await call(users.member, 'POST', shift)).status, 403, 'members cannot create shifts');
+  assert.equal((await call(users.headB, 'POST', shift)).status, 403, 'other departments cannot create shifts');
+  assert.equal((await call(users.head, 'POST', { ...shift, title: '' })).status, 400);
+  assert.equal((await call(users.head, 'POST', { ...shift, end: '07:00' })).status, 400, 'end after start');
+  assert.equal((await call(users.head, 'POST', { ...shift, slots: 0 })).status, 400);
+  r = await call(users.head, 'POST', shift);
+  assert.equal(r.status, 200);
+  assert.equal(r.body.created, 4, 'repeat weekly for 4 weeks');
+  const weekly = tables.department_shifts.filter((x) => x.department_id === DEPT);
+  assert.equal(weekly.length, 4);
+  assert.ok(weekly.every((x) => x.series_id === weekly[0].series_id));
+  assert.equal(Date.parse(weekly[1].starts_at) - Date.parse(weekly[0].starts_at), 7 * 86400000);
+  const shiftId = weekly[0].id;
+  r = await call(users.member, 'GET', { id: DEPT });
+  assert.equal(r.body.shifts.length, 4, 'members see the whole rota');
+  assert.equal((await call(users.outsider, 'GET', { id: DEPT })).body.shifts, null, 'outsiders do not see the rota');
+  // member signs up; full shifts refuse; can't sign up twice
+  assert.equal((await call(users.member, 'POST', { action: 'shift_signup', id: DEPT, shiftId })).status, 200);
+  assert.equal((await call(users.member, 'POST', { action: 'shift_signup', id: DEPT, shiftId })).status, 409);
+  assert.equal((await call(users.outsider, 'POST', { action: 'shift_signup', id: DEPT, shiftId })).status, 403);
+  assert.equal((await call(users.head, 'POST', { action: 'shift_assign', id: DEPT, shiftId, userId: users.treasurer })).status, 200);
+  assert.ok(tables.user_notifications.some((n) => n.user_id === users.treasurer && String(n.title).includes('Sunday 1st service')), 'assignee notified');
+  assert.equal((await call(users.head, 'POST', { action: 'shift_assign', id: DEPT, shiftId, userId: users.outsider })).status, 400, 'only team members');
+  assert.equal((await call(users.member, 'POST', { action: 'shift_assign', id: DEPT, shiftId, userId: users.treasurer })).status, 403);
+  const fresh = U(19);
+  tables.users.push({ id: fresh, name: 'Fresh F', role: 'MEMBER' });
+  tables.department_members.push({ department_id: DEPT, user_id: fresh, dept_role: 'MEMBER' });
+  assert.equal((await call(fresh, 'POST', { action: 'shift_signup', id: DEPT, shiftId })).status, 409, 'shift is full (2 of 2)');
+  // the assignee declines with a reason; that frees a place
+  assert.equal((await call(users.treasurer, 'POST', { action: 'shift_respond', id: DEPT, shiftId, response: 'DECLINED', note: 'Travelling' })).status, 200);
+  r = await call(users.head, 'GET', { id: DEPT });
+  const s0 = r.body.shifts.find((x: any) => x.id === shiftId);
+  assert.equal(s0.people.find((p: any) => p.userId === users.treasurer).status, 'DECLINED');
+  assert.equal(s0.people.find((p: any) => p.userId === users.treasurer).note, 'Travelling');
+  assert.equal((await call(fresh, 'POST', { action: 'shift_signup', id: DEPT, shiftId })).status, 200, 'a declined place opens up');
+  assert.equal((await call(users.member, 'POST', { action: 'shift_respond', id: DEPT, shiftId: weekly[1].id, response: 'CONFIRMED' })).status, 404, 'cannot answer a shift you are not on');
+  // leave, edit, delete one / the rest of the series
+  assert.equal((await call(fresh, 'POST', { action: 'shift_unassign', id: DEPT, shiftId, userId: users.member })).status, 403, 'members only remove themselves');
+  assert.equal((await call(fresh, 'POST', { action: 'shift_unassign', id: DEPT, shiftId })).status, 200);
+  assert.equal((await call(users.head, 'POST', { ...shift, shiftId, title: 'Sunday 1st service (ushers)', slots: 3 })).status, 200);
+  assert.equal(tables.department_shifts.find((x) => x.id === shiftId).slots, 3);
+  assert.equal((await call(users.member, 'POST', { action: 'shift_delete', id: DEPT, shiftId })).status, 403);
+  assert.equal((await call(users.head, 'POST', { action: 'shift_delete', id: DEPT, shiftId: weekly[3].id })).status, 200);
+  assert.equal(tables.department_shifts.filter((x) => x.department_id === DEPT).length, 3);
+  assert.equal((await call(users.head, 'POST', { action: 'shift_delete', id: DEPT, shiftId: weekly[1].id, scope: 'series' })).status, 200);
+  assert.equal(tables.department_shifts.filter((x) => x.department_id === DEPT).length, 1, 'this and following weeks removed');
+  tables.department_members = tables.department_members.filter((row) => row.user_id !== fresh || row.department_id !== DEPT);
 
   assert.equal((await call(users.outsider, 'POST', { action: 'join_request', id: DEPT })).status, 200);
   assert.deepEqual((await call(users.member, 'GET', { id: DEPT })).body.joins, null);

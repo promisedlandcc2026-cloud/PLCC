@@ -96,7 +96,24 @@ export type TeamAssignment = {
   response: 'PENDING' | 'CONFIRMED' | 'DECLINED';
 };
 
+export type ShiftPerson = { userId: string; name: string; status: 'ASSIGNED' | 'CONFIRMED' | 'DECLINED'; signedUp: boolean; note: string };
+export type TeamShift = {
+  id: string;
+  seriesId: string | null;
+  title: string;
+  startsAt: string;
+  endsAt: string | null;
+  location: string;
+  notes: string;
+  slots: number;
+  activityId: string | null;
+  createdByName: string;
+  people: ShiftPerson[];
+};
+
 export type DepartmentDetail = {
+  /** Team rota (Dec 2026). null = not set up yet; undefined = an older server. */
+  shifts?: TeamShift[] | null;
   canInviteToKaLink?: boolean;
   kaLink?: { channelId: string | null; rooms: { id: string; name: string }[] } | null;
   phase3Ready: boolean;

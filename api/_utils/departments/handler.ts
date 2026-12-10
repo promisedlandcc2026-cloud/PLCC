@@ -35,6 +35,7 @@ import {
   type ActivityRow,
 } from './workflow.js';
 import { handleAssignmentAction, loadAssignments } from './assignments.js';
+import { handleShiftAction, loadShifts } from './shifts.js';
 import { handleJoinAction, loadJoinRequests } from './joinRequests.js';
 import { handleRolesAction } from './roles.js';
 import { handlePhase3Action, isFinanceOfficer, loadPerformanceOverview, loadPhase3, loadQueues } from './phase3.js';
@@ -274,6 +275,8 @@ async function handleGet(req: any, res: any, admin: any, me: string, church: Ret
   const assignments = (canSchedule || myRole) && d.is_active !== false
     ? await loadAssignments(admin, id, me, canSchedule)
     : null;
+  // Team rota: every member sees the whole rota (who serves when); leaders manage it.
+  const shifts = (canSchedule || myRole) && d.is_active !== false ? await loadShifts(admin, id) : null;
 
   const joins = d.is_active !== false && (!myRole || perms['members.manage'])
     ? await loadJoinRequests(admin, id, me, perms['members.manage'], members.map((row) => row.user_id))
@@ -317,6 +320,7 @@ async function handleGet(req: any, res: any, admin: any, me: string, church: Ret
     publishedActivities,
     announcements,
     assignments,
+    shifts,
     joins,
     canSchedule: canSchedule && d.is_active !== false,
     department: shapeDept(d),
@@ -429,6 +433,13 @@ async function handlePost(req: any, res: any, admin: any, me: string, church: Re
     memberIds: postMembers.map((row) => row.user_id),
   });
   if (assignmentResult) return res.status(assignmentResult[0]).json(assignmentResult[1]);
+
+  const shiftResult = await handleShiftAction(action, {
+    admin, departmentId: id, departmentName: dept.name, me, body, member: Boolean(myRole), active: dept.is_active !== false,
+    manage: perms['members.manage'] && perms['activities.plan'] && perms['members.view'],
+    memberIds: postMembers.map((row) => row.user_id),
+  });
+  if (shiftResult) return res.status(shiftResult[0]).json(shiftResult[1]);
 
   const joinResult = await handleJoinAction(action, {
     admin, departmentId: id, departmentName: dept.name, me, body, member: Boolean(myRole),
