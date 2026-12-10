@@ -79,7 +79,7 @@ export const HowToPlay: React.FC<{ open: boolean; onClose: () => void; highContr
             <li key={l.id}><strong className="text-[#1d372c]">{l.name}</strong> ({l.difficulty}, {l.length} letters, {l.points} {l.points === 1 ? 'pt' : 'pts'}): {l.summary}</li>
           ))}
         </ul>
-        <p className="mt-1.5 text-xs text-[#6b746d]">Seed and Disciple share today’s word, so pick one before your first guess. You can play Apostle and Prophet as well, every day.</p>
+        <p className="mt-1.5 text-xs text-[#6b746d]">Seed and Disciple are open to everyone and share today’s word, so pick one before your first guess. <strong>Apostle unlocks after you solve 3 words on Disciple, and Prophet unlocks after 3 words on Apostle.</strong> Once unlocked, you can play them every day as well.</p>
       </div>
       <p className="text-sm">Solve any level on the day to grow your <strong>Faith Streak</strong>. Missed a day? Play it from the archive. It counts in your statistics, but not your streak.</p>
     </div>

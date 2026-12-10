@@ -113,6 +113,24 @@ export function shareText(puzzle: WofPuzzle, guesses: string[], opts: { hardMode
 
 // ---- stats --------------------------------------------------------------------
 
+export interface UnlockState {
+  unlocked: boolean;
+  have: number;
+  need: number;
+  from: WofLevel | null;
+}
+
+/**
+ * Apostle opens after 3 words solved on Disciple; Prophet after 3 on Apostle (any day,
+ * archive included). Anyone who has already played a level keeps it.
+ */
+export function unlockState(level: WofLevel, results: WofResult[], alreadyPlayed = false): UnlockState {
+  const rule = levelInfo(level).unlock;
+  if (!rule) return { unlocked: true, have: 0, need: 0, from: null };
+  const have = results.filter((r) => r.won && (r.level || (r.group && r.group !== 'daily' ? r.group : 'disciple')) === rule.from).length;
+  return { unlocked: alreadyPlayed || have >= rule.count, have: Math.min(have, rule.count), need: rule.count, from: rule.from };
+}
+
 export interface WofResult {
   dateKey: string;
   won: boolean;

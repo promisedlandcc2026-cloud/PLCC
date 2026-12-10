@@ -296,8 +296,9 @@ export type LevelStatus = 'none' | 'playing' | 'won' | 'lost';
 export const LevelPicker: React.FC<{
   level: WofLevel;
   status: Record<WofLevel, LevelStatus>;
+  locks: Record<WofLevel, { unlocked: boolean; have: number; need: number; from: WofLevel | null }>;
   onPick: (level: WofLevel) => void;
-}> = ({ level, status, onPick }) => {
+}> = ({ level, status, locks, onPick }) => {
   const sprouts = [1, 2, 3, 4];
   return (
     <div>
@@ -305,18 +306,27 @@ export const LevelPicker: React.FC<{
         {WOF_LEVELS.map((l, i) => {
           const on = l.id === level;
           const st = status[l.id];
+          const lock = locks[l.id];
+          const locked = !lock.unlocked;
           return (
             <button
               key={l.id}
               type="button"
               role="radio"
               aria-checked={on}
+              aria-disabled={locked}
+              aria-label={locked ? `${l.name}, locked: ${lock.have} of ${lock.need} ${levelInfo(lock.from).name} words solved` : undefined}
               onClick={() => onPick(l.id)}
               className={[
                 'relative flex min-w-0 flex-col items-center rounded-xl px-1 py-2 text-center transition',
-                on ? 'bg-[#1d372c] text-white shadow-md' : 'text-[#1d372c] hover:bg-white/70',
+                on ? 'bg-[#1d372c] text-white shadow-md' : locked ? 'text-[#1d372c]/55 hover:bg-white/40' : 'text-[#1d372c] hover:bg-white/70',
               ].join(' ')}
             >
+              {locked && (
+                <span className="absolute right-1 top-1 flex h-4 w-4 items-center justify-center rounded-full bg-[#1d372c] text-[#E4C98F]">
+                  <Lock className="h-2.5 w-2.5" strokeWidth={3} />
+                </span>
+              )}
               <span className="flex gap-0.5" aria-hidden="true">
                 {sprouts.map((n) => (
                   <span key={n} className={`h-1.5 w-1.5 rounded-full ${n <= i + 1 ? (on ? 'bg-[#E4C98F]' : 'bg-[#C9A35A]') : on ? 'bg-white/25' : 'bg-[#D9CFB8]'}`} />
@@ -324,7 +334,7 @@ export const LevelPicker: React.FC<{
               </span>
               <span className="font-fraunces mt-1 text-sm font-semibold leading-tight sm:text-base">{l.name}</span>
               <span className={`text-[10px] font-semibold leading-tight sm:text-[11px] ${on ? 'text-[#E8D8B2]' : 'text-[#6b746d]'}`}>
-                {l.difficulty} · {l.length}
+                {locked ? `${lock.have}/${lock.need} to unlock` : `${l.difficulty} · ${l.length}`}
               </span>
               {(st === 'won' || st === 'lost') && (
                 <span

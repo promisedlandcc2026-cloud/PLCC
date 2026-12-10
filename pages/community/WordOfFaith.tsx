@@ -9,7 +9,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { BarChart3, Bookmark, CalendarDays, Eye, Flame, HelpCircle, Lightbulb, Settings as SettingsIcon, Trophy } from 'lucide-react';
 import { useNav } from '../../lib/NavContext';
 import { BIBLE_URL } from '../../lib/awcOne';
-import { computeStats, hardModeProblem, isAcceptedWord, keyboardStates, outcomeOf, shareText } from '../../lib/wordOfFaith/logic';
+import { computeStats, hardModeProblem, isAcceptedWord, keyboardStates, outcomeOf, shareText, unlockState, type UnlockState } from '../../lib/wordOfFaith/logic';
 import {
   WOF_LEVELS,
   WOF_MAX_ATTEMPTS,
@@ -112,18 +112,47 @@ const WordOfFaithPage: React.FC = () => {
 
   const prefs = saved.prefs;
   const isToday = activeKey === todayKey;
-  const group = levelInfo(prefs.level).group;
+  const allResults = useMemo(() => resultsFrom(saved), [saved]);
+  // Apostle and Prophet are earned: 3 Disciple wins → Apostle, 3 Apostle wins → Prophet.
+  const locks = useMemo(() => {
+    const out = {} as Record<WofLevel, UnlockState>;
+    for (const l of WOF_LEVELS) {
+      const played = l.group !== 'daily' && Object.entries(saved.games).some(([k, g]) => parseGameKey(k).group === l.group && g.guesses.length > 0);
+      out[l.id] = unlockState(l.id, allResults, played);
+    }
+    return out;
+  }, [allResults, saved.games]);
+  const chosenLevel: WofLevel = locks[prefs.level]?.unlocked ? prefs.level : 'disciple';
+  const group = levelInfo(chosenLevel).group;
   const key = gameKey(activeKey, group);
   const game = saved.games[key] || { guesses: [] };
   // Seed and Disciple share the daily word: once started, it stays on the level it began on.
-  const level: WofLevel = group === 'daily' && game.guesses.length && game.level ? game.level : prefs.level;
+  const level: WofLevel = group === 'daily' && game.guesses.length && game.level ? game.level : chosenLevel;
   const info = levelInfo(level);
   const puzzle = useMemo(() => wofPuzzleForDate(activeKey, level), [activeKey, level]);
   const guesses = game.guesses;
   const outcome = outcomeOf(guesses, puzzle.word);
   const finished = outcome !== 'playing';
   const hardRules = info.hardRules || (group === 'daily' && (game.guesses.length ? !!game.hard : prefs.hardMode));
-  const stats = useMemo(() => computeStats(resultsFrom(saved), todayKey, group), [saved, todayKey, group]);
+  const stats = useMemo(() => computeStats(allResults, todayKey, group), [allResults, todayKey, group]);
+
+  // Celebrate the moment a level opens up.
+  const prevLocks = useRef<Record<string, boolean> | null>(null);
+  useEffect(() => {
+    const now: Record<string, boolean> = {};
+    for (const l of WOF_LEVELS) now[l.id] = locks[l.id].unlocked;
+    const before = prevLocks.current;
+    prevLocks.current = now;
+    if (!before) return;
+    const opened = WOF_LEVELS.find((l) => now[l.id] && !before[l.id]);
+    if (opened) {
+      window.setTimeout(() => {
+        setModal(null);
+        setToast({ id: Date.now(), text: `🎉 ${opened.name} unlocked! Try the ${opened.length}-letter word.` });
+        window.setTimeout(() => setToast(null), 4500);
+      }, 2600);
+    }
+  }, [locks]);
   const keys = useMemo(() => keyboardStates(guesses, puzzle.word), [guesses, puzzle.word]);
   const length = puzzle.length;
 
@@ -191,7 +220,8 @@ const WordOfFaithPage: React.FC = () => {
           const { dateKey, group } = parseGameKey(k);
           return !g.synced && outcomeOf(g.guesses, wofPuzzleForGroup(dateKey, group).word) !== 'playing';
         })
-        .map(([k, g]) => [k, g.guesses, levelFor(k, g)] as const);
+        .map(([k, g]) => [k, g.guesses, levelFor(k, g)] as const)
+        .sort((a, b) => levelInfo(a[2]).points - levelInfo(b[2]).points || a[0].localeCompare(b[0]));
       if (remote) {
         for (const [k, g, lvl] of pending) {
           if (await postResult(parseGameKey(k).dateKey, lvl, g)) {
@@ -355,6 +385,12 @@ const WordOfFaithPage: React.FC = () => {
   const pickLevel = useCallback(
     (next: WofLevel) => {
       const nextInfo = levelInfo(next);
+      const lock = locks[next];
+      if (!lock.unlocked) {
+        const left = lock.need - lock.have;
+        say(`${nextInfo.name} is locked. Solve ${left} more ${levelInfo(lock.from).name} ${left === 1 ? 'word' : 'words'} to unlock it.`, 3500);
+        return;
+      }
       const daily = saved.games[gameKey(activeKey, 'daily')];
       if (nextInfo.group === 'daily' && daily?.guesses.length && (daily.level || 'disciple') !== next) {
         say(`This day’s 5-letter word was started on ${levelInfo(daily.level || 'disciple').name}.`, 3000);
@@ -364,7 +400,7 @@ const WordOfFaithPage: React.FC = () => {
       setCurrent('');
       setSaved((s) => ({ ...s, prefs: { ...s.prefs, level: next } }));
     },
-    [activeKey, prefs.level, saved.games, say],
+    [activeKey, locks, prefs.level, saved.games, say],
   );
 
   const revealLetter = useCallback(() => {
@@ -442,7 +478,7 @@ const WordOfFaithPage: React.FC = () => {
             </div>
 
             <div className="mt-3">
-              <LevelPicker level={level} status={levelStatus} onPick={pickLevel} />
+              <LevelPicker level={level} status={levelStatus} locks={locks} onPick={pickLevel} />
             </div>
 
             {showClue && (

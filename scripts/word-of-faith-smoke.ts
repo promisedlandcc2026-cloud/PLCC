@@ -3,7 +3,7 @@
  * Rules, calendar, stats and the server handler (with a fake Supabase).
  */
 import assert from 'node:assert/strict';
-import { computeStats, evaluateGuess, hardModeProblem, isAcceptedWord, keyboardStates, outcomeOf, shareText } from '../lib/wordOfFaith/logic';
+import { computeStats, unlockState, evaluateGuess, hardModeProblem, isAcceptedWord, keyboardStates, outcomeOf, shareText } from '../lib/wordOfFaith/logic';
 import {
   WOF_APOSTLE_CALENDAR,
   WOF_CALENDAR,
@@ -166,6 +166,22 @@ t('weekly points use level values', () => {
   assert.equal(st.weekPoints, 5); // seed 1 + prophet 4; late games score nothing
   assert.equal(st.played, 1); // daily only
   assert.equal(st.weekCompleted, 2);
+});
+
+t('levels unlock: 3 Disciple wins open Apostle, 3 Apostle wins open Prophet', () => {
+  const win = (d: string, level: any, group: any = 'daily') => ({ dateKey: d, won: true, attempts: 3, level, group });
+  assert.equal(unlockState('seed', []).unlocked, true);
+  assert.equal(unlockState('disciple', []).unlocked, true);
+  assert.deepEqual(unlockState('apostle', []), { unlocked: false, have: 0, need: 3, from: 'disciple' });
+  const r1 = [win('2026-12-10', 'disciple'), win('2026-12-11', 'seed'), win('2026-12-12', 'disciple')];
+  assert.equal(unlockState('apostle', r1).have, 2); // Seed wins don't count
+  assert.equal(unlockState('apostle', r1).unlocked, false);
+  const r2 = [...r1, win('2026-12-13', 'disciple')];
+  assert.equal(unlockState('apostle', r2).unlocked, true);
+  assert.equal(unlockState('prophet', r2).unlocked, false);
+  const r3 = [...r2, ...['14', '15', '16'].map((d) => win(`2026-12-${d}`, 'apostle', 'apostle'))];
+  assert.equal(unlockState('prophet', r3).unlocked, true);
+  assert.equal(unlockState('prophet', [], true).unlocked, true); // already played keeps it
 });
 
 console.log(`\nWord of Faith smoke: ${passed} checks passed`);

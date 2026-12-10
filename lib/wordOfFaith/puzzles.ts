@@ -55,6 +55,8 @@ export interface WofLevelInfo {
   revealLetter: boolean; // one free letter
   points: number;
   summary: string;
+  /** Locked until this many words are solved on an easier level. */
+  unlock?: { from: WofLevel; count: number };
 }
 
 export const WOF_LEVELS: WofLevelInfo[] = [
@@ -63,9 +65,9 @@ export const WOF_LEVELS: WofLevelInfo[] = [
   { id: 'disciple', name: 'Disciple', difficulty: 'Normal', group: 'daily', length: 5, hardRules: false, clue: 'late', revealLetter: false, points: 2,
     summary: 'Today’s 5-letter word. The clue appears after your 4th guess.' },
   { id: 'apostle', name: 'Apostle', difficulty: 'Hard', group: 'apostle', length: 6, hardRules: true, clue: 'late', revealLetter: false, points: 3,
-    summary: 'A separate 6-letter word. Green and gold letters must be used again.' },
+    summary: 'A separate 6-letter word. Green and gold letters must be used again.', unlock: { from: 'disciple', count: 3 } },
   { id: 'prophet', name: 'Prophet', difficulty: 'Expert', group: 'prophet', length: 7, hardRules: true, clue: 'never', revealLetter: false, points: 4,
-    summary: 'A separate 7-letter word, hard rules, and no clue. Only six tries.' },
+    summary: 'A separate 7-letter word, hard rules, and no clue. Only six tries.', unlock: { from: 'apostle', count: 3 } },
 ];
 
 export function levelInfo(level: WofLevel | string | undefined | null): WofLevelInfo {

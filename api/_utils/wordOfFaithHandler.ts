@@ -13,6 +13,7 @@
  * each device and these calls answer 503 with a clear message.
  */
 import { getSupabaseAdmin, requireAuth } from './auth.js';
+// Levels: Apostle unlocks after 3 Disciple wins, Prophet after 3 Apostle wins (checked on POST result).
 import { hardModeProblem, isAcceptedWord, outcomeOf } from '../../lib/wordOfFaith/logic.js';
 import { loadWords } from '../../lib/wordOfFaith/words.js';
 import {
@@ -123,6 +124,20 @@ export async function handleWordOfFaith(req: any, res: any) {
       }
       const outcome = outcomeOf(guesses, puzzle.word);
       if (outcome === 'playing') return fail(res, 400, 'not_finished', 'Finish the puzzle first.');
+
+      // Locked levels: Apostle needs 3 Disciple wins, Prophet needs 3 Apostle wins (or already played it).
+      if (info.unlock) {
+        const [{ count: wins, error: e1 }, { count: played, error: e2 }] = await Promise.all([
+          supabase.from('word_of_faith_results').select('user_id', { count: 'exact', head: true })
+            .eq('user_id', userId).eq('level', info.unlock.from).eq('won', true),
+          supabase.from('word_of_faith_results').select('user_id', { count: 'exact', head: true })
+            .eq('user_id', userId).eq('puzzle', info.group),
+        ]);
+        if (e1 || e2) return dbFail(res, e1 || e2);
+        if ((wins || 0) < info.unlock.count && !(played || 0)) {
+          return fail(res, 403, 'locked', `Solve ${info.unlock.count} ${levelInfo(info.unlock.from).name} words to unlock ${info.name}.`);
+        }
+      }
 
       const row = {
         user_id: userId,
