@@ -11292,6 +11292,10 @@ const handleSettings = async (req: any, res: any) => {
                 const { handleArk } = await import('./arkHandler.js');
                 return handleArk(req, res);
             }
+            case 'word-of-faith': {
+                const { handleWordOfFaith } = await import('./wordOfFaithHandler.js');
+                return handleWordOfFaith(req, res);
+            }
             case 'sso': {
                 const { handleSsoHandoff } = await import('./ssoHandoffHandler.js');
                 return handleSsoHandoff(req, res);

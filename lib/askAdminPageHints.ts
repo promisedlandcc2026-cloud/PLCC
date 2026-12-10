@@ -48,6 +48,7 @@ export const ASK_ADMIN_PAGE_HINTS: Record<string, string> = {
   '/admin/blocked-members': 'Who is blocked or warned, and how do I unblock someone?',
   '/admin/sign-in-problems': "Who can't sign in, and how do I fix it?",
   '/help/how-to-videos': 'How do I find or add Canaan how-to videos?',
+  '/community/word-of-faith': 'How do I play Word of Faith?',
   '/community/chat': 'How do I use Chat and start a Live Ka Link?',
   '/settings': 'How do I update my Settings and profile?',
 };

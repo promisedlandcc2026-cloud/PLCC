@@ -5,7 +5,7 @@ import { Section } from '../types';
 import { BIBLE_URL, CHURCH_LEADERSHIP_URL, SANCTUM_URL, returnFromKaLinkWorkspace, firstNameOf, shepherdAssistUrl, signedInAppUrl, takePendingApp, type AwcOneAppId } from '../lib/awcOne';
 import { PlccHelpCard } from '../components/awcone/PlccHelpCard';
 import { authedFetch } from '../lib/authedFetch';
-import { BookOpen, CalendarDays, Church, Flag, Globe2, HandHeart, Headphones, Heart, HelpCircle, Home, MessageCircle, PlayCircle, ShieldAlert, UserPlus, Users } from 'lucide-react';
+import { BookOpen, CalendarDays, Church, Flag, Globe2, HandHeart, Headphones, Heart, HelpCircle, Home, MessageCircle, PlayCircle, Puzzle, ShieldAlert, UserPlus, Users } from 'lucide-react';
 import { Role } from '../types';
 import { openReport } from '../lib/report';
 import { ReportHost } from '../components/common/ReportModal';
@@ -200,6 +200,7 @@ const AwcOneLauncherPage: React.FC = () => {
     { label: 'Messages', Icon: MessageCircle, run: () => void open('chat', '/community/chat?tab=messages') },
     { label: 'Find a Group', Icon: Users, run: () => void open('connect') },
     ...(can('/help/how-to-videos') ? [{ label: 'How To videos', Icon: PlayCircle, run: () => go('/help/how-to-videos') }] : []),
+    ...(can('/community/word-of-faith') ? [{ label: 'Word of Faith', Icon: Puzzle, run: () => go('/community/word-of-faith') }] : []),
     { label: 'Get Support', Icon: Headphones, run: () => void openHelp() },
   ];
 
@@ -210,6 +211,7 @@ const AwcOneLauncherPage: React.FC = () => {
     { label: 'Get Involved', hint: 'Sponsorship, building project, and church activities', run: () => go(INVOLVED_PATH) },
     ...quick.map((q) => ({ label: q.label, hint: 'Quick action', run: q.run })),
     { label: 'Bible', hint: 'Read the Word in Luganda, Kiswahili, English and more', run: () => window.open(BIBLE_URL, '_blank', 'noopener') },
+    ...(can('/community/word-of-faith') ? [{ label: 'Word of Faith', hint: 'Daily Bible word puzzle', run: () => go('/community/word-of-faith') }] : []),
     ...(can('/giving') ? [{ label: 'Giving', hint: 'Give and tithe: MTN, Airtel, Sendwave', run: () => go('/giving') }] : []),
     ...(can('/notifications') ? [{ label: 'Notifications', hint: 'Alerts and messages', run: () => go('/notifications') }] : []),
     { label: 'Report a problem', hint: 'Something not working in an app', run: () => void openHelp() },
@@ -225,6 +227,7 @@ const AwcOneLauncherPage: React.FC = () => {
     // Live prayer happens in Ka Link's Live Huddles; PLCC Sanctum is the overflow room (its own tile).
     { label: 'Live prayer', Icon: Globe2, onClick: () => void open('chat', '/live') },
     { label: 'Bible', Icon: BookOpen, onClick: () => window.open(BIBLE_URL, '_blank', 'noopener') },
+    ...(can('/community/word-of-faith') ? [{ label: 'Word of Faith', Icon: Puzzle, onClick: () => go('/community/word-of-faith') }] : []),
     ...(can('/giving') ? [{ label: 'Giving', Icon: HandHeart, onClick: () => go('/giving') }] : []),
     ...(can('/help/how-to-videos')
       ? [{ label: 'How To', Icon: PlayCircle, onClick: () => go('/help/how-to-videos') }]
