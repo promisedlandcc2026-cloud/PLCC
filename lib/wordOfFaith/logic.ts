@@ -4,10 +4,12 @@
 import { allowedWords } from './words';
 import {
   WOF_MAX_ATTEMPTS,
-  WOF_WORD_LENGTH,
   addDays,
   daysBetween,
+  levelInfo,
   weekStart,
+  type WofGroup,
+  type WofLevel,
   type WofPuzzle,
 } from './puzzles';
 
@@ -18,13 +20,14 @@ export type KeyState = LetterState | 'unused';
 export function evaluateGuess(guess: string, answer: string): LetterState[] {
   const g = guess.toUpperCase();
   const a = answer.toUpperCase();
-  const out: LetterState[] = Array(WOF_WORD_LENGTH).fill('absent');
+  const n = a.length;
+  const out: LetterState[] = Array(n).fill('absent');
   const left: Record<string, number> = {};
-  for (let i = 0; i < WOF_WORD_LENGTH; i++) {
+  for (let i = 0; i < n; i++) {
     if (g[i] === a[i]) out[i] = 'correct';
     else left[a[i]] = (left[a[i]] || 0) + 1;
   }
-  for (let i = 0; i < WOF_WORD_LENGTH; i++) {
+  for (let i = 0; i < n; i++) {
     if (out[i] === 'correct') continue;
     if (left[g[i]] > 0) {
       out[i] = 'present';
@@ -47,10 +50,11 @@ export function keyboardStates(guesses: string[], answer: string): Record<string
   return map;
 }
 
+/** Needs loadWords(answer.length) to have finished; until then only the answer itself is accepted. */
 export function isAcceptedWord(word: string, answer: string): boolean {
   const w = word.toUpperCase();
-  if (w.length !== WOF_WORD_LENGTH || !/^[A-Z]+$/.test(w)) return false;
-  return w === answer.toUpperCase() || allowedWords().has(w);
+  if (w.length !== answer.length || !/^[A-Z]+$/.test(w)) return false;
+  return w === answer.toUpperCase() || !!allowedWords(answer.length)?.has(w);
 }
 
 /**
@@ -59,14 +63,15 @@ export function isAcceptedWord(word: string, answer: string): boolean {
  */
 export function hardModeProblem(guess: string, previous: string[], answer: string): string | null {
   const g = guess.toUpperCase();
-  const ordinal = ['1st', '2nd', '3rd', '4th', '5th'];
+  const ordinal = ['1st', '2nd', '3rd', '4th', '5th', '6th', '7th'];
+  const n = answer.length;
   for (const prev of previous) {
     const states = evaluateGuess(prev, answer);
-    for (let i = 0; i < WOF_WORD_LENGTH; i++) {
+    for (let i = 0; i < n; i++) {
       if (states[i] === 'correct' && g[i] !== prev[i]) return `${ordinal[i]} letter must be ${prev[i]}`;
     }
     const need: Record<string, number> = {};
-    for (let i = 0; i < WOF_WORD_LENGTH; i++) {
+    for (let i = 0; i < n; i++) {
       if (states[i] !== 'absent') need[prev[i]] = (need[prev[i]] || 0) + 1;
     }
     for (const [ch, n] of Object.entries(need)) {
@@ -96,7 +101,7 @@ export function shareText(puzzle: WofPuzzle, guesses: string[], opts: { hardMode
     )
     .join('\n');
   return [
-    `PLCC Word of Faith No. ${String(puzzle.number).padStart(3, '0')} · ${score}${opts.hardMode ? '*' : ''}`,
+    `PLCC Word of Faith No. ${String(puzzle.number).padStart(3, '0')} · ${levelInfo(puzzle.level).name} · ${score}${opts.hardMode && !levelInfo(puzzle.level).hardRules ? '*' : ''}`,
     '',
     grid,
     '',
@@ -114,6 +119,8 @@ export interface WofResult {
   attempts: number; // guesses used
   /** True when played after the day (from the archive): counts in stats, not in the streak. */
   late?: boolean;
+  group?: WofGroup; // default 'daily'
+  level?: WofLevel;
 }
 
 export interface WofStats {
@@ -126,16 +133,24 @@ export interface WofStats {
   distribution: [number, number, number, number, number, number];
   weekDays: { dateKey: string; label: string; done: boolean; won: boolean; isToday: boolean }[];
   weekCompleted: number;
+  /** Leaderboard points this week (Seed 1 · Disciple 2 · Apostle 3 · Prophet 4, on-time wins). */
+  weekPoints: number;
 }
 
 /**
  * Streak = consecutive Kampala days solved on the day, ending today (or yesterday,
  * so the streak still shows before today's puzzle is played).
  */
-export function computeStats(results: WofResult[], todayKey: string): WofStats {
+export function computeStats(results: WofResult[], todayKey: string, group: WofGroup = 'daily'): WofStats {
+  // Faith Streak and weekly goal: a day counts when any level was played/solved.
   const byDay = new Map<string, WofResult>();
-  for (const r of results) byDay.set(r.dateKey, r);
-  const all = [...byDay.values()];
+  for (const r of results) {
+    const prev = byDay.get(r.dateKey);
+    const better = !prev || (r.won && !r.late && !(prev.won && !prev.late)) || (!prev.won && r.won);
+    if (better) byDay.set(r.dateKey, r);
+  }
+  // Played / solved / distribution: just this level's puzzle.
+  const all = results.filter((r) => (r.group || 'daily') === group);
   const wins = all.filter((r) => r.won);
   const distribution: WofStats['distribution'] = [0, 0, 0, 0, 0, 0];
   for (const r of wins) if (r.attempts >= 1 && r.attempts <= 6) distribution[r.attempts - 1] += 1;
@@ -151,7 +166,7 @@ export function computeStats(results: WofResult[], todayKey: string): WofStats {
     cursor = addDays(cursor, -1);
   }
 
-  const winDays = all.filter((r) => r.won && !r.late).map((r) => r.dateKey).sort();
+  const winDays = [...byDay.values()].filter((r) => r.won && !r.late).map((r) => r.dateKey).sort();
   let bestStreak = 0;
   let run = 0;
   for (let i = 0; i < winDays.length; i++) {
@@ -177,5 +192,8 @@ export function computeStats(results: WofResult[], todayKey: string): WofStats {
     distribution,
     weekDays,
     weekCompleted: weekDays.filter((d) => d.done).length,
+    weekPoints: results
+      .filter((r) => r.won && !r.late && r.dateKey >= monday && r.dateKey <= todayKey)
+      .reduce((sum, r) => sum + levelInfo(r.level || (r.group && r.group !== 'daily' ? r.group : 'disciple')).points, 0),
   };
 }

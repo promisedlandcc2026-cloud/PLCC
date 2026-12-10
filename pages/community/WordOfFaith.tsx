@@ -6,11 +6,23 @@
  * phones and feed the weekly church leaderboard. Scripture unlocks once the word is found.
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { BarChart3, Bookmark, CalendarDays, Flame, HelpCircle, Lightbulb, Settings as SettingsIcon, Trophy } from 'lucide-react';
+import { BarChart3, Bookmark, CalendarDays, Eye, Flame, HelpCircle, Lightbulb, Settings as SettingsIcon, Trophy } from 'lucide-react';
 import { useNav } from '../../lib/NavContext';
 import { BIBLE_URL } from '../../lib/awcOne';
 import { computeStats, hardModeProblem, isAcceptedWord, keyboardStates, outcomeOf, shareText } from '../../lib/wordOfFaith/logic';
-import { WOF_MAX_ATTEMPTS, WOF_WORD_LENGTH, formatDisplayDate, wofDateKey, wofPuzzleForDate } from '../../lib/wordOfFaith/puzzles';
+import {
+  WOF_LEVELS,
+  WOF_MAX_ATTEMPTS,
+  formatDisplayDate,
+  gameKey,
+  levelInfo,
+  parseGameKey,
+  wofDateKey,
+  wofPuzzleForDate,
+  wofPuzzleForGroup,
+  type WofLevel,
+} from '../../lib/wordOfFaith/puzzles';
+import { loadWords } from '../../lib/wordOfFaith/words';
 import {
   fetchLeaderboard,
   fetchMyResults,
@@ -25,7 +37,7 @@ import { playSoftChime } from '../../lib/wordOfFaith/sound';
 import { Board, Keyboard, WofStyles } from '../../components/wordOfFaith/Board';
 import { CelebrationConfetti } from '../../components/wordOfFaith/Confetti';
 import { ArchiveModal, HowToPlay, LeaderboardModal, ResultBanner, SavedVersesModal, SettingsModal, StatsModal } from '../../components/wordOfFaith/Modals';
-import { CARD, Hero, ReflectionCard, ScriptureCard, ShareButton, StreakCard } from '../../components/wordOfFaith/Panels';
+import { CARD, Hero, LevelPicker, ReflectionCard, ScriptureCard, ShareButton, StreakCard, type LevelStatus } from '../../components/wordOfFaith/Panels';
 
 type ModalName = 'help' | 'stats' | 'settings' | 'board' | 'archive' | 'saved' | null;
 
@@ -74,6 +86,8 @@ const WordOfFaithPage: React.FC = () => {
   useEffect(() => {
     storeSaved(userId, saved);
   }, [userId, saved]);
+  const savedRef = useRef(saved);
+  savedRef.current = saved;
 
   // First visit: show how to play once.
   useEffect(() => {
@@ -96,15 +110,46 @@ const WordOfFaithPage: React.FC = () => {
     return () => window.clearInterval(t);
   }, []);
 
-  const puzzle = useMemo(() => wofPuzzleForDate(activeKey), [activeKey]);
+  const prefs = saved.prefs;
   const isToday = activeKey === todayKey;
-  const game = saved.games[activeKey] || { guesses: [] };
+  const group = levelInfo(prefs.level).group;
+  const key = gameKey(activeKey, group);
+  const game = saved.games[key] || { guesses: [] };
+  // Seed and Disciple share the daily word: once started, it stays on the level it began on.
+  const level: WofLevel = group === 'daily' && game.guesses.length && game.level ? game.level : prefs.level;
+  const info = levelInfo(level);
+  const puzzle = useMemo(() => wofPuzzleForDate(activeKey, level), [activeKey, level]);
   const guesses = game.guesses;
   const outcome = outcomeOf(guesses, puzzle.word);
   const finished = outcome !== 'playing';
-  const prefs = saved.prefs;
-  const stats = useMemo(() => computeStats(resultsFrom(saved), todayKey), [saved, todayKey]);
+  const hardRules = info.hardRules || (group === 'daily' && (game.guesses.length ? !!game.hard : prefs.hardMode));
+  const stats = useMemo(() => computeStats(resultsFrom(saved), todayKey, group), [saved, todayKey, group]);
   const keys = useMemo(() => keyboardStates(guesses, puzzle.word), [guesses, puzzle.word]);
+  const length = puzzle.length;
+
+  // Each level's word list downloads only when that level is opened.
+  const [wordsReady, setWordsReady] = useState<Record<number, boolean>>({});
+  useEffect(() => {
+    let alive = true;
+    loadWords(length).then(() => alive && setWordsReady((w) => ({ ...w, [length]: true }))).catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, [length]);
+
+  const levelStatus = useMemo(() => {
+    const out = {} as Record<WofLevel, LevelStatus>;
+    for (const l of WOF_LEVELS) {
+      const g = saved.games[gameKey(activeKey, l.group)];
+      if (!g || !g.guesses.length) out[l.id] = 'none';
+      else if (l.group === 'daily' && (g.level || 'disciple') !== l.id) out[l.id] = 'none';
+      else {
+        const o = outcomeOf(g.guesses, wofPuzzleForGroup(activeKey, l.group).word);
+        out[l.id] = o === 'playing' ? 'playing' : o;
+      }
+    }
+    return out;
+  }, [saved.games, activeKey]);
 
   const say = useCallback((text: string, ms = 2200) => {
     setToast({ id: Date.now(), text });
@@ -124,25 +169,32 @@ const WordOfFaithPage: React.FC = () => {
     (async () => {
       const remote = await fetchMyResults();
       if (!alive) return;
-      let pending: [string, string[]][] = [];
-      setSaved((s) => {
-        const games = { ...s.games };
-        if (remote) {
-          for (const r of remote) {
-            const local = games[r.dateKey];
-            const localDone = local && outcomeOf(local.guesses, wofPuzzleForDate(r.dateKey).word) !== 'playing';
-            if (!localDone) games[r.dateKey] = { guesses: r.guesses, late: r.late, synced: true, finishedAt: Date.now() };
-            else games[r.dateKey] = { ...local, synced: true };
-          }
-        }
-        pending = Object.entries(games)
-          .filter(([k, g]) => !g.synced && outcomeOf(g.guesses, wofPuzzleForDate(k).word) !== 'playing')
-          .map(([k, g]) => [k, g.guesses]);
-        return { ...s, games };
-      });
+      const levelFor = (k: string, g?: { level?: WofLevel }): WofLevel => {
+        const { group } = parseGameKey(k);
+        return group === 'daily' ? (g?.level === 'seed' ? 'seed' : 'disciple') : group;
+      };
+      // Work from the latest saved state (a ref), then commit once: updaters run later in React 18.
+      const games = { ...savedRef.current.games };
       if (remote) {
-        for (const [k, g] of pending) {
-          if (await postResult(k, g)) {
+        for (const r of remote) {
+          const group = r.puzzle === 'apostle' || r.puzzle === 'prophet' ? r.puzzle : 'daily';
+          const k = gameKey(r.dateKey, group);
+          const local = games[k];
+          const localDone = local && outcomeOf(local.guesses, wofPuzzleForGroup(r.dateKey, group).word) !== 'playing';
+          if (!localDone) games[k] = { guesses: r.guesses, late: r.late, level: r.level, synced: true, finishedAt: Date.now() };
+          else games[k] = { ...local, synced: true };
+        }
+        setSaved((s) => ({ ...s, games: { ...s.games, ...games } }));
+      }
+      const pending = Object.entries(games)
+        .filter(([k, g]) => {
+          const { dateKey, group } = parseGameKey(k);
+          return !g.synced && outcomeOf(g.guesses, wofPuzzleForGroup(dateKey, group).word) !== 'playing';
+        })
+        .map(([k, g]) => [k, g.guesses, levelFor(k, g)] as const);
+      if (remote) {
+        for (const [k, g, lvl] of pending) {
+          if (await postResult(parseGameKey(k).dateKey, lvl, g)) {
             setSaved((s) => (s.games[k] ? { ...s, games: { ...s.games, [k]: { ...s.games[k], synced: true } } } : s));
           }
         }
@@ -158,11 +210,11 @@ const WordOfFaithPage: React.FC = () => {
   // ---- input ---------------------------------------------------------------------
   const onKey = useCallback(
     (letter: string) => {
-      if (finished || busy || current.length >= WOF_WORD_LENGTH) return;
+      if (finished || busy || current.length >= length) return;
       playSoftChime('tap', prefs.sound);
-      setCurrent((c) => (c + letter.toUpperCase()).slice(0, WOF_WORD_LENGTH));
+      setCurrent((c) => (c + letter.toUpperCase()).slice(0, length));
     },
-    [finished, busy, current.length, prefs.sound],
+    [finished, busy, current.length, length, prefs.sound],
   );
   const onBackspace = useCallback(() => {
     if (finished || busy || !current) return;
@@ -182,24 +234,28 @@ const WordOfFaithPage: React.FC = () => {
 
   const onEnter = useCallback(() => {
     if (finished || busy) return;
-    if (current.length < WOF_WORD_LENGTH) return reject('Not enough letters');
+    if (current.length < length) return reject('Not enough letters');
+    if (!wordsReady[length]) return say('Loading the word list… try again in a moment');
     if (!isAcceptedWord(current, puzzle.word)) return reject('Not in the word list');
-    if (prefs.hardMode) {
+    if (hardRules) {
       const problem = hardModeProblem(current, guesses, puzzle.word);
       if (problem) return reject(problem);
     }
     const next = [...guesses, current];
     const row = guesses.length;
     const result = outcomeOf(next, puzzle.word);
-    const key = activeKey;
+    const dateKey = activeKey;
+    const playLevel = level;
     setSaved((s) => ({
       ...s,
       games: {
         ...s.games,
         [key]: {
+          ...s.games[key],
           guesses: next,
-          late: key !== todayKey,
-          hard: guesses.length === 0 ? prefs.hardMode : s.games[key]?.hard,
+          late: dateKey !== todayKey,
+          level: playLevel,
+          hard: guesses.length === 0 ? hardRules : s.games[key]?.hard,
           finishedAt: result !== 'playing' ? Date.now() : undefined,
           synced: false,
         },
@@ -226,11 +282,11 @@ const WordOfFaithPage: React.FC = () => {
       }
     }, revealMs);
     if (result !== 'playing') {
-      void postResult(key, next).then((ok) => {
+      void postResult(dateKey, playLevel, next).then((ok) => {
         if (ok) setSaved((s) => (s.games[key] ? { ...s, games: { ...s.games, [key]: { ...s.games[key], synced: true } } } : s));
       });
     }
-  }, [activeKey, busy, buzz, current, finished, guesses, prefs.hardMode, prefs.sound, puzzle.word, reject, say, todayKey]);
+  }, [activeKey, busy, buzz, current, finished, guesses, hardRules, key, length, level, prefs.sound, puzzle.word, reject, say, todayKey, wordsReady]);
 
   // Physical keyboard (not while a dialog is open or the journal has focus).
   useEffect(() => {
@@ -255,7 +311,7 @@ const WordOfFaithPage: React.FC = () => {
 
   // ---- actions ---------------------------------------------------------------------
   const share = useCallback(async () => {
-    const text = shareText(puzzle, guesses, { hardMode: game.hard, url: `${window.location.origin}/#/community/word-of-faith` });
+    const text = shareText(puzzle, guesses, { hardMode: game.hard || hardRules, url: `${window.location.origin}/#/community/word-of-faith` });
     try {
       if (navigator.share) {
         await navigator.share({ text });
@@ -270,7 +326,7 @@ const WordOfFaithPage: React.FC = () => {
     } catch {
       say('Could not copy on this device.');
     }
-  }, [game.hard, guesses, puzzle, say]);
+  }, [game.hard, guesses, hardRules, puzzle, say]);
 
   const openBoard = useCallback(() => {
     setModal('board');
@@ -290,14 +346,38 @@ const WordOfFaithPage: React.FC = () => {
 
   const toggleBookmark = useCallback(() => {
     setSaved((s) => {
-      const has = s.bookmarks.includes(activeKey);
+      const has = s.bookmarks.includes(key);
       say(has ? 'Removed from your saved verses' : 'Saved to My saved verses');
-      return { ...s, bookmarks: has ? s.bookmarks.filter((k) => k !== activeKey) : [activeKey, ...s.bookmarks] };
+      return { ...s, bookmarks: has ? s.bookmarks.filter((k) => k !== key) : [key, ...s.bookmarks] };
     });
-  }, [activeKey, say]);
+  }, [key, say]);
+
+  const pickLevel = useCallback(
+    (next: WofLevel) => {
+      const nextInfo = levelInfo(next);
+      const daily = saved.games[gameKey(activeKey, 'daily')];
+      if (nextInfo.group === 'daily' && daily?.guesses.length && (daily.level || 'disciple') !== next) {
+        say(`This day’s 5-letter word was started on ${levelInfo(daily.level || 'disciple').name}.`, 3000);
+        if (prefs.level !== (daily.level || 'disciple')) setSaved((s) => ({ ...s, prefs: { ...s.prefs, level: daily.level || 'disciple' } }));
+        return;
+      }
+      setCurrent('');
+      setSaved((s) => ({ ...s, prefs: { ...s.prefs, level: next } }));
+    },
+    [activeKey, prefs.level, saved.games, say],
+  );
+
+  const revealLetter = useCallback(() => {
+    const greens = new Set<number>();
+    for (const g of guesses) for (let i = 0; i < length; i++) if (g[i] === puzzle.word[i]) greens.add(i);
+    const idx = [...Array(length).keys()].find((i) => !greens.has(i)) ?? 0;
+    setSaved((s) => ({ ...s, games: { ...s.games, [key]: { ...(s.games[key] || { guesses: [] }), level: 'seed', revealed: idx } } }));
+  }, [guesses, key, length, puzzle.word]);
 
   const archiveLabel = isToday ? null : formatDisplayDate(activeKey, { month: 'short', day: 'numeric' });
-  const hardModeLocked = guesses.length > 0 && !finished;
+  const hardModeLocked = group !== 'daily' || (guesses.length > 0 && !finished);
+  const showClue = info.clue === 'always' || (info.clue !== 'never' && (prefs.showClue || (guesses.length >= 4 && !finished)));
+  const ordinal = ['1st', '2nd', '3rd', '4th', '5th', '6th', '7th'];
 
   const toolbar = (
     <div className="flex items-center gap-2">
@@ -312,7 +392,7 @@ const WordOfFaithPage: React.FC = () => {
       puzzle={puzzle}
       unlocked={finished}
       compact={compact}
-      bookmarked={saved.bookmarks.includes(activeKey)}
+      bookmarked={saved.bookmarks.includes(key)}
       onToggleBookmark={toggleBookmark}
       bibleUrl={BIBLE_URL}
     />
@@ -361,11 +441,31 @@ const WordOfFaithPage: React.FC = () => {
               <span className="sm:hidden"><Pill onClick={() => setModal('settings')}><SettingsIcon className="h-4 w-4 text-[#C9A35A]" /> Settings</Pill></span>
             </div>
 
-            {(prefs.showClue || (guesses.length >= 4 && !finished)) && (
+            <div className="mt-3">
+              <LevelPicker level={level} status={levelStatus} onPick={pickLevel} />
+            </div>
+
+            {showClue && (
               <p className="mt-3 flex items-start gap-2 rounded-xl bg-[#F7F1E3] px-3 py-2 text-sm text-[#3f4a43]">
                 <Lightbulb className="mt-0.5 h-4 w-4 shrink-0 text-[#C9A35A]" />
                 <span><strong>Clue:</strong> {puzzle.clue}</span>
               </p>
+            )}
+            {info.revealLetter && !finished && (
+              game.revealed == null ? (
+                <button
+                  type="button"
+                  onClick={revealLetter}
+                  className="mt-2 inline-flex items-center gap-1.5 rounded-full border border-[#C9A35A] bg-white px-3 py-1.5 text-xs font-semibold text-[#1d372c] hover:bg-[#F7EFDB]"
+                >
+                  <Eye className="h-4 w-4 text-[#C9A35A]" /> Show me one letter
+                </button>
+              ) : (
+                <p className="mt-2 text-sm text-[#1d372c]">
+                  <Eye className="mr-1 inline h-4 w-4 text-[#C9A35A]" />
+                  Free letter: the {ordinal[game.revealed]} letter is <strong>{puzzle.word[game.revealed]}</strong>
+                </p>
+              )
             )}
 
             <div className="relative mt-4">
@@ -388,7 +488,7 @@ const WordOfFaithPage: React.FC = () => {
             </div>
             {!finished && (
               <p className="mt-3 text-center text-xs text-[#6b746d]">
-                {WOF_MAX_ATTEMPTS - guesses.length} of {WOF_MAX_ATTEMPTS} tries left{prefs.hardMode ? ' · Hard mode' : ''}{!isToday ? ' · Archive game (not counted in your streak)' : ''}
+                {WOF_MAX_ATTEMPTS - guesses.length} of {WOF_MAX_ATTEMPTS} tries left · {info.name} · {length} letters{hardRules ? ' · Hard rules' : ''}{!isToday ? ' · Archive game (not counted in your streak)' : ''}
               </p>
             )}
           </section>
@@ -404,10 +504,10 @@ const WordOfFaithPage: React.FC = () => {
       </div>
 
       <HowToPlay open={modal === 'help'} onClose={() => setModal(null)} highContrast={prefs.highContrast} />
-      <StatsModal open={modal === 'stats'} onClose={() => setModal(null)} stats={stats} lastAttempts={outcome === 'won' ? guesses.length : null} finished={finished} onShare={share} />
+      <StatsModal open={modal === 'stats'} onClose={() => setModal(null)} stats={stats} lastAttempts={outcome === 'won' ? guesses.length : null} finished={finished} levelName={group === 'daily' ? 'Daily word' : info.name} onShare={share} />
       <SettingsModal open={modal === 'settings'} onClose={() => setModal(null)} prefs={prefs} hardModeLocked={hardModeLocked} onChange={(p) => setSaved((s) => ({ ...s, prefs: p }))} />
       <LeaderboardModal open={modal === 'board'} onClose={() => setModal(null)} data={board} />
-      <ArchiveModal open={modal === 'archive'} onClose={() => setModal(null)} todayKey={todayKey} games={saved.games} activeKey={activeKey} onPick={pickArchive} />
+      <ArchiveModal open={modal === 'archive'} onClose={() => setModal(null)} todayKey={todayKey} games={saved.games} activeKey={activeKey} level={level} onPick={pickArchive} />
       <SavedVersesModal
         open={modal === 'saved'}
         onClose={() => setModal(null)}

@@ -1,7 +1,7 @@
 import React from 'react';
 import { Delete } from 'lucide-react';
 import { evaluateGuess, type KeyState, type LetterState } from '../../lib/wordOfFaith/logic';
-import { WOF_MAX_ATTEMPTS, WOF_WORD_LENGTH } from '../../lib/wordOfFaith/puzzles';
+import { WOF_MAX_ATTEMPTS } from '../../lib/wordOfFaith/puzzles';
 
 /** PLCC tile colours (green = right spot, gold = in the word). High contrast swaps to orange/blue. */
 export function tileTone(state: LetterState | KeyState | 'empty' | 'typing', highContrast: boolean): string {
@@ -48,8 +48,11 @@ interface BoardProps {
 
 export const Board: React.FC<BoardProps> = ({ answer, guesses, current, shakeRow, revealRow, winRow, highContrast }) => {
   const rows = Array.from({ length: WOF_MAX_ATTEMPTS }, (_, r) => r);
+  const n = answer.length;
+  const width = n === 7 ? 'max-w-[340px] min-[400px]:max-w-[370px] sm:max-w-[430px]' : n === 6 ? 'max-w-[320px] min-[400px]:max-w-[350px] sm:max-w-[400px]' : 'max-w-[290px] min-[400px]:max-w-[320px] sm:max-w-[350px]';
+  const text = n === 7 ? 'text-xl sm:text-[1.65rem]' : n === 6 ? 'text-[1.4rem] sm:text-[1.8rem]' : 'text-[1.65rem] sm:text-3xl';
   return (
-    <div role="grid" aria-label="Word of Faith board" className="mx-auto grid w-full max-w-[290px] gap-1.5 min-[400px]:max-w-[320px] sm:max-w-[350px] sm:gap-2">
+    <div role="grid" aria-label="Word of Faith board" className={`mx-auto grid w-full gap-1.5 sm:gap-2 ${width}`}>
       {rows.map((r) => {
         const submitted = r < guesses.length;
         const word = submitted ? guesses[r] : r === guesses.length ? current : '';
@@ -58,9 +61,10 @@ export const Board: React.FC<BoardProps> = ({ answer, guesses, current, shakeRow
           <div
             key={r}
             role="row"
-            className={`grid grid-cols-5 gap-1.5 sm:gap-2 ${shakeRow === r ? 'wof-shake' : ''}`}
+            className={`grid gap-1 min-[400px]:gap-1.5 sm:gap-2 ${shakeRow === r ? 'wof-shake' : ''}`}
+            style={{ gridTemplateColumns: `repeat(${n}, minmax(0, 1fr))` }}
           >
-            {Array.from({ length: WOF_WORD_LENGTH }, (_, c) => {
+            {Array.from({ length: n }, (_, c) => {
               const ch = word[c] || '';
               const state = states ? states[c] : ch ? 'typing' : 'empty';
               const flip = submitted && revealRow === r;
@@ -72,7 +76,7 @@ export const Board: React.FC<BoardProps> = ({ answer, guesses, current, shakeRow
                   role="gridcell"
                   aria-label={label}
                   className={[
-                    'flex aspect-square items-center justify-center rounded-lg border-2 font-fraunces text-[1.65rem] font-semibold uppercase leading-none shadow-[0_1px_0_rgba(22,37,31,0.06)] select-none sm:text-3xl',
+                    `flex aspect-square items-center justify-center rounded-lg border-2 font-fraunces ${text} font-semibold uppercase leading-none shadow-[0_1px_0_rgba(22,37,31,0.06)] select-none`,
                     tileTone(state, highContrast),
                     flip ? 'wof-flip' : '',
                     bounce ? 'wof-bounce' : '',

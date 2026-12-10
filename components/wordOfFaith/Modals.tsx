@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { BookmarkX, CalendarDays, Check, Crown, Flame, Loader2, Medal, Play, RotateCcw, Trash2, Trophy, X } from 'lucide-react';
 import { evaluateGuess, outcomeOf, type WofStats } from '../../lib/wordOfFaith/logic';
-import { WOF_LAUNCH_DATE, addDays, daysBetween, formatDisplayDate, wofPuzzleForDate, type WofPuzzle } from '../../lib/wordOfFaith/puzzles';
+import { WOF_LAUNCH_DATE, WOF_LEVELS, addDays, daysBetween, formatDisplayDate, gameKey, levelInfo, parseGameKey, wofPuzzleForDate, wofPuzzleForGroup, type WofLevel, type WofPuzzle } from '../../lib/wordOfFaith/puzzles';
 import type { LeaderboardData, WofGame, WofPrefs } from '../../lib/wordOfFaith/storage';
 import { tileTone } from './Board';
 import { Countdown } from './Panels';
@@ -72,7 +72,16 @@ export const HowToPlay: React.FC<{ open: boolean; onClose: () => void; highContr
       <div className="rounded-xl bg-[#F7F1E3] p-3 text-sm">
         When you finish, today’s <strong>Scripture, reflection and prayer</strong> unlock. A new word comes every day at midnight Uganda time, the same word for the whole PLCC family.
       </div>
-      <p className="text-sm">Solve on the day to grow your <strong>Faith Streak</strong>. Missed a day? Play it from the archive. It counts in your statistics, but not your streak.</p>
+      <div>
+        <p className="font-semibold text-[#16251f]">Choose your level</p>
+        <ul className="mt-1.5 space-y-1.5 text-sm">
+          {WOF_LEVELS.map((l) => (
+            <li key={l.id}><strong className="text-[#1d372c]">{l.name}</strong> ({l.difficulty}, {l.length} letters, {l.points} {l.points === 1 ? 'pt' : 'pts'}): {l.summary}</li>
+          ))}
+        </ul>
+        <p className="mt-1.5 text-xs text-[#6b746d]">Seed and Disciple share today’s word, so pick one before your first guess. You can play Apostle and Prophet as well, every day.</p>
+      </div>
+      <p className="text-sm">Solve any level on the day to grow your <strong>Faith Streak</strong>. Missed a day? Play it from the archive. It counts in your statistics, but not your streak.</p>
     </div>
   </Modal>
 );
@@ -85,8 +94,9 @@ export const StatsModal: React.FC<{
   stats: WofStats;
   lastAttempts: number | null; // highlight today's row
   finished: boolean;
+  levelName: string;
   onShare: () => void;
-}> = ({ open, onClose, stats, lastAttempts, finished, onShare }) => {
+}> = ({ open, onClose, stats, lastAttempts, finished, levelName, onShare }) => {
   const max = Math.max(1, ...stats.distribution);
   const figure = (value: React.ReactNode, label: string) => (
     <div className="text-center">
@@ -95,7 +105,7 @@ export const StatsModal: React.FC<{
     </div>
   );
   return (
-    <Modal open={open} title="Statistics" onClose={onClose}>
+    <Modal open={open} title={`Statistics · ${levelName}`} onClose={onClose}>
       <div className="grid grid-cols-4 gap-2">
         {figure(stats.played, 'Played')}
         {figure(`${stats.winPercent}%`, 'Solved')}
@@ -119,6 +129,7 @@ export const StatsModal: React.FC<{
         ))}
       </div>
       {stats.averageGuesses > 0 && <p className="mt-3 text-sm text-[#5b665f]">Average: {stats.averageGuesses} guesses per solved word</p>}
+      <p className="mt-1 text-sm text-[#5b665f]">Leaderboard points this week (all levels): <strong className="text-[#1d372c]">{stats.weekPoints}</strong></p>
       <div className="mt-5 flex flex-col items-center gap-3 border-t border-[#EDE4CF] pt-4 text-sm font-semibold text-[#1d372c] sm:flex-row sm:justify-between">
         <Countdown />
         {finished && (
@@ -181,7 +192,7 @@ export const LeaderboardModal: React.FC<{ open: boolean; onClose: () => void; da
       ) : (
         <>
           <p className="text-sm text-[#5b665f]">
-            Week of {formatDisplayDate(data.weekStart, { month: 'long', day: 'numeric' })}: words solved on the day. {data.todaySolvers > 0 && <>{data.todaySolvers} {data.todaySolvers === 1 ? 'member has' : 'members have'} solved today’s word.</>}
+            Week of {formatDisplayDate(data.weekStart, { month: 'long', day: 'numeric' })}. Points for words solved on the day: Seed 1, Disciple 2, Apostle 3, Prophet 4. {data.todaySolvers > 0 && <>{data.todaySolvers} {data.todaySolvers === 1 ? 'member has' : 'members have'} solved today’s word.</>}
           </p>
           {data.rows.length === 0 ? (
             <p className="mt-4 rounded-xl bg-[#F7F1E3] p-4 text-sm text-[#3f4a43]">No one has solved a word this week yet. Be the first!</p>
@@ -196,7 +207,8 @@ export const LeaderboardModal: React.FC<{ open: boolean; onClose: () => void; da
                     <span className="block text-xs text-[#5b665f]">avg {r.averageGuesses} guesses</span>
                   </span>
                   <span className="text-right">
-                    <span className="block text-sm font-bold text-[#1d372c]">{r.solved}/7</span>
+                    <span className="block text-sm font-bold text-[#1d372c]">{r.points} pts</span>
+                    <span className="block text-[11px] text-[#5b665f]">{r.solved} solved</span>
                     {r.streak > 0 && (
                       <span className="inline-flex items-center gap-0.5 text-xs text-[#9a6f1f]">
                         <Flame className="h-3 w-3" /> {r.streak}
@@ -209,7 +221,7 @@ export const LeaderboardModal: React.FC<{ open: boolean; onClose: () => void; da
           )}
           {data.mine && !data.rows.some((r) => r.mine) && (
             <p className="mt-3 rounded-xl bg-[#F7EFDB] p-3 text-sm text-[#1d372c]">
-              You are <strong>No. {data.mine.rank}</strong> of {data.players} this week with {data.mine.solved} solved.
+              You are <strong>No. {data.mine.rank}</strong> of {data.players} this week with {data.mine.points} points.
             </p>
           )}
           <p className="mt-3 text-xs text-[#6b746d]">Only first names and an initial are shown.</p>
@@ -227,12 +239,14 @@ export const ArchiveModal: React.FC<{
   todayKey: string;
   games: Record<string, WofGame>;
   activeKey: string;
+  level: WofLevel;
   onPick: (dateKey: string) => void;
-}> = ({ open, onClose, todayKey, games, activeKey, onPick }) => {
+}> = ({ open, onClose, todayKey, games, activeKey, level, onPick }) => {
+  const info = levelInfo(level);
   const count = Math.max(0, daysBetween(WOF_LAUNCH_DATE, todayKey)); // past days only
   const days = Array.from({ length: count }, (_, i) => addDays(todayKey, -(i + 1)));
   return (
-    <Modal open={open} title="Puzzle archive" onClose={onClose}>
+    <Modal open={open} title={`Archive · ${info.name}`} onClose={onClose}>
       {days.length === 0 ? (
         <p className="rounded-xl bg-[#F7F1E3] p-4 text-sm text-[#3f4a43]">
           Today is the very first Word of Faith. Past puzzles will appear here from tomorrow, so you can catch up on any day you miss.
@@ -240,8 +254,8 @@ export const ArchiveModal: React.FC<{
       ) : (
         <ul className="space-y-2">
           {days.map((key) => {
-            const p = wofPuzzleForDate(key);
-            const g = games[key];
+            const p = wofPuzzleForDate(key, level);
+            const g = games[gameKey(key, info.group)];
             const outcome = g ? outcomeOf(g.guesses, p.word) : 'playing';
             const status = !g || !g.guesses.length ? 'Not played' : outcome === 'won' ? `Solved in ${g.guesses.length}` : outcome === 'lost' ? 'Missed' : 'In progress';
             return (
@@ -266,7 +280,7 @@ export const ArchiveModal: React.FC<{
         </ul>
       )}
       <p className="mt-4 flex items-center gap-1.5 text-xs text-[#6b746d]">
-        <CalendarDays className="h-4 w-4" /> Archive games count in your statistics, but not your Faith Streak.
+        <CalendarDays className="h-4 w-4" /> Showing {info.name} puzzles ({info.length} letters). Change level on the game card. Archive games count in your statistics, but not your Faith Streak.
       </p>
     </Modal>
   );
@@ -282,15 +296,18 @@ export const SavedVersesModal: React.FC<{
   onRemove: (dateKey: string) => void;
 }> = ({ open, onClose, bookmarks, journal, onRemove }) => {
   const [confirming, setConfirming] = useState<string | null>(null);
-  const items = [...bookmarks].sort().reverse().map((k) => wofPuzzleForDate(k));
+  const items = [...bookmarks].sort().reverse().map((k) => {
+    const { dateKey, group } = parseGameKey(k);
+    return { key: k, p: wofPuzzleForGroup(dateKey, group) };
+  });
   return (
     <Modal open={open} title="My saved verses" onClose={onClose} wide>
       {items.length === 0 ? (
         <p className="rounded-xl bg-[#F7F1E3] p-4 text-sm text-[#3f4a43]">Tap “Save verse” after you solve a puzzle to keep its Scripture here for memorising and prayer.</p>
       ) : (
         <ul className="space-y-3">
-          {items.map((p: WofPuzzle) => (
-            <li key={p.dateKey} className="rounded-2xl border border-[#EDE4CF] bg-white p-4">
+          {items.map(({ key, p }: { key: string; p: WofPuzzle }) => (
+            <li key={key} className="rounded-2xl border border-[#EDE4CF] bg-white p-4">
               <div className="flex items-start justify-between gap-3">
                 <div>
                   <p className="text-xs font-bold uppercase tracking-wide text-[#B8892F]">{p.word} · {formatDisplayDate(p.dateKey, { month: 'short', day: 'numeric', year: 'numeric' })}</p>
@@ -298,12 +315,12 @@ export const SavedVersesModal: React.FC<{
                   <p className="mt-1 text-sm font-semibold text-[#9a6f1f]">{p.reference} · KJV</p>
                   {journal[p.dateKey]?.text && <p className="mt-2 rounded-lg bg-[#F7F1E3] p-2 text-sm text-[#3f4a43]">{journal[p.dateKey].text}</p>}
                 </div>
-                {confirming === p.dateKey ? (
-                  <button type="button" onClick={() => { onRemove(p.dateKey); setConfirming(null); }} className="shrink-0 rounded-lg bg-[#8a2b2b] px-2.5 py-1.5 text-xs font-semibold text-white">
+                {confirming === key ? (
+                  <button type="button" onClick={() => { onRemove(key); setConfirming(null); }} className="shrink-0 rounded-lg bg-[#8a2b2b] px-2.5 py-1.5 text-xs font-semibold text-white">
                     <Trash2 className="mr-1 inline h-3.5 w-3.5" />Remove
                   </button>
                 ) : (
-                  <button type="button" onClick={() => setConfirming(p.dateKey)} aria-label={`Remove ${p.reference}`} className="shrink-0 rounded-lg p-2 text-[#5b665f] hover:bg-[#F4EEE1]">
+                  <button type="button" onClick={() => setConfirming(key)} aria-label={`Remove ${p.reference}`} className="shrink-0 rounded-lg p-2 text-[#5b665f] hover:bg-[#F4EEE1]">
                     <BookmarkX className="h-5 w-5" />
                   </button>
                 )}
@@ -325,10 +342,10 @@ export const ResultBanner: React.FC<{ puzzle: WofPuzzle; guesses: string[]; isTo
   return (
     <div role="status" className={`wof-fade-up rounded-2xl border p-4 text-center ${outcome === 'won' ? 'border-[#C9A35A] bg-[#F7EFDB]' : 'border-[#E6DCC6] bg-[#F4EEE1]'}`}>
       <p className="font-fraunces text-xl font-bold text-[#16251f]">
-        {outcome === 'won' ? <><Trophy className="mr-1.5 inline h-5 w-5 text-[#C9A35A]" />{praise}</> : <>Today’s word was {puzzle.word}</>}
+        {outcome === 'won' ? <><Trophy className="mr-1.5 inline h-5 w-5 text-[#C9A35A]" />{praise}</> : <>The word was {puzzle.word}</>}
       </p>
       <p className="mt-1 text-sm text-[#3f4a43]">
-        {outcome === 'won' ? `You found ${puzzle.word} in ${guesses.length} ${guesses.length === 1 ? 'guess' : 'guesses'}.` : 'Keep going. Tomorrow is a new word, and His mercies are new every morning.'}
+        {outcome === 'won' ? `You found ${puzzle.word} in ${guesses.length} ${guesses.length === 1 ? 'guess' : 'guesses'} on ${levelInfo(puzzle.level).name} (+${levelInfo(puzzle.level).points}).` : 'Keep going. Tomorrow is a new word, and His mercies are new every morning.'}
         {' '}Today’s verse is now unlocked.
       </p>
       <div className="mt-2 flex flex-wrap items-center justify-center gap-x-4 gap-y-2 text-sm font-semibold text-[#1d372c]">

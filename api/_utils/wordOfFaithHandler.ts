@@ -3,20 +3,24 @@
  * resource=word-of-faith&action=…
  *
  *   GET  me      → this member's finished games (so progress follows them across devices)
- *   POST result  → save a finished game { dateKey, guesses }. The server re-checks every
- *                  guess against the day's answer; the client never sends a score.
- *   GET  board   → this week's church leaderboard (Monday–Sunday, Uganda time)
+ *   POST result  → save a finished game { dateKey, level, guesses }. The server re-checks every
+ *                  guess against that level's answer (and the hard rules on Apostle/Prophet);
+ *                  the client never sends a score.
+ *   GET  board   → this week's church leaderboard by points (Seed 1 · Disciple 2 · Apostle 3 ·
+ *                  Prophet 4 per word solved on the day), Monday–Sunday, Uganda time
  *
  * Table: supabase/migrations/word_of_faith.sql. Until it is run, the game still works on
  * each device and these calls answer 503 with a clear message.
  */
 import { getSupabaseAdmin, requireAuth } from './auth.js';
-import { isAcceptedWord, outcomeOf } from '../../lib/wordOfFaith/logic.js';
+import { hardModeProblem, isAcceptedWord, outcomeOf } from '../../lib/wordOfFaith/logic.js';
+import { loadWords } from '../../lib/wordOfFaith/words.js';
 import {
   WOF_LAUNCH_DATE,
   WOF_MAX_ATTEMPTS,
   addDays,
   daysBetween,
+  levelInfo,
   weekStart,
   wofDateKey,
   wofPuzzleForDate,
@@ -80,7 +84,7 @@ export async function handleWordOfFaith(req: any, res: any) {
     if (method === 'GET' && action === 'me') {
       const { data, error } = await supabase
         .from('word_of_faith_results')
-        .select('puzzle_date, guesses, late')
+        .select('puzzle_date, puzzle, level, guesses, late')
         .eq('user_id', userId)
         .order('puzzle_date', { ascending: false })
         .limit(400);
@@ -88,7 +92,13 @@ export async function handleWordOfFaith(req: any, res: any) {
       return res.status(200).json({
         ok: true,
         today,
-        results: (data || []).map((r: any) => ({ dateKey: String(r.puzzle_date), guesses: r.guesses || [], late: r.late === true })),
+        results: (data || []).map((r: any) => ({
+          dateKey: String(r.puzzle_date),
+          puzzle: r.puzzle || 'daily',
+          level: r.level || 'disciple',
+          guesses: r.guesses || [],
+          late: r.late === true,
+        })),
       });
     }
 
@@ -98,7 +108,9 @@ export async function handleWordOfFaith(req: any, res: any) {
       if (!DATE_RE.test(dateKey) || daysBetween(WOF_LAUNCH_DATE, dateKey) < 0 || daysBetween(dateKey, today) < 0) {
         return fail(res, 400, 'invalid_date', 'That puzzle is not available.');
       }
-      const puzzle = wofPuzzleForDate(dateKey);
+      const info = levelInfo(String(body.level || 'disciple'));
+      const puzzle = wofPuzzleForDate(dateKey, info.id);
+      await loadWords(puzzle.length);
       const guesses: string[] = Array.isArray(body.guesses) ? body.guesses.map((g: unknown) => String(g || '').toUpperCase()) : [];
       if (!guesses.length || guesses.length > WOF_MAX_ATTEMPTS || !guesses.every((g) => isAcceptedWord(g, puzzle.word))) {
         return fail(res, 400, 'invalid_guesses', 'Those guesses could not be checked.');
@@ -106,6 +118,9 @@ export async function handleWordOfFaith(req: any, res: any) {
       // Nothing after the winning guess.
       const winAt = guesses.findIndex((g) => g === puzzle.word);
       if (winAt !== -1 && winAt !== guesses.length - 1) return fail(res, 400, 'invalid_guesses', 'Those guesses could not be checked.');
+      if (info.hardRules && guesses.some((g, i) => hardModeProblem(g, guesses.slice(0, i), puzzle.word))) {
+        return fail(res, 400, 'invalid_guesses', 'Those guesses break the hard rules for this level.');
+      }
       const outcome = outcomeOf(guesses, puzzle.word);
       if (outcome === 'playing') return fail(res, 400, 'not_finished', 'Finish the puzzle first.');
 
@@ -113,6 +128,8 @@ export async function handleWordOfFaith(req: any, res: any) {
         user_id: userId,
         puzzle_date: dateKey,
         puzzle_number: puzzle.number,
+        puzzle: info.group,
+        level: info.id,
         guesses,
         attempts: guesses.length,
         won: outcome === 'won',
@@ -121,7 +138,7 @@ export async function handleWordOfFaith(req: any, res: any) {
       // First finish wins: replaying from another device never overwrites the real result.
       const { error } = await supabase
         .from('word_of_faith_results')
-        .upsert(row, { onConflict: 'user_id,puzzle_date', ignoreDuplicates: true });
+        .upsert(row, { onConflict: 'user_id,puzzle_date,puzzle', ignoreDuplicates: true });
       if (error) return dbFail(res, error);
       return res.status(200).json({ ok: true, won: row.won, attempts: row.attempts, late: row.late });
     }
@@ -130,29 +147,28 @@ export async function handleWordOfFaith(req: any, res: any) {
       const monday = weekStart(today);
       const { data: week, error } = await supabase
         .from('word_of_faith_results')
-        .select('user_id, puzzle_date, attempts, won, late')
+        .select('user_id, puzzle_date, level, attempts, won, late')
         .gte('puzzle_date', monday)
         .lte('puzzle_date', today)
         .eq('late', false)
         .limit(20000);
       if (error) return dbFail(res, error);
 
-      const agg = new Map<string, { solved: number; guesses: number; played: number }>();
-      let todaySolvers = 0;
+      const agg = new Map<string, { solved: number; points: number; guesses: number }>();
+      const solvedToday = new Set<string>();
       for (const r of week || []) {
-        const a = agg.get(r.user_id) || { solved: 0, guesses: 0, played: 0 };
-        a.played += 1;
-        if (r.won) {
-          a.solved += 1;
-          a.guesses += Number(r.attempts) || 0;
-          if (String(r.puzzle_date) === today) todaySolvers += 1;
-        }
+        if (!r.won) continue;
+        const a = agg.get(r.user_id) || { solved: 0, points: 0, guesses: 0 };
+        a.solved += 1;
+        a.points += levelInfo(r.level || 'disciple').points;
+        a.guesses += Number(r.attempts) || 0;
+        if (String(r.puzzle_date) === today) solvedToday.add(r.user_id);
         agg.set(r.user_id, a);
       }
+      const todaySolvers = solvedToday.size;
       const ranked = [...agg.entries()]
-        .filter(([, a]) => a.solved > 0)
-        .map(([id, a]) => ({ id, solved: a.solved, averageGuesses: Math.round((a.guesses / a.solved) * 10) / 10 }))
-        .sort((x, y) => y.solved - x.solved || x.averageGuesses - y.averageGuesses);
+        .map(([id, a]) => ({ id, solved: a.solved, points: a.points, averageGuesses: Math.round((a.guesses / a.solved) * 10) / 10 }))
+        .sort((x, y) => y.points - x.points || y.solved - x.solved || x.averageGuesses - y.averageGuesses);
 
       const top = ranked.slice(0, 25);
       const myIndex = ranked.findIndex((r) => r.id === userId);
@@ -173,14 +189,15 @@ export async function handleWordOfFaith(req: any, res: any) {
         ]);
         for (const u of users || []) names.set(String(u.id), String(u.name || ''));
         const days = new Map<string, string[]>();
-        for (const r of recent || []) days.set(r.user_id, [...(days.get(r.user_id) || []), String(r.puzzle_date)]);
+        for (const r of recent || []) days.set(r.user_id, [...new Set([...(days.get(r.user_id) || []), String(r.puzzle_date)])]);
         for (const id of ids) streaks.set(id, streakFrom(days.get(id) || [], today));
       }
 
-      const toRow = (r: { id: string; solved: number; averageGuesses: number }, rank: number) => ({
+      const toRow = (r: { id: string; solved: number; points: number; averageGuesses: number }, rank: number) => ({
         rank,
         ...boardName(names.get(r.id) || ''),
         solved: r.solved,
+        points: r.points,
         averageGuesses: r.averageGuesses,
         streak: streaks.get(r.id) || 0,
         mine: r.id === userId,

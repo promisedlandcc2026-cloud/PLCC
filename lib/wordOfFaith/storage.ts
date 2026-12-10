@@ -5,17 +5,22 @@
  */
 import { authedFetch } from '../authedFetch';
 import { outcomeOf, type WofResult } from './logic';
-import { wofPuzzleForDate } from './puzzles';
+import { levelInfo, parseGameKey, wofPuzzleForGroup, type WofGroup, type WofLevel } from './puzzles';
 
 export interface WofGame {
   guesses: string[];
   late?: boolean;
   hard?: boolean;
+  /** Level the game was played on (daily word: seed or disciple; set at the first guess). */
+  level?: WofLevel;
+  /** Seed: position of the free letter, once used. */
+  revealed?: number;
   finishedAt?: number;
   synced?: boolean;
 }
 
 export interface WofPrefs {
+  level: WofLevel;
   sound: boolean;
   hardMode: boolean;
   highContrast: boolean;
@@ -31,12 +36,12 @@ export interface WofJournalEntry {
 export interface WofSaved {
   games: Record<string, WofGame>;
   prefs: WofPrefs;
-  bookmarks: string[]; // date keys
+  bookmarks: string[]; // game keys (date, or date:apostle / date:prophet)
   journal: Record<string, WofJournalEntry>;
   seenHowTo: boolean;
 }
 
-export const DEFAULT_PREFS: WofPrefs = { sound: true, hardMode: false, highContrast: false, showClue: false, haptics: true };
+export const DEFAULT_PREFS: WofPrefs = { level: 'disciple', sound: true, hardMode: false, highContrast: false, showClue: false, haptics: true };
 
 const keyFor = (userId: string | null) => `plcc.wordOfFaith.v1.${userId || 'guest'}`;
 
@@ -68,10 +73,12 @@ export function storeSaved(userId: string | null, saved: WofSaved) {
 
 export function resultsFrom(saved: WofSaved): WofResult[] {
   const out: WofResult[] = [];
-  for (const [dateKey, game] of Object.entries(saved.games)) {
-    const outcome = outcomeOf(game.guesses, wofPuzzleForDate(dateKey).word);
+  for (const [key, game] of Object.entries(saved.games)) {
+    const { dateKey, group } = parseGameKey(key);
+    const outcome = outcomeOf(game.guesses, wofPuzzleForGroup(dateKey, group).word);
     if (outcome === 'playing') continue;
-    out.push({ dateKey, won: outcome === 'won', attempts: game.guesses.length, late: game.late });
+    const level: WofLevel = group === 'daily' ? (game.level === 'seed' ? 'seed' : 'disciple') : group;
+    out.push({ dateKey, group, level, won: outcome === 'won', attempts: game.guesses.length, late: game.late });
   }
   return out;
 }
@@ -82,6 +89,8 @@ const API = '/api/vault?resource=word-of-faith';
 
 export interface ServerResult {
   dateKey: string;
+  puzzle: WofGroup;
+  level: WofLevel;
   guesses: string[];
   late: boolean;
 }
@@ -91,6 +100,7 @@ export interface LeaderboardRow {
   name: string;
   initials: string;
   solved: number;
+  points: number;
   averageGuesses: number;
   streak: number;
   mine: boolean;
@@ -115,12 +125,12 @@ export async function fetchMyResults(): Promise<ServerResult[] | null> {
   }
 }
 
-export async function postResult(dateKey: string, guesses: string[]): Promise<boolean> {
+export async function postResult(dateKey: string, level: WofLevel, guesses: string[]): Promise<boolean> {
   try {
     const r = await authedFetch(`${API}&action=result`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ dateKey, guesses }),
+      body: JSON.stringify({ dateKey, level: levelInfo(level).id, guesses }),
     });
     return r.ok;
   } catch {

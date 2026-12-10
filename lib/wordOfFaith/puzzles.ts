@@ -12,7 +12,6 @@
 
 export const WOF_LAUNCH_DATE = '2026-12-10';
 export const WOF_MAX_ATTEMPTS = 6;
-export const WOF_WORD_LENGTH = 5;
 const KAMPALA_OFFSET_MS = 3 * 60 * 60 * 1000;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -31,6 +30,60 @@ export interface WofPuzzle extends WofPuzzleSeed {
   number: number;
   dateKey: string; // YYYY-MM-DD (Kampala)
   translation: 'KJV';
+  level: WofLevel;
+  group: WofGroup;
+  length: number;
+}
+
+// ---- levels -----------------------------------------------------------------------
+
+/**
+ * Seed and Disciple share the daily 5-letter word (Seed adds help); Apostle and Prophet
+ * are separate, longer words with hard rules. Points feed the church leaderboard.
+ */
+export type WofLevel = 'seed' | 'disciple' | 'apostle' | 'prophet';
+export type WofGroup = 'daily' | 'apostle' | 'prophet';
+
+export interface WofLevelInfo {
+  id: WofLevel;
+  name: string;
+  difficulty: string;
+  group: WofGroup;
+  length: number;
+  hardRules: boolean; // greens/golds must be reused
+  clue: 'always' | 'late' | 'never'; // late = after the 4th guess
+  revealLetter: boolean; // one free letter
+  points: number;
+  summary: string;
+}
+
+export const WOF_LEVELS: WofLevelInfo[] = [
+  { id: 'seed', name: 'Seed', difficulty: 'Easy', group: 'daily', length: 5, hardRules: false, clue: 'always', revealLetter: true, points: 1,
+    summary: 'Today’s 5-letter word with the clue shown and one free letter. Great for children and new players.' },
+  { id: 'disciple', name: 'Disciple', difficulty: 'Normal', group: 'daily', length: 5, hardRules: false, clue: 'late', revealLetter: false, points: 2,
+    summary: 'Today’s 5-letter word. The clue appears after your 4th guess.' },
+  { id: 'apostle', name: 'Apostle', difficulty: 'Hard', group: 'apostle', length: 6, hardRules: true, clue: 'late', revealLetter: false, points: 3,
+    summary: 'A separate 6-letter word. Green and gold letters must be used again.' },
+  { id: 'prophet', name: 'Prophet', difficulty: 'Expert', group: 'prophet', length: 7, hardRules: true, clue: 'never', revealLetter: false, points: 4,
+    summary: 'A separate 7-letter word, hard rules, and no clue. Only six tries.' },
+];
+
+export function levelInfo(level: WofLevel | string | undefined | null): WofLevelInfo {
+  return WOF_LEVELS.find((l) => l.id === level) || WOF_LEVELS[1];
+}
+
+export function groupOf(level: WofLevel): WofGroup {
+  return levelInfo(level).group;
+}
+
+/** Saved-game key: the daily word keeps the plain date (older saves still work). */
+export function gameKey(dateKey: string, group: WofGroup): string {
+  return group === 'daily' ? dateKey : `${dateKey}:${group}`;
+}
+
+export function parseGameKey(key: string): { dateKey: string; group: WofGroup } {
+  const [dateKey, g] = key.split(':');
+  return { dateKey, group: g === 'apostle' || g === 'prophet' ? g : 'daily' };
 }
 
 const P = (
@@ -303,6 +356,78 @@ export const WOF_CALENDAR: WofPuzzleSeed[] = [
     'Creator God, thank You that the One who made all things cares for me. Amen.'),
 ];
 
+
+type HardSeed = Pick<WofPuzzleSeed, 'word' | 'theme' | 'clue' | 'reference' | 'text'>;
+const H = (word: string, theme: string, clue: string, reference: string, text: string): HardSeed => ({ word, theme, clue, reference, text });
+
+/** Apostle (6 letters). Index 15 = Christmas Day, 22 = New Year's Day. */
+export const WOF_APOSTLE_CALENDAR: HardSeed[] = [
+  H('PRAISE', 'Every Breath', 'What every thing that has breath should give the LORD.', 'Psalm 150:6', 'Let every thing that hath breath praise the LORD. Praise ye the LORD.'),
+  H('SPIRIT', 'True Worship', 'God is one, and we worship Him in it and in truth.', 'John 4:24', 'God is a Spirit: and they that worship him must worship him in spirit and in truth.'),
+  H('GOSPEL', 'Not Ashamed', 'The good news Paul was not ashamed of.', 'Romans 1:16', 'For I am not ashamed of the gospel of Christ: for it is the power of God unto salvation to every one that believeth; to the Jew first, and also to the Greek.'),
+  H('HEAVEN', 'Thy Will Be Done', 'Where God’s will is already done perfectly.', 'Matthew 6:10', 'Thy kingdom come. Thy will be done in earth, as it is in heaven.'),
+  H('PRAYER', 'Fervent Asking', 'The effectual, fervent kind of a righteous man avails much.', 'James 5:16', 'Confess your faults one to another, and pray one for another, that ye may be healed. The effectual fervent prayer of a righteous man availeth much.'),
+  H('FATHER', 'Our Father', 'How Jesus taught us to address God in prayer.', 'Matthew 6:9', 'After this manner therefore pray ye: Our Father which art in heaven, Hallowed be thy name.'),
+  H('TEMPLE', 'God Dwells in You', 'What believers are, because the Spirit lives in them.', '1 Corinthians 3:16', 'Know ye not that ye are the temple of God, and that the Spirit of God dwelleth in you?'),
+  H('WISDOM', 'Ask God', 'If you lack this, ask God, who gives liberally.', 'James 1:5', 'If any of you lack wisdom, let him ask of God, that giveth to all men liberally, and upbraideth not; and it shall be given him.'),
+  H('SHIELD', 'Quench the Darts', 'The piece of armour that quenches fiery darts.', 'Ephesians 6:16', 'Above all, taking the shield of faith, wherewith ye shall be able to quench all the fiery darts of the wicked.'),
+  H('ANCHOR', 'Hope Holds', 'Hope is this for the soul: sure and steadfast.', 'Hebrews 6:19', 'Which hope we have as an anchor of the soul, both sure and stedfast, and which entereth into that within the veil;'),
+  H('HUMBLE', 'Lifted Up', 'Make yourself this before the Lord, and He lifts you up.', 'James 4:10', 'Humble yourselves in the sight of the Lord, and he shall lift you up.'),
+  H('SHADOW', 'The Valley', 'The valley David walked through without fear.', 'Psalm 23:4', 'Yea, though I walk through the valley of the shadow of death, I will fear no evil: for thou art with me; thy rod and thy staff they comfort me.'),
+  H('GARDEN', 'Eden', 'What the LORD planted eastward in Eden.', 'Genesis 2:8', 'And the LORD God planted a garden eastward in Eden; and there he put the man whom he had formed.'),
+  H('BRANCH', 'The Vine', 'We are these, joined to Jesus the vine.', 'John 15:5', 'I am the vine, ye are the branches: He that abideth in me, and I in him, the same bringeth forth much fruit: for without me ye can do nothing.'),
+  H('STRONG', 'In His Might', 'Be this in the Lord and in the power of His might.', 'Ephesians 6:10', 'Finally, my brethren, be strong in the Lord, and in the power of his might.'),
+  H('MANGER', 'No Room (Christmas)', 'Where the baby Jesus was laid.', 'Luke 2:7', 'And she brought forth her firstborn son, and wrapped him in swaddling clothes, and laid him in a manger; because there was no room for them in the inn.'),
+  H('CALLED', 'All Things for Good', 'Those who are this according to His purpose.', 'Romans 8:28', 'And we know that all things work together for good to them that love God, to them who are the called according to his purpose.'),
+  H('THRONE', 'Come Boldly', 'Come boldly to this, “of grace.”', 'Hebrews 4:16', 'Let us therefore come boldly unto the throne of grace, that we may obtain mercy, and find grace to help in time of need.'),
+  H('HEALED', 'By His Stripes', 'What we are by His stripes.', 'Isaiah 53:5', 'But he was wounded for our transgressions, he was bruised for our iniquities: the chastisement of our peace was upon him; and with his stripes we are healed.'),
+  H('FRIEND', 'Greater Love', 'Jesus laid down His life for these.', 'John 15:13', 'Greater love hath no man than this, that a man lay down his life for his friends.'),
+  H('REFUGE', 'Present Help', 'God is our safe place and strength.', 'Psalm 46:1', 'God is our refuge and strength, a very present help in trouble.'),
+  H('FOLLOW', 'Fishers of Men', 'What Jesus told Peter and Andrew to do.', 'Matthew 4:19', 'And he saith unto them, Follow me, and I will make you fishers of men.'),
+  H('SPRING', 'A New Thing (New Year)', 'The new thing God does will do this “forth.”', 'Isaiah 43:19', 'Behold, I will do a new thing; now it shall spring forth; shall ye not know it? I will even make a way in the wilderness, and rivers in the desert.'),
+  H('BURDEN', 'Easy Yoke', 'Jesus says His is light.', 'Matthew 11:30', 'For my yoke is easy, and my burden is light.'),
+  H('SEASON', 'A Time for Everything', 'To every thing there is one of these.', 'Ecclesiastes 3:1', 'To every thing there is a season, and a time to every purpose under the heaven:'),
+  H('MIGHTY', 'He Sings over You', 'The LORD in your midst is this; He will save.', 'Zephaniah 3:17', 'The LORD thy God in the midst of thee is mighty; he will save, he will rejoice over thee with joy; he will rest in his love, he will joy over thee with singing.'),
+  H('WAITED', 'Patient Waiting', 'What David did patiently for the LORD.', 'Psalm 40:1', 'I waited patiently for the LORD; and he inclined unto me, and heard my cry.'),
+  H('HIDDEN', 'Word in the Heart', 'Where the psalmist kept God’s word, so as not to sin.', 'Psalm 119:11', 'Thy word have I hid in mine heart, that I might not sin against thee.'),
+  H('CHOSEN', 'A Royal Priesthood', 'A ___ generation, a royal priesthood.', '1 Peter 2:9', 'But ye are a chosen generation, a royal priesthood, an holy nation, a peculiar people; that ye should shew forth the praises of him who hath called you out of darkness into his marvellous light:'),
+  H('BREATH', 'Formed from Dust', 'What God put into man’s nostrils “of life.”', 'Genesis 2:7', 'And the LORD God formed man of the dust of the ground, and breathed into his nostrils the breath of life; and man became a living soul.'),
+];
+
+/** Prophet (7 letters). Index 15 = Christmas Day, 22 = New Year's Day. */
+export const WOF_PROPHET_CALENDAR: HardSeed[] = [
+  H('KINGDOM', 'Seek First', 'Seek this of God first.', 'Matthew 6:33', 'But seek ye first the kingdom of God, and his righteousness; and all these things shall be added unto you.'),
+  H('BELIEVE', 'All Things Possible', 'All things are possible to him who does this.', 'Mark 9:23', 'Jesus said unto him, If thou canst believe, all things are possible to him that believeth.'),
+  H('REJOICE', 'Always Joyful', 'Do this in the Lord always; again I say it.', 'Philippians 4:4', 'Rejoice in the Lord alway: and again I say, Rejoice.'),
+  H('COMFORT', 'God of All', 'The God of all this.', '2 Corinthians 1:3', 'Blessed be God, even the Father of our Lord Jesus Christ, the Father of mercies, and the God of all comfort;'),
+  H('VICTORY', 'Thanks Be to God', 'God gives us this through Jesus Christ.', '1 Corinthians 15:57', 'But thanks be to God, which giveth us the victory through our Lord Jesus Christ.'),
+  H('WITNESS', 'The Great Cloud', 'A great cloud of these surrounds us.', 'Hebrews 12:1', 'Wherefore seeing we also are compassed about with so great a cloud of witnesses, let us lay aside every weight, and the sin which doth so easily beset us, and let us run with patience the race that is set before us,'),
+  H('SERVANT', 'Well Done', 'Well done, thou good and faithful one.', 'Matthew 25:21', 'His lord said unto him, Well done, thou good and faithful servant: thou hast been faithful over a few things, I will make thee ruler over many things: enter thou into the joy of thy lord.'),
+  H('BLESSED', 'The Happy Man', 'The man who walks not in ungodly counsel is this.', 'Psalm 1:1', 'Blessed is the man that walketh not in the counsel of the ungodly, nor standeth in the way of sinners, nor sitteth in the seat of the scornful.'),
+  H('DELIGHT', 'Desires of the Heart', 'Do this in the LORD, and He gives your heart’s desires.', 'Psalm 37:4', 'Delight thyself also in the LORD; and he shall give thee the desires of thine heart.'),
+  H('MORNING', 'Joy Comes', 'Joy comes in this.', 'Psalm 30:5', 'For his anger endureth but a moment; in his favour is life: weeping may endure for a night, but joy cometh in the morning.'),
+  H('PURPOSE', 'Thoughts of Peace', 'God’s plan and intention for your life.', 'Jeremiah 29:11', 'For I know the thoughts that I think toward you, saith the LORD, thoughts of peace, and not of evil, to give you an expected end.'),
+  H('FORGIVE', 'Tenderhearted', 'Do this to one another, as God in Christ did for you.', 'Ephesians 4:32', 'And be ye kind one to another, tenderhearted, forgiving one another, even as God for Christ’s sake hath forgiven you.'),
+  H('HARVEST', 'Few Labourers', 'It is plenteous, but the labourers are few.', 'Matthew 9:37', 'Then saith he unto his disciples, The harvest truly is plenteous, but the labourers are few;'),
+  H('PROMISE', 'Not Slack', 'The Lord is not slack concerning this.', '2 Peter 3:9', 'The Lord is not slack concerning his promise, as some men count slackness; but is longsuffering to us-ward, not willing that any should perish, but that all should come to repentance.'),
+  H('PROPHET', 'One Like Moses', 'God would raise up one like Moses.', 'Deuteronomy 18:15', 'The LORD thy God will raise up unto thee a Prophet from the midst of thee, of thy brethren, like unto me; unto him ye shall hearken;'),
+  H('HIGHEST', 'Glory to God (Christmas)', 'Glory to God in the ___.', 'Luke 2:14', 'Glory to God in the highest, and on earth peace, good will toward men.'),
+  H('CHARITY', 'The Greatest', 'The greatest of faith, hope and this.', '1 Corinthians 13:13', 'And now abideth faith, hope, charity, these three; but the greatest of these is charity.'),
+  H('WORSHIP', 'Beauty of Holiness', 'Give this to the LORD in the beauty of holiness.', 'Psalm 29:2', 'Give unto the LORD the glory due unto his name; worship the LORD in the beauty of holiness.'),
+  H('ETERNAL', 'The Gift of God', 'The kind of life God gives through Jesus.', 'Romans 6:23', 'For the wages of sin is death; but the gift of God is eternal life through Jesus Christ our Lord.'),
+  H('SPARROW', 'Not Forgotten', 'Two of these are sold for a farthing.', 'Matthew 10:29', 'Are not two sparrows sold for a farthing? and one of them shall not fall on the ground without your Father.'),
+  H('BAPTISM', 'Newness of Life', 'We are buried with Christ by this.', 'Romans 6:4', 'Therefore we are buried with him by baptism into death: that like as Christ was raised up from the dead by the glory of the Father, even so we also should walk in newness of life.'),
+  H('BROTHER', 'Born for Adversity', 'One is born for adversity.', 'Proverbs 17:17', 'A friend loveth at all times, and a brother is born for adversity.'),
+  H('CALLING', 'Press On (New Year)', 'The prize of the high ___ of God.', 'Philippians 3:14', 'I press toward the mark for the prize of the high calling of God in Christ Jesus.'),
+  H('PASTURE', 'Green Places', 'He makes me lie down in green ones.', 'Psalm 23:2', 'He maketh me to lie down in green pastures: he leadeth me beside the still waters.'),
+  H('COUNSEL', 'It Shall Stand', 'The LORD’s advice and plan that will stand.', 'Proverbs 19:21', 'There are many devices in a man’s heart; nevertheless the counsel of the LORD, that shall stand.'),
+  H('LIBERTY', 'Stand Fast', 'Christ has made us free; stand fast in it.', 'Galatians 5:1', 'Stand fast therefore in the liberty wherewith Christ hath made us free, and be not entangled again with the yoke of bondage.'),
+  H('NATIONS', 'Go and Teach', 'Go and teach all of these.', 'Matthew 28:19', 'Go ye therefore, and teach all nations, baptizing them in the name of the Father, and of the Son, and of the Holy Ghost:'),
+  H('ABRAHAM', 'Counted as Righteous', 'The father of faith, who believed the LORD.', 'Genesis 15:6', 'And he believed in the LORD; and he counted it to him for righteousness.'),
+  H('RESTORE', 'My Soul', 'What the Shepherd does for my soul.', 'Psalm 23:3', 'He restoreth my soul: he leadeth me in the paths of righteousness for his name’s sake.'),
+  H('HOSANNA', 'The King Comes', 'What the crowds cried to the Son of David.', 'Matthew 21:9', 'And the multitudes that went before, and that followed, cried, saying, Hosanna to the Son of David: Blessed is he that cometh in the name of the Lord: Hosanna in the highest.'),
+];
+
 /** Kampala calendar day for an instant, as YYYY-MM-DD. */
 export function wofDateKey(at: Date = new Date()): string {
   return new Date(at.getTime() + KAMPALA_OFFSET_MS).toISOString().slice(0, 10);
@@ -325,14 +450,35 @@ export function wofPuzzleNumber(dateKey: string): number {
   return daysBetween(WOF_LAUNCH_DATE, dateKey) + 1;
 }
 
-export function wofPuzzleForDate(dateKey: string): WofPuzzle {
+/** The puzzle for a day and level. Harder levels have their own word and verse; the daily reflection is shared. */
+export function wofPuzzleForDate(dateKey: string, level: WofLevel = 'disciple'): WofPuzzle {
   const number = Math.max(1, wofPuzzleNumber(dateKey));
-  const seed = WOF_CALENDAR[(number - 1) % WOF_CALENDAR.length];
-  return { ...seed, number, dateKey: addDays(WOF_LAUNCH_DATE, number - 1), translation: 'KJV' };
+  const daily = WOF_CALENDAR[(number - 1) % WOF_CALENDAR.length];
+  const info = levelInfo(level);
+  const extra =
+    info.group === 'apostle'
+      ? WOF_APOSTLE_CALENDAR[(number - 1) % WOF_APOSTLE_CALENDAR.length]
+      : info.group === 'prophet'
+        ? WOF_PROPHET_CALENDAR[(number - 1) % WOF_PROPHET_CALENDAR.length]
+        : null;
+  return {
+    ...daily,
+    ...(extra || {}),
+    number,
+    dateKey: addDays(WOF_LAUNCH_DATE, number - 1),
+    translation: 'KJV',
+    level: info.id,
+    group: info.group,
+    length: info.length,
+  };
 }
 
-export function wofTodayPuzzle(at: Date = new Date()): WofPuzzle {
-  return wofPuzzleForDate(wofDateKey(at));
+export function wofPuzzleForGroup(dateKey: string, group: WofGroup): WofPuzzle {
+  return wofPuzzleForDate(dateKey, group === 'daily' ? 'disciple' : group);
+}
+
+export function wofTodayPuzzle(at: Date = new Date(), level: WofLevel = 'disciple'): WofPuzzle {
+  return wofPuzzleForDate(wofDateKey(at), level);
 }
 
 /** Milliseconds until the next puzzle (midnight in Kampala). */

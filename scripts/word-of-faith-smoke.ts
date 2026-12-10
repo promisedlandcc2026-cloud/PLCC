@@ -4,10 +4,24 @@
  */
 import assert from 'node:assert/strict';
 import { computeStats, evaluateGuess, hardModeProblem, isAcceptedWord, keyboardStates, outcomeOf, shareText } from '../lib/wordOfFaith/logic';
-import { WOF_CALENDAR, msUntilNextPuzzle, weekStart, wofDateKey, wofPuzzleForDate, wofPuzzleNumber } from '../lib/wordOfFaith/puzzles';
-import { allowedWords } from '../lib/wordOfFaith/words';
+import {
+  WOF_APOSTLE_CALENDAR,
+  WOF_CALENDAR,
+  WOF_PROPHET_CALENDAR,
+  gameKey,
+  levelInfo,
+  msUntilNextPuzzle,
+  parseGameKey,
+  weekStart,
+  wofDateKey,
+  wofPuzzleForDate,
+  wofPuzzleNumber,
+} from '../lib/wordOfFaith/puzzles';
+import { allowedWords, loadWords } from '../lib/wordOfFaith/words';
 import { boardName, streakFrom } from '../api/_utils/wordOfFaithHandler';
 
+async function main() {
+await Promise.all([loadWords(5), loadWords(6), loadWords(7)]);
 let passed = 0;
 const t = (name: string, fn: () => void) => {
   fn();
@@ -31,7 +45,7 @@ t('keyboard keeps the best colour per letter', () => {
 });
 
 t('word list accepts real words and every answer, rejects junk', () => {
-  assert.ok(allowedWords().size > 8000);
+  assert.ok(allowedWords(5)!.size > 8000 && allowedWords(6)!.size >= 8000 && allowedWords(7)!.size >= 8000);
   for (const p of WOF_CALENDAR) {
     assert.equal(p.word.length, 5, p.word);
     assert.ok(isAcceptedWord(p.word, p.word));
@@ -76,7 +90,7 @@ t('outcome and share text', () => {
   assert.equal(outcomeOf(['GRACE', 'LIGHT'], p.word), 'won');
   assert.equal(outcomeOf(['GRACE', 'FAITH', 'PEACE', 'MERCY', 'TRUTH', 'ABIDE'], p.word), 'lost');
   const s = shareText(p, ['GRACE', 'LIGHT']);
-  assert.ok(s.startsWith('PLCC Word of Faith No. 001 · 2/6'));
+  assert.ok(s.startsWith('PLCC Word of Faith No. 001 · Disciple · 2/6'));
   assert.ok(s.includes('🟩🟩🟩🟩🟩'));
   assert.ok(!s.includes('LIGHT'), 'share never spoils the word');
 });
@@ -111,4 +125,52 @@ t('server helpers: board names and streaks', () => {
   assert.equal(streakFrom([], '2026-12-14'), 0);
 });
 
+t('levels: Seed/Disciple share the daily word; Apostle 6 and Prophet 7 letters', () => {
+  const d = '2026-12-10';
+  assert.equal(wofPuzzleForDate(d, 'seed').word, 'LIGHT');
+  assert.equal(wofPuzzleForDate(d, 'disciple').word, 'LIGHT');
+  assert.equal(wofPuzzleForDate(d, 'apostle').word, 'PRAISE');
+  assert.equal(wofPuzzleForDate(d, 'prophet').word, 'KINGDOM');
+  assert.equal(wofPuzzleForDate('2026-12-25', 'apostle').word, 'MANGER');
+  assert.equal(wofPuzzleForDate('2026-12-25', 'prophet').word, 'HIGHEST');
+  assert.equal(wofPuzzleForDate('2027-01-01', 'apostle').word, 'SPRING');
+  assert.equal(wofPuzzleForDate('2027-01-01', 'prophet').word, 'CALLING');
+  for (const [cal, n] of [[WOF_APOSTLE_CALENDAR, 6], [WOF_PROPHET_CALENDAR, 7]] as const) {
+    assert.equal(new Set(cal.map((p) => p.word)).size, cal.length);
+    for (const p of cal) {
+      assert.equal(p.word.length, n, p.word);
+      assert.ok(!p.clue.toUpperCase().includes(p.word), `clue gives away ${p.word}`);
+    }
+  }
+  assert.equal(levelInfo('prophet').hardRules, true);
+  assert.equal(levelInfo('nonsense').id, 'disciple');
+  assert.equal(gameKey(d, 'daily'), d);
+  assert.deepEqual(parseGameKey(gameKey(d, 'prophet')), { dateKey: d, group: 'prophet' });
+  // 7-letter scoring and hard rules
+  assert.deepEqual(evaluateGuess('KINGDOM', 'KINGDOM'), Array(7).fill('correct'));
+  assert.ok(isAcceptedWord('HISTORY', 'KINGDOM'));
+  assert.ok(!isAcceptedWord('HOUSE', 'KINGDOM'));
+  assert.equal(hardModeProblem('HISTORY', ['KINSHIP'], 'KINGDOM'), '1st letter must be K');
+});
+
+t('weekly points use level values', () => {
+  const st = computeStats(
+    [
+      { dateKey: '2026-12-14', won: true, attempts: 3, group: 'daily', level: 'seed' },
+      { dateKey: '2026-12-14', won: true, attempts: 5, group: 'prophet', level: 'prophet' },
+      { dateKey: '2026-12-15', won: true, attempts: 4, group: 'apostle', level: 'apostle', late: true },
+    ],
+    '2026-12-15',
+    'daily',
+  );
+  assert.equal(st.weekPoints, 5); // seed 1 + prophet 4; late games score nothing
+  assert.equal(st.played, 1); // daily only
+  assert.equal(st.weekCompleted, 2);
+});
+
 console.log(`\nWord of Faith smoke: ${passed} checks passed`);
+}
+main().catch((e) => {
+  console.error(e);
+  process.exit(1);
+});

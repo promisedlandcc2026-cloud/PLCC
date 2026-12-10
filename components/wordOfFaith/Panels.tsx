@@ -15,7 +15,7 @@ import {
   Trophy,
 } from 'lucide-react';
 import type { WofStats } from '../../lib/wordOfFaith/logic';
-import { msUntilNextPuzzle, type WofPuzzle } from '../../lib/wordOfFaith/puzzles';
+import { WOF_LEVELS, levelInfo, msUntilNextPuzzle, type WofLevel, type WofPuzzle } from '../../lib/wordOfFaith/puzzles';
 import type { WofJournalEntry } from '../../lib/wordOfFaith/storage';
 
 export const CARD = 'rounded-2xl border border-[#E6DCC6] bg-[#FFFDF8] shadow-[0_10px_30px_-18px_rgba(22,37,31,0.35)]';
@@ -288,3 +288,60 @@ export const ShareButton: React.FC<{ disabled: boolean; onShare: () => void; lab
     <Share2 className="h-6 w-6" /> {label || 'Share your achievement'}
   </button>
 );
+
+// ---- level picker -----------------------------------------------------------------------
+
+export type LevelStatus = 'none' | 'playing' | 'won' | 'lost';
+
+export const LevelPicker: React.FC<{
+  level: WofLevel;
+  status: Record<WofLevel, LevelStatus>;
+  onPick: (level: WofLevel) => void;
+}> = ({ level, status, onPick }) => {
+  const sprouts = [1, 2, 3, 4];
+  return (
+    <div>
+      <div role="radiogroup" aria-label="Choose your level" className="grid grid-cols-4 gap-1.5 rounded-2xl bg-[#F1EADB] p-1.5 sm:gap-2">
+        {WOF_LEVELS.map((l, i) => {
+          const on = l.id === level;
+          const st = status[l.id];
+          return (
+            <button
+              key={l.id}
+              type="button"
+              role="radio"
+              aria-checked={on}
+              onClick={() => onPick(l.id)}
+              className={[
+                'relative flex min-w-0 flex-col items-center rounded-xl px-1 py-2 text-center transition',
+                on ? 'bg-[#1d372c] text-white shadow-md' : 'text-[#1d372c] hover:bg-white/70',
+              ].join(' ')}
+            >
+              <span className="flex gap-0.5" aria-hidden="true">
+                {sprouts.map((n) => (
+                  <span key={n} className={`h-1.5 w-1.5 rounded-full ${n <= i + 1 ? (on ? 'bg-[#E4C98F]' : 'bg-[#C9A35A]') : on ? 'bg-white/25' : 'bg-[#D9CFB8]'}`} />
+                ))}
+              </span>
+              <span className="font-fraunces mt-1 text-sm font-semibold leading-tight sm:text-base">{l.name}</span>
+              <span className={`text-[10px] font-semibold leading-tight sm:text-[11px] ${on ? 'text-[#E8D8B2]' : 'text-[#6b746d]'}`}>
+                {l.difficulty} · {l.length}
+              </span>
+              {(st === 'won' || st === 'lost') && (
+                <span
+                  className={`absolute right-1 top-1 flex h-4 w-4 items-center justify-center rounded-full ${st === 'won' ? 'bg-[#C9A35A] text-[#16251f]' : 'bg-[#BFB8AA] text-white'}`}
+                  aria-label={st === 'won' ? 'solved today' : 'finished today'}
+                >
+                  <Check className="h-3 w-3" strokeWidth={3} />
+                </span>
+              )}
+            </button>
+          );
+        })}
+      </div>
+      <p className="mt-2 text-center text-xs text-[#5b665f]">
+        <strong className="text-[#1d372c]">{levelInfo(level).name}:</strong> {levelInfo(level).summary}{' '}
+        <span className="whitespace-nowrap text-[#9a6f1f]">+{levelInfo(level).points} {levelInfo(level).points === 1 ? 'point' : 'points'}</span>
+      </p>
+    </div>
+  );
+};
