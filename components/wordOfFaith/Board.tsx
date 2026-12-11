@@ -7,7 +7,9 @@ import { WOF_MAX_ATTEMPTS } from '../../lib/wordOfFaith/puzzles';
 export function tileTone(state: LetterState | KeyState | 'empty' | 'typing', highContrast: boolean): string {
   switch (state) {
     case 'correct':
-      return highContrast ? 'bg-[#E46F12] border-[#E46F12] text-white' : 'bg-[#1f4a36] border-[#1f4a36] text-white';
+      return highContrast
+        ? 'bg-[#E46F12] border-[#E46F12] text-white wof-glow-hc'
+        : 'bg-[#1f4a36] border-[#1f4a36] text-white wof-glow';
     case 'present':
       return highContrast ? 'bg-[#2F7BD8] border-[#2F7BD8] text-white' : 'bg-[#D4A64A] border-[#D4A64A] text-white';
     case 'absent':
@@ -32,6 +34,11 @@ export const WofStyles: React.FC = () => (
     .wof-shake { animation: wof-shake 420ms ease; }
     .wof-bounce { animation: wof-bounce 900ms ease both; }
     .wof-fade-up { animation: wof-fade-up 260ms ease both; }
+    /* Letters in the right spot light up and stay lit. */
+    .wof-glow { box-shadow: 0 0 0 2px rgba(212,166,74,0.55), 0 0 18px rgba(212,166,74,0.55); }
+    .wof-glow-hc { box-shadow: 0 0 0 2px rgba(228,111,18,0.45), 0 0 18px rgba(228,111,18,0.5); }
+    /* Used letters that are not in the word fade out on the keyboard. */
+    .wof-key-out { background: #ECE7DC; border-color: #ECE7DC; color: rgba(29,55,44,0.28); box-shadow: none; }
     @media (prefers-reduced-motion: reduce) { .wof-flip, .wof-pop, .wof-shake, .wof-bounce, .wof-fade-up { animation: none !important; } }
   `}</style>
 );
@@ -49,6 +56,13 @@ interface BoardProps {
 export const Board: React.FC<BoardProps> = ({ answer, guesses, current, shakeRow, revealRow, winRow, highContrast }) => {
   const rows = Array.from({ length: WOF_MAX_ATTEMPTS }, (_, r) => r);
   const n = answer.length;
+  // Letters already found in the right spot, shown faintly in the row being typed as a reminder.
+  const known: string[] = Array(n).fill('');
+  for (const g of guesses) {
+    const st = evaluateGuess(g, answer);
+    for (let i = 0; i < n; i++) if (st[i] === 'correct') known[i] = g[i];
+  }
+  const solved = guesses.some((g) => g.toUpperCase() === answer.toUpperCase());
   const width = n === 7 ? 'max-w-[340px] min-[400px]:max-w-[370px] sm:max-w-[430px]' : n === 6 ? 'max-w-[320px] min-[400px]:max-w-[350px] sm:max-w-[400px]' : 'max-w-[290px] min-[400px]:max-w-[320px] sm:max-w-[350px]';
   const text = n === 7 ? 'text-xl sm:text-[1.65rem]' : n === 6 ? 'text-[1.4rem] sm:text-[1.8rem]' : 'text-[1.65rem] sm:text-3xl';
   return (
@@ -67,6 +81,7 @@ export const Board: React.FC<BoardProps> = ({ answer, guesses, current, shakeRow
             {Array.from({ length: n }, (_, c) => {
               const ch = word[c] || '';
               const state = states ? states[c] : ch ? 'typing' : 'empty';
+              const hint = !submitted && !ch && !solved && r === guesses.length ? known[c] : '';
               const flip = submitted && revealRow === r;
               const bounce = winRow === r;
               const label = states ? `${ch}, ${state === 'correct' ? 'correct spot' : state === 'present' ? 'in the word, wrong spot' : 'not in the word'}` : ch || 'empty';
@@ -84,7 +99,7 @@ export const Board: React.FC<BoardProps> = ({ answer, guesses, current, shakeRow
                   ].join(' ')}
                   style={flip || bounce ? { animationDelay: `${c * (bounce ? 90 : 160)}ms` } : undefined}
                 >
-                  {ch}
+                  {ch || (hint ? <span aria-hidden="true" className="text-[#1f4a36]/25">{hint}</span> : null)}
                 </div>
               );
             })}
@@ -109,7 +124,7 @@ interface KeyboardProps {
 export const Keyboard: React.FC<KeyboardProps> = ({ states, disabled, highContrast, onKey, onEnter, onBackspace }) => {
   const keyTone = (s: KeyState | undefined) => {
     if (s === 'correct' || s === 'present') return tileTone(s, highContrast);
-    if (s === 'absent') return 'bg-[#BFB8AA] border-[#BFB8AA] text-[#1d372c]/80';
+    if (s === 'absent') return 'wof-key-out';
     return 'bg-[#EFEAE0] border-[#E3DCCD] text-[#16251f] hover:bg-[#E6DFD0]';
   };
   const base =
@@ -135,7 +150,7 @@ export const Keyboard: React.FC<KeyboardProps> = ({ states, disabled, highContra
               type="button"
               disabled={disabled}
               onClick={() => onKey(k)}
-              aria-label={`${k}${states[k] && states[k] !== 'unused' ? `, ${states[k]}` : ''}`}
+              aria-label={`${k}${states[k] === 'absent' ? ', not in the word' : states[k] === 'present' ? ', in the word' : states[k] === 'correct' ? ', right spot' : ''}`}
               className={`${base} flex-1 ${keyTone(states[k])}`}
             >
               {k}
