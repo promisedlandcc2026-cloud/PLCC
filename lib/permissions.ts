@@ -69,6 +69,27 @@ export const ARK_STAFF_ROLES: Role[] = [
   Role.TEACHER,
 ];
 
+/**
+ * Church leaders and ministers (staff, department/ministry leaders, teachers, media, worship).
+ * Used for event pages every leader should see; Super Admin still controls edits server-side.
+ */
+export const EVENT_LEADER_ROLES: Role[] = [
+  Role.SUPER_ADMIN,
+  Role.ADMIN,
+  Role.PASTOR,
+  Role.FIRST_LADY,
+  Role.MINISTRY_LEADER,
+  Role.ADMIN_STAFF,
+  Role.STAFF,
+  Role.SECRETARY,
+  Role.ASST_SECRETARY,
+  Role.FINANCE,
+  Role.MEDIA_TEAM,
+  Role.WORSHIP_TEAM,
+  Role.SUNDAY_SCHOOL_TEACHER,
+  Role.TEACHER,
+];
+
 /** Roles that can upload/browse kids ministry Sunday plan archives. */
 export const KIDS_PLANS_ROLES: Role[] = [
   Role.SUPER_ADMIN,
@@ -218,18 +239,13 @@ export const PATH_PERMISSIONS: Record<string, Role[]> = {
   '/events/kids-plans': KIDS_PLANS_ROLES,
   '/events/kids-bucks': KIDS_BUCKS_ROLES,
   '/events/ark': ARK_STAFF_ROLES,
-  '/events/flyer-share': [
-    Role.ADMIN, Role.SUPER_ADMIN, Role.PASTOR, Role.MINISTRY_LEADER, Role.FINANCE,
-    Role.WORSHIP_TEAM, Role.SECRETARY, Role.ASST_SECRETARY, Role.ADMIN_STAFF, Role.FIRST_LADY,
-    Role.STAFF,
-  ],
+  '/events/flyer-share': EVENT_LEADER_ROLES,
   '/events/who-checked-in': [...ALL_APP_ROLES, Role.KIOSK],
   '/events/kids-checked-in': [...ALL_APP_ROLES, Role.KIOSK],
   '/events/attendees': ALL_APP_ROLES,
-  // Public Grand Family Celebration signup for everyone; staff RSVP lists Super Admin only
-  '/events/cookout-rsvps': [Role.SUPER_ADMIN],
-  // Archived RSVPs: read-only for Pastor, First Lady and Finance; Super Admin can restore
-  '/events/rsvp-archive': [Role.SUPER_ADMIN, Role.PASTOR, Role.FIRST_LADY, Role.FINANCE],
+  // RSVP lists and the archive: every leader can view; only Super Admin adds, edits, deletes, archives, restores
+  '/events/cookout-rsvps': EVENT_LEADER_ROLES,
+  '/events/rsvp-archive': EVENT_LEADER_ROLES,
   '/fellowship-cookout': [Role.SUPER_ADMIN],
   '/thanksgiving-rsvp': ALL_APP_ROLES,
   '/grand-family-celebration-rsvp': ALL_APP_ROLES,

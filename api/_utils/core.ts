@@ -198,6 +198,7 @@ import {
     getHuddleAttendanceForChannel,
 } from './huddleAttendance.js';
 import { isHuddleSessionModerator, parseHuddleModAction } from './huddleModeration.js';
+
 import {
     RECORDINGS_NOT_SET_UP,
     fetchRecordingOutcome,
@@ -339,6 +340,9 @@ import { vaultFrom } from './emailFrom.js';
 
 import { formatCurrency } from '../../utils/formatters.js';
 import { canaanOrigin } from './plccOrigins.js';
+
+/** Church leaders who may VIEW event RSVP lists and the RSVP Archive (edits stay Super Admin). Matches EVENT_LEADER_ROLES. */
+const RSVP_LEADER_VIEW_ROLES = new Set(['SUPER_ADMIN', 'ADMIN', 'PASTOR', 'FIRST_LADY', 'MINISTRY_LEADER', 'ADMIN_STAFF', 'STAFF', 'SECRETARY', 'ASST_SECRETARY', 'FINANCE', 'MEDIA_TEAM', 'WORSHIP_TEAM', 'SUNDAY_SCHOOL_TEACHER', 'TEACHER']);
 const COMMUNITY_ALLOWED_MIME = new Set([
     'image/jpeg',
     'image/png',
@@ -1359,8 +1363,8 @@ const handleEvents = async (req: any, res: any) => {
         try {
             const { user, role } = await verifyAuth(req, supabaseAdmin);
             if (!user) return res.status(401).json({ ok: false, error: 'Unauthorized' });
-            if (String(role || '').toUpperCase() !== 'SUPER_ADMIN') {
-                return res.status(403).json({ ok: false, error: 'Only Super Admin can list RSVP events' });
+            if (!RSVP_LEADER_VIEW_ROLES.has(String(role || '').toUpperCase())) {
+                return res.status(403).json({ ok: false, error: 'Event RSVPs are for church leaders.' });
             }
             const { data, error } = await supabaseAdmin
                 .from('events')
@@ -1470,7 +1474,7 @@ const handleEvents = async (req: any, res: any) => {
     }
 
     /** Who may open the RSVP Archive (read-only, except Super Admin who can restore). */
-    const RSVP_ARCHIVE_VIEW_ROLES = new Set(['SUPER_ADMIN', 'PASTOR', 'FIRST_LADY', 'FINANCE']);
+    const RSVP_ARCHIVE_VIEW_ROLES = RSVP_LEADER_VIEW_ROLES;
     const rsvpArchivedAt = async (eid: string): Promise<string | null> => {
         if (!eid) return null;
         const { data, error } = await supabaseAdmin
@@ -1504,7 +1508,7 @@ const handleEvents = async (req: any, res: any) => {
                 if (!RSVP_ARCHIVE_VIEW_ROLES.has(r)) {
                     return res.status(403).json({
                         ok: false,
-                        error: 'The RSVP Archive is for the Pastor, First Lady, Finance and Super Admin.',
+                        error: 'The RSVP Archive is for church leaders.',
                     });
                 }
                 const { data: evs, error: evErr } = await supabaseAdmin
@@ -2173,12 +2177,12 @@ const handleEvents = async (req: any, res: any) => {
                 const { user, role } = await verifyAuth(req, supabaseAdmin);
                 if (!user) return res.status(401).json({ ok: false, error: 'Unauthorized' });
                 const viewerRole = String(role || '').toUpperCase();
-                // Archived RSVPs are read-only for the Pastor, First Lady and Finance too.
+                // Every church leader can view RSVP lists (read-only); only Super Admin changes them.
                 const archivedAt = await rsvpArchivedAt(String(requestedEventId || '').trim());
-                if (viewerRole !== 'SUPER_ADMIN' && !(archivedAt && RSVP_ARCHIVE_VIEW_ROLES.has(viewerRole))) {
+                if (!RSVP_LEADER_VIEW_ROLES.has(viewerRole)) {
                     return res.status(403).json({
                         ok: false,
-                        error: `Only Super Admin can view RSVPs for ${fellowshipCfg.shortName || fellowshipCfg.name}`,
+                        error: `RSVPs for ${fellowshipCfg.shortName || fellowshipCfg.name} are for church leaders.`,
                     });
                 }
 

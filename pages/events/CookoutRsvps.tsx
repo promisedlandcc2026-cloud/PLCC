@@ -288,6 +288,8 @@ const CookoutRsvpsPage: React.FC = () => {
     return kitCfg;
   }, [eventId, kitCfg, liveEvent]);
   const canMarkGiftPaid = GIFT_PAID_ROLES.has(String(userRole));
+  /** Leaders can view the list; only Super Admin adds, edits, deletes or archives. */
+  const canManage = String(userRole) === Role.SUPER_ADMIN;
   const [eventOptions, setEventOptions] = useState<StaffRsvpEventOption[]>([]);
   const [rows, setRows] = useState<Registration[]>([]);
   const [totals, setTotals] = useState<Totals>({ adults: 0, children: 0, guests: 0, funds: 0, fundsPaid: 0 });
@@ -990,7 +992,7 @@ const CookoutRsvpsPage: React.FC = () => {
           </div>
 
           <div className="flex flex-wrap items-center gap-2 lg:justify-end shrink-0">
-            <button
+            {canManage && <button
               type="button"
               onClick={openAdd}
               disabled={loading || Boolean(error)}
@@ -999,7 +1001,7 @@ const CookoutRsvpsPage: React.FC = () => {
             >
               <UserPlus size={16} />
               Add guest
-            </button>
+            </button>}
             <div className="relative" ref={exportRef}>
               <button
                 type="button"
@@ -1056,6 +1058,7 @@ const CookoutRsvpsPage: React.FC = () => {
             >
               <RefreshCw size={16} className={loading ? 'animate-spin' : ''} />
             </button>
+            {canManage && (<>
             <button
               type="button"
               onClick={() => void archiveRsvp()}
@@ -1082,9 +1085,13 @@ const CookoutRsvpsPage: React.FC = () => {
               {deletingList ? <Loader2 size={15} className="animate-spin" /> : <Trash2 size={15} />}
               Delete RSVP
             </button>
+            </>)}
           </div>
         </div>
-        {rsvpBlockers.length > 0 && !loading ? (
+        {!canManage ? (
+          <p className="mt-3 text-xs text-gray-500">View only. Ask a Super Admin to add, change or remove signups.</p>
+        ) : null}
+        {canManage && rsvpBlockers.length > 0 && !loading ? (
           <p className="mt-3 text-xs text-gray-500">
             This RSVP can't be deleted while {rsvpBlockers.length === 1 ? 'someone has' : `${rsvpBlockers.length} people have`} paid or pledged. Use Archive to keep the records and take it off the list.
           </p>
@@ -1332,7 +1339,7 @@ const CookoutRsvpsPage: React.FC = () => {
 
                     {/* Actions */}
                     <div className="flex flex-wrap items-start gap-2 lg:w-[200px] lg:justify-end">
-                      <button
+                      {canManage && <button
                         type="button"
                         onClick={() => openEdit(r)}
                         className="inline-flex items-center gap-1.5 min-h-[38px] px-3.5 rounded-lg bg-[#0d1a14] text-amber-50 text-xs font-semibold hover:bg-[#14251d] transition-colors"
@@ -1340,8 +1347,8 @@ const CookoutRsvpsPage: React.FC = () => {
                       >
                         <PenLine size={14} />
                         Edit
-                      </button>
-                      {showPayLink && (
+                      </button>}
+                      {showPayLink && (canManage || canMarkGiftPaid) && (
                         <button
                           type="button"
                           onClick={() => void sharePayLink(r)}
@@ -1353,7 +1360,7 @@ const CookoutRsvpsPage: React.FC = () => {
                           {sharedLinkId === r.id ? 'Ready' : 'Pay link'}
                         </button>
                       )}
-                      <button
+                      {canManage && <button
                         type="button"
                         onClick={() => deleteRsvp(r)}
                         disabled={deletingId === r.id || Boolean(blocked)}
@@ -1362,7 +1369,7 @@ const CookoutRsvpsPage: React.FC = () => {
                         aria-label={blocked ? `Can't delete ${r.name}: ${blocked}` : `Delete signup for ${r.name}`}
                       >
                         {deletingId === r.id ? <Loader2 size={14} className="animate-spin" /> : <Trash2 size={15} />}
-                      </button>
+                      </button>}
                     </div>
                   </li>
                 );
