@@ -59,7 +59,7 @@ export type Activity = {
   completionNote: string | null;
   department?: { id: string; name: string; color: string; icon: string };
 };
-export type Announcement = { id: string; title: string; body: string; pinned: boolean; isPublic?: boolean; createdBy: string | null; createdByName: string; createdAt: string };
+export type Announcement = { id: string; title: string; body: string; pinned: boolean; isPublic?: boolean; createdBy: string | null; createdByName: string; createdAt: string; linkUrl?: string | null; linkLabel?: string | null };
 
 export type AttStatus = 'PRESENT' | 'ABSENT' | 'EXCUSED';
 export type AttendanceSession = { id: string; activityId: string | null; title: string; heldOn: string; recordedByName: string; present: number; absent: number; excused: number; marks?: { userId: string; status: AttStatus }[] };
@@ -136,6 +136,8 @@ export type DepartmentDetail = {
   activities: Activity[] | null;
   publishedActivities: Pick<Activity, 'id' | 'title' | 'description' | 'location' | 'startsAt' | 'endsAt'>[];
   announcements: Announcement[] | null;
+  /** Events with an RSVP page, for the "RSVP now" button on announcements. */
+  rsvpEvents?: { id: string; name: string; date: string }[];
   assignments: TeamAssignment[] | null;
   canSchedule: boolean;
   joins: { requested: boolean; requests: { userId: string; name: string }[] } | null;

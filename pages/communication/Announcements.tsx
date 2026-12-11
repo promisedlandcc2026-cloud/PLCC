@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
+import { AnnouncementButtonPicker, AnnouncementLinkButton, LinkifiedText, NO_BUTTON, buttonFields, type ButtonChoice } from '../../components/common/AnnouncementLinks';
 import {
   Plus,
   Megaphone,
@@ -34,6 +35,8 @@ const Announcements: React.FC = () => {
   const [searchParams] = useSearchParams();
 
   const [isFormOpen, setIsFormOpen] = useState(false);
+  const [button, setButton] = useState<ButtonChoice>(NO_BUTTON);
+  const [rsvpEvents, setRsvpEvents] = useState<{ id: string; name: string; date: string }[]>([]);
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [formData, setFormData] = useState({
@@ -63,6 +66,7 @@ const Announcements: React.FC = () => {
         throw new Error(data?.error || data?.details || 'Failed to load announcements');
       }
       setAnnouncements((data.announcements || []) as AnnouncementRow[]);
+      setRsvpEvents(Array.isArray(data.rsvpEvents) ? data.rsvpEvents : []);
     } catch (err: any) {
       console.error(err);
       setAnnouncements([]);
@@ -88,8 +92,10 @@ const Announcements: React.FC = () => {
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
-    setSubmitting(true);
     setFormError(null);
+    if (button.kind === 'rsvp' && !button.rsvpEventId) { setFormError('Choose the event for the RSVP button, or pick No button.'); return; }
+    if (button.kind === 'link' && !button.linkUrl.trim()) { setFormError('Paste the link for the button, or pick No button.'); return; }
+    setSubmitting(true);
 
     try {
       const headers = await getAuthHeaders();
@@ -99,6 +105,7 @@ const Announcements: React.FC = () => {
         type: formData.type,
         image_url: formData.image_url,
         event_date: formData.event_date,
+        ...buttonFields(button),
       };
 
       const res = await fetch(
@@ -118,6 +125,7 @@ const Announcements: React.FC = () => {
         throw new Error(errorMsg);
       }
 
+      setButton(NO_BUTTON);
       setFormData({
         title: '',
         content: '',
@@ -280,6 +288,7 @@ const Announcements: React.FC = () => {
                 placeholder="Type your message here..."
                 className="w-full p-4 bg-gray-50 rounded-xl font-medium text-gray-900 border border-transparent focus:bg-white focus:border-[#C9A35A] focus:ring-4 focus:ring-[#C9A35A]/10 transition-all outline-none resize-none"
               />
+              <AnnouncementButtonPicker value={button} onChange={setButton} rsvpEvents={rsvpEvents} />
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
@@ -443,8 +452,11 @@ const Announcements: React.FC = () => {
                 </div>
 
                 <p className="text-gray-500 text-sm leading-relaxed line-clamp-3 mb-4 min-h-[4.5rem]">
-                  {item.content}
+                  <LinkifiedText text={String(item.content || '')} />
                 </p>
+                {(item as any).link_url ? (
+                  <div className="-mt-2 mb-4"><AnnouncementLinkButton url={(item as any).link_url} label={(item as any).link_label} /></div>
+                ) : null}
 
                 <div className="flex items-center justify-between pt-4 border-t border-gray-50">
                   <span className="text-xs font-bold text-gray-400">

@@ -1,4 +1,13 @@
 import { isDepartmentKaLinkRoom, isMinistryOversightRole, slugifyChannelName } from '../communityChatSecurity.js';
+import { canaanOrigin } from '../plccOrigins.js';
+import { RSVP_LINK_LABEL, cleanAnnouncementLink, rsvpLinkFor } from '../../../lib/announcementLink.js';
+
+/** Events with an RSVP page from two days ago onward (for announcement buttons). */
+async function upcomingRsvpEvents(admin: any): Promise<{ id: string; name: string; date: string }[]> {
+  const since = new Date(Date.now() - 2 * 86400_000).toISOString().slice(0, 10);
+  const { data } = await admin.from('events').select('id, name, date').eq('rsvp_enabled', true).gte('date', since).order('date').limit(60);
+  return (data || []).map((e: any) => ({ id: String(e.id), name: String(e.name || 'Event'), date: String(e.date || '') }));
+}
 import { searchDepartmentPeople } from './peopleSearch.js';
 /**
  * PLCC Core Departments API (Nov 25 2026), Phase 1.
@@ -287,7 +296,7 @@ async function handleGet(req: any, res: any, admin: any, me: string, church: Ret
     if (annErr) phase2Ready = false;
     else {
       const annNames = await namesFor(admin, (ann || []).map((a: any) => a.created_by));
-      announcements = (ann || []).map((a: any) => ({ id: a.id, title: a.title, body: a.body || '', pinned: a.pinned === true, isPublic: Boolean(a.public_announcement_id), createdBy: a.created_by, createdByName: annNames.get(a.created_by)?.name || 'Someone', createdAt: a.created_at }));
+      announcements = (ann || []).map((a: any) => ({ id: a.id, title: a.title, body: a.body || '', pinned: a.pinned === true, isPublic: Boolean(a.public_announcement_id), createdBy: a.created_by, createdByName: annNames.get(a.created_by)?.name || 'Someone', createdAt: a.created_at, linkUrl: a.link_url || null, linkLabel: a.link_label || null }));
     }
   }
 
@@ -348,6 +357,8 @@ async function handleGet(req: any, res: any, admin: any, me: string, church: Ret
     sidebar,
     canInviteToKaLink,
     canCreateKaLinkRoom,
+    // Dec 11: events with an RSVP page, for the "RSVP now" button on announcements.
+    rsvpEvents: perms['communication.post'] && d.is_active !== false ? await upcomingRsvpEvents(admin) : [],
     kaLinkRoom,
     kaLink,
     me: { ...church, isFinanceOfficer: financeOfficer },
@@ -763,10 +774,26 @@ async function handlePost(req: any, res: any, admin: any, me: string, church: Re
     const parsed = parseAnnouncement(body);
     if ('error' in parsed) return res.status(400).json({ ok: false, error: parsed.error });
     const v = parsed.value;
-    const { data: created, error } = await admin.from('department_announcements').insert({
+    // Optional button: an event's RSVP page, or any link with its own label.
+    let button: { url: string; label: string } | null = null;
+    if (UUID.test(String(body.rsvpEventId || ''))) {
+      const { data: ev } = await admin.from('events').select('id, rsvp_enabled').eq('id', String(body.rsvpEventId)).maybeSingle();
+      if (!ev || ev.rsvp_enabled !== true) return res.status(400).json({ ok: false, error: 'That event doesn’t have an RSVP page.' });
+      button = { url: rsvpLinkFor(canaanOrigin(), ev.id), label: String(body.linkLabel || '').trim().slice(0, 40) || RSVP_LINK_LABEL };
+    } else {
+      const cleaned = cleanAnnouncementLink(body.linkUrl, body.linkLabel, { canaanOrigin: canaanOrigin() });
+      if (!cleaned.ok) return res.status(400).json({ ok: false, error: (cleaned as { error: string }).error });
+      button = (cleaned as { value: { url: string; label: string } | null }).value;
+    }
+    const row: Record<string, unknown> = {
       department_id: id, title: v.title, body: v.body, pinned: v.pinned, created_by: me,
       ...(isPublic ? { public_announcement_id: randomUUID() } : {}),
-    }).select('id').single();
+      ...(button ? { link_url: button.url, link_label: button.label } : {}),
+    };
+    let { data: created, error } = await admin.from('department_announcements').insert(row).select('id').single();
+    if (error && button && ['42703', 'PGRST204'].includes(error.code) && /link_(url|label)/.test(error.message)) {
+      return res.status(503).json({ ok: false, setupNeeded: true, error: 'Buttons on announcements need a one-time database update (supabase/migrations/announcement_links.sql).' });
+    }
     if (error) {
       if (isMissingTable(error)) return res.status(503).json({ ok: false, setupNeeded: true, error: PHASE2_MSG });
       if (isPublic && ['42703', 'PGRST204'].includes(error.code) && error.message.includes('public_announcement_id')) {

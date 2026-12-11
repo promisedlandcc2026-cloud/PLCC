@@ -4350,7 +4350,17 @@ const handleCommunication = async (req: any, res: any) => {
                     return bKey.localeCompare(aKey);
                 });
 
-                return res.status(200).json({ ok: true, announcements });
+                // Events with an RSVP page, for the "RSVP now" button (Dec 11 2026).
+                let rsvpEvents: { id: string; name: string; date: string }[] = [];
+                try {
+                    const since = new Date(Date.now() - 2 * 86400_000).toISOString().slice(0, 10);
+                    const { data: evs } = await supabaseAdmin.from('events').select('id, name, date')
+                        .eq('rsvp_enabled', true).gte('date', since).order('date').limit(60);
+                    rsvpEvents = (evs || []).map((e: any) => ({ id: String(e.id), name: String(e.name || 'Event'), date: String(e.date || '') }));
+                } catch {
+                    rsvpEvents = [];
+                }
+                return res.status(200).json({ ok: true, announcements, rsvpEvents });
             }
             if (req.method === 'POST') {
                 const { title, content, type, image_url, event_date } = req.body || {};
@@ -4378,6 +4388,26 @@ const handleCommunication = async (req: any, res: any) => {
                             : null,
                     created_by: auth.user.id,
                 };
+                // Optional button (Dec 11 2026): an event's RSVP page, or any link with its own label.
+                {
+                    const { cleanAnnouncementLink, rsvpLinkFor, RSVP_LINK_LABEL } = await import('../../lib/announcementLink.js');
+                    const { canaanOrigin } = await import('./plccOrigins.js');
+                    const rsvpEventId = String(req.body?.rsvpEventId || '');
+                    if (/^[0-9a-f-]{36}$/i.test(rsvpEventId)) {
+                        const { data: ev } = await supabaseAdmin.from('events').select('id, rsvp_enabled').eq('id', rsvpEventId).maybeSingle();
+                        if (!ev || ev.rsvp_enabled !== true) return res.status(400).json({ error: 'That event doesn’t have an RSVP page.' });
+                        payload.link_url = rsvpLinkFor(canaanOrigin(), ev.id);
+                        payload.link_label = String(req.body?.linkLabel || '').trim().slice(0, 40) || RSVP_LINK_LABEL;
+                    } else {
+                        const cleaned = cleanAnnouncementLink(req.body?.linkUrl, req.body?.linkLabel, { canaanOrigin: canaanOrigin() });
+                        if (!cleaned.ok) return res.status(400).json({ error: (cleaned as { error: string }).error });
+                        const button = (cleaned as { value: { url: string; label: string } | null }).value;
+                        if (button) {
+                            payload.link_url = button.url;
+                            payload.link_label = button.label;
+                        }
+                    }
+                }
 
                 const { data, error } = await supabaseAdmin
                     .from('announcements')
@@ -4385,6 +4415,9 @@ const handleCommunication = async (req: any, res: any) => {
                     .select()
                     .single();
 
+                if (error && payload.link_url && /link_(url|label)/.test(String(error.message || ''))) {
+                    return res.status(503).json({ error: 'Buttons on announcements need a one-time database update (supabase/migrations/announcement_links.sql).' });
+                }
                 if (error) {
                     console.error('[Announcements] Insert Error:', error);
                     return res.status(400).json({ error: 'Database error', details: error.message });

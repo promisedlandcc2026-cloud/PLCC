@@ -3,6 +3,7 @@ import { Bell, Megaphone, Pin, PinOff, Send, Trash2 } from 'lucide-react';
 import { fmtDay, fmtTime, type DepartmentDetail } from '../../lib/departments';
 import { Notice } from './Activities';
 import { EmptyState, NoteCard, SectionHeading, StatTile, TabLayout, useDeptNav } from './TabKit';
+import { AnnouncementButtonPicker, AnnouncementLinkButton, LinkifiedText, NO_BUTTON, buttonFields, type ButtonChoice } from '../../components/common/AnnouncementLinks';
 
 /** Department announcements (Phase 2, Nov 25 2026). Everyone in the department is notified. */
 export default function Announcements({ data, onSave }: { data: DepartmentDetail; onSave: (b: Record<string, unknown>, done?: string) => Promise<void> }) {
@@ -12,6 +13,7 @@ export default function Announcements({ data, onSave }: { data: DepartmentDetail
   const [body, setBody] = useState('');
   const [pinned, setPinned] = useState(false);
   const [audience, setAudience] = useState<'department' | 'public'>('department');
+  const [button, setButton] = useState<ButtonChoice>(NO_BUTTON);
   const [busy, setBusy] = useState('');
   const [err, setErr] = useState('');
   const mayModerate = can['members.manage'] || me.isOversight || me.isStructureAdmin;
@@ -72,11 +74,14 @@ export default function Announcements({ data, onSave }: { data: DepartmentDetail
           onSubmit={async (e) => {
             e.preventDefault();
             const selectedAudience = mayPublish ? audience : 'department';
-            if (await run('post', { action: 'announcement_post', title, body, pinned, audience: selectedAudience }, 'Posted')) {
+            if (button.kind === 'rsvp' && !button.rsvpEventId) { setErr('Choose the event for the RSVP button, or pick No button.'); return; }
+            if (button.kind === 'link' && !button.linkUrl.trim()) { setErr('Paste the link for the button, or pick No button.'); return; }
+            if (await run('post', { action: 'announcement_post', title, body, pinned, audience: selectedAudience, ...buttonFields(button) }, 'Posted')) {
               setTitle('');
               setBody('');
               setPinned(false);
               setAudience('department');
+              setButton(NO_BUTTON);
             }
           }}
           className="rounded-3xl border border-gray-100 bg-white p-4 shadow-[0_1px_2px_rgba(13,26,20,0.04)]"
@@ -84,6 +89,7 @@ export default function Announcements({ data, onSave }: { data: DepartmentDetail
           <p className="mb-2 text-xs font-black uppercase tracking-wider text-gray-400">New announcement</p>
           <input ref={titleRef} required minLength={2} maxLength={120} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Title" className="w-full min-h-[48px] rounded-xl border border-gray-200 px-3 text-base font-bold" />
           <textarea maxLength={2000} rows={3} value={body} onChange={(e) => setBody(e.target.value)} placeholder="Write your message" className="mt-2 w-full rounded-xl border border-gray-200 p-3 text-base" />
+          <AnnouncementButtonPicker value={button} onChange={setButton} rsvpEvents={data.rsvpEvents} />
           {mayPublish ? (
             <label className="mt-3 block text-sm font-bold text-gray-600">
               Audience
@@ -122,7 +128,8 @@ export default function Announcements({ data, onSave }: { data: DepartmentDetail
                       {a.isPublic ? 'Public · Canaan and Tribes' : 'Department team only'}
                     </p>
                     <p className="text-xs text-gray-400">{a.createdByName} · {new Date(a.createdAt).toLocaleString('en-GB', { timeZone: 'Africa/Kampala', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}{a.pinned ? ' · Pinned' : ''}</p>
-                    {a.body ? <p className="mt-2 text-sm text-gray-700 whitespace-pre-line">{a.body}</p> : null}
+                    {a.body ? <p className="mt-2 text-sm text-gray-700 whitespace-pre-line"><LinkifiedText text={a.body} /></p> : null}
+                    <AnnouncementLinkButton url={a.linkUrl} label={a.linkLabel} color={d.color} />
                   </div>
                   {mayModerate || (mine && can['communication.post']) ? (
                     <div className="flex gap-1 shrink-0">
