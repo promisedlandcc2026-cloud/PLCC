@@ -1,8 +1,8 @@
 /**
  * PLCC ONE → Games: one place for the church's Bible games (Quick Actions "Games").
  */
-import React, { useMemo } from 'react';
-import { useNavigate } from 'react-router-dom';
+import React, { useEffect, useMemo } from 'react';
+import { Link } from 'react-router-dom';
 import { Check, ChevronRight, Flame, Gamepad2, Lock, Sparkles } from 'lucide-react';
 import { useNav } from '../../lib/NavContext';
 import { loadSaved, resultsFrom } from '../../lib/wordOfFaith/storage';
@@ -10,11 +10,11 @@ import { computeStats, outcomeOf } from '../../lib/wordOfFaith/logic';
 import { wofDateKey, wofPuzzleForDate } from '../../lib/wordOfFaith/puzzles';
 import { loadLocal } from '../../lib/bibleTrivia/client';
 import { WofStyles } from '../../components/wordOfFaith/Board';
+import { preloadGames } from '../../lib/gamePages';
 
 const CARD = 'rounded-3xl border border-[#E6DCC6] bg-[#FFFDF8] shadow-[0_14px_36px_-20px_rgba(22,37,31,0.45)]';
 
 const GamesPage: React.FC = () => {
-  const navigate = useNavigate();
   const { userId } = useNav();
   const today = wofDateKey();
 
@@ -27,6 +27,9 @@ const GamesPage: React.FC = () => {
   }, [userId, today]);
 
   const trivia = useMemo(() => loadLocal(userId), [userId]);
+
+  // Download the games now so Play opens straight away (and a stale build reloads early).
+  useEffect(() => { preloadGames(); }, []);
 
   return (
     <div className="min-h-full bg-[#F6F1E6] font-inter text-[#16251f]">
@@ -66,7 +69,7 @@ const GamesPage: React.FC = () => {
               )
             }
             streak={wof.streak}
-            onPlay={() => navigate('/community/word-of-faith')}
+            to="/community/word-of-faith"
           />
           <GameCard
             image="/bible-trivia/daily-hero.webp"
@@ -77,7 +80,7 @@ const GamesPage: React.FC = () => {
               <span className="inline-flex items-center gap-1.5 text-[#9a6f1f]"><Sparkles className="h-4 w-4" /> Daily Challenge: 5 new questions</span>
             }
             note={trivia.pending.length ? `${trivia.pending.length} round${trivia.pending.length > 1 ? 's' : ''} waiting to sync` : undefined}
-            onPlay={() => navigate('/community/games/bible-trivia')}
+            to="/community/games/bible-trivia"
           />
         </div>
 
@@ -103,17 +106,17 @@ const GameCard: React.FC<{
   status: React.ReactNode;
   streak?: number;
   note?: string;
-  onPlay: () => void;
-}> = ({ image, title, tagline, chips, status, streak, note, onPlay }) => (
+  to: string;
+}> = ({ image, title, tagline, chips, status, streak, note, to }) => (
   <article className={`${CARD} group flex flex-col overflow-hidden`}>
-    <button type="button" onClick={onPlay} className="relative block aspect-[16/7] overflow-hidden bg-[#1d372c]" aria-label={`Play ${title}`}>
+    <Link to={to} className="relative block aspect-[16/7] overflow-hidden bg-[#1d372c]" aria-label={`Play ${title}`}>
       <img src={image} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover transition duration-500 group-hover:scale-105" />
       {streak ? (
         <span className="absolute left-3 top-3 inline-flex items-center gap-1 rounded-full bg-[#16251f]/85 px-2.5 py-1 text-xs font-bold text-[#F3E3BC]">
           <Flame className="h-3.5 w-3.5 text-[#E4B04A]" fill="#E4B04A" /> {streak} day streak
         </span>
       ) : null}
-    </button>
+    </Link>
     <div className="flex flex-1 flex-col p-5">
       <h2 className="font-fraunces text-2xl font-semibold text-[#16251f]">{title}</h2>
       <p className="mt-1 text-sm text-[#3f4a43]">{tagline}</p>
@@ -124,9 +127,9 @@ const GameCard: React.FC<{
       </div>
       <div className="mt-4 text-sm font-semibold">{status}</div>
       {note && <p className="mt-1 text-xs text-[#6b746d]">{note}</p>}
-      <button type="button" onClick={onPlay} className="mt-5 inline-flex items-center justify-center gap-2 rounded-2xl bg-[#1d372c] px-5 py-3 font-semibold text-white transition hover:bg-[#16251f]">
+      <Link to={to} className="relative z-10 mt-5 inline-flex min-h-12 touch-manipulation items-center justify-center gap-2 rounded-2xl bg-[#1d372c] px-5 py-3 font-semibold text-white transition hover:bg-[#16251f] active:scale-[0.98]">
         Play now <ChevronRight className="h-5 w-5" />
-      </button>
+      </Link>
     </div>
   </article>
 );

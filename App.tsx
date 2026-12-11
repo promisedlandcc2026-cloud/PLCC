@@ -82,9 +82,11 @@ import {
 import MemberSetupGuide from './pages/help/MemberSetupGuide';
 import HowToVideosPage, { PublicHowToPage } from './pages/help/HowToVideos';
 import { lazyWithReload } from './lib/lazyWithReload';
-const WordOfFaithPage = lazyWithReload(() => import('./pages/community/WordOfFaith'));
-const GamesPage = lazyWithReload(() => import('./pages/community/Games'));
-const BibleTriviaPage = lazyWithReload(() => import('./pages/community/BibleTrivia'));
+import { loadBibleTriviaPage, loadGamesPage, loadWordOfFaithPage } from './lib/gamePages';
+import GameErrorBoundary from './components/common/GameErrorBoundary';
+const WordOfFaithPage = lazyWithReload(loadWordOfFaithPage);
+const GamesPage = lazyWithReload(loadGamesPage);
+const BibleTriviaPage = lazyWithReload(loadBibleTriviaPage);
 const gameFallback = <div className="p-10 text-center text-sm text-gray-500">Loading…</div>;
 import FormsManagerPage from './pages/forms/FormsManager';
 import FormBuilderPage from './pages/forms/FormBuilder';
@@ -827,10 +829,10 @@ const App: React.FC = () => {
           <Route path="/community/gallery" element={<ProtectedRoute><AppShell><GalleryPage /></AppShell></ProtectedRoute>} />
           <Route path="/community/voices" element={<ProtectedRoute><AppShell><CommunityVoicesPage /></AppShell></ProtectedRoute>} />
           <Route path="/communication/emails" element={<ProtectedRoute><AppShell><EmailCenterPage /></AppShell></ProtectedRoute>} />
-          <Route path="/community/word-of-faith" element={<ProtectedRoute><AppShell><React.Suspense fallback={<div className="p-10 text-center text-sm text-gray-500">Loading Word of Faith…</div>}><WordOfFaithPage /></React.Suspense></AppShell></ProtectedRoute>} />
+          <Route path="/community/word-of-faith" element={<ProtectedRoute><AppShell><GameErrorBoundary><React.Suspense fallback={<div className="p-10 text-center text-sm text-gray-500">Loading Word of Faith…</div>}><WordOfFaithPage /></React.Suspense></GameErrorBoundary></AppShell></ProtectedRoute>} />
           <Route path="/word-of-faith" element={<Navigate to="/community/word-of-faith" replace />} />
-          <Route path="/community/games" element={<ProtectedRoute><AppShell><React.Suspense fallback={gameFallback}><GamesPage /></React.Suspense></AppShell></ProtectedRoute>} />
-          <Route path="/community/games/bible-trivia" element={<ProtectedRoute><AppShell><React.Suspense fallback={gameFallback}><BibleTriviaPage /></React.Suspense></AppShell></ProtectedRoute>} />
+          <Route path="/community/games" element={<ProtectedRoute><AppShell><GameErrorBoundary><React.Suspense fallback={gameFallback}><GamesPage /></React.Suspense></GameErrorBoundary></AppShell></ProtectedRoute>} />
+          <Route path="/community/games/bible-trivia" element={<ProtectedRoute><AppShell><GameErrorBoundary><React.Suspense fallback={gameFallback}><BibleTriviaPage /></React.Suspense></GameErrorBoundary></AppShell></ProtectedRoute>} />
           <Route path="/games" element={<Navigate to="/community/games" replace />} />
           <Route path="/bible-trivia" element={<Navigate to="/community/games/bible-trivia" replace />} />
           <Route path="/community/daily-devotional" element={<ProtectedRoute><AppShell><DailyDevotionalsPage /></AppShell></ProtectedRoute>} />
