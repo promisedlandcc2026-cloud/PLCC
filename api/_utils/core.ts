@@ -1819,7 +1819,8 @@ const handleEvents = async (req: any, res: any) => {
                 if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) {
                     return res.status(400).json({ ok: false, error: 'Please enter a valid email, like name@example.com' });
                 }
-                if (!allergies) {
+                // Only events that ask about food allergies require an answer (Events → Edit).
+                if (!allergies && cfg.askAllergies !== false && !staffAdd) {
                     return res.status(400).json({
                         ok: false,
                         error: 'Food allergies is required. List allergies or write None.',
@@ -2442,14 +2443,9 @@ const handleEvents = async (req: any, res: any) => {
                     }
                 }
                 if (body.allergies !== undefined) {
+                    // Staff edits: blank clears it (events that don't ask about allergies have none).
                     const a = String(body.allergies || '').trim();
-                    if (!a) {
-                        return res.status(400).json({
-                            ok: false,
-                            error: 'Food allergies is required. List allergies or write None.',
-                        });
-                    }
-                    updates.allergies = a;
+                    updates.allergies = a || null;
                 }
 
                 // Keep children ≤ household when both are present in this update or existing row
@@ -3413,6 +3409,7 @@ const handleEvents = async (req: any, res: any) => {
             'rsvp_gift_min',
             'rsvp_gift_options',
             'rsvp_allow_pledge',
+            'rsvp_ask_allergies',
         ];
         const out: Record<string, any> = {};
         for (const key of allowed) {
@@ -3444,6 +3441,9 @@ const handleEvents = async (req: any, res: any) => {
         }
         if (out.rsvp_allow_pledge !== undefined) {
             out.rsvp_allow_pledge = out.rsvp_allow_pledge == null ? null : Boolean(out.rsvp_allow_pledge);
+        }
+        if (out.rsvp_ask_allergies !== undefined) {
+            out.rsvp_ask_allergies = out.rsvp_ask_allergies == null ? null : Boolean(out.rsvp_ask_allergies);
         }
         if (out.rsvp_enabled === false) {
             out.rsvp_template = null;
@@ -3515,6 +3515,7 @@ const handleEvents = async (req: any, res: any) => {
             'rsvp_gift_min',
             'rsvp_gift_options',
             'rsvp_allow_pledge',
+            'rsvp_ask_allergies',
         ];
         const core: Record<string, any> = {};
         const extra: Record<string, any> = {};
@@ -3560,7 +3561,10 @@ const handleEvents = async (req: any, res: any) => {
         if (warnings.some((w) => w.startsWith('rsvp_payments') || w.startsWith('rsvp_gift') || w === 'rsvp_allow_pledge')) {
             bits.push('Payment settings need a one-time database update (supabase/migrations/event_rsvp_payments.sql).');
         }
-        const other = warnings.filter((w) => !/^rsvp_(payments_enabled|gift_min|gift_options|allow_pledge)$/.test(w));
+        if (warnings.includes('rsvp_ask_allergies')) {
+            bits.push('The food-allergy setting needs a one-time database update (supabase/migrations/event_rsvp_allergies.sql).');
+        }
+        const other = warnings.filter((w) => !/^rsvp_(payments_enabled|gift_min|gift_options|allow_pledge|ask_allergies)$/.test(w));
         if (other.length) bits.push(`Saved, but some fields could not be stored (${other.join(', ')}).`);
         if (titheWarning) bits.push(titheWarning);
         return bits.length ? bits.join(' ') : undefined;

@@ -20,6 +20,7 @@
  */
 import { getSupabaseAdmin, verifyAuth } from './auth.js';
 import { vaultFrom } from './emailFrom.js';
+import { canaanOrigin } from './plccOrigins.js';
 import {
   CHURCH_WIDE_ROLES,
   canPublishTo,
@@ -34,21 +35,37 @@ import {
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const BASE_COLS = 'id, title, body, signature, audience_department_id, platforms, starts_at, ends_at, must_answer, volunteer_form, created_by, created_at, ended_at';
-/** translations (Luganda / Kiswahili) came in a later update; until that column exists, read without it. */
+/**
+ * Columns added by later updates: translations (Luganda / Kiswahili) and rsvp_event_id (link to an
+ * RSVP event). Until the SQL for one has run, read and write without it.
+ */
+const optionalCols: Record<'translations' | 'rsvp_event_id', boolean> = { translations: true, rsvp_event_id: true };
 let hasTranslationsColumn = true;
-const cols = () => (hasTranslationsColumn ? `${BASE_COLS}, translations` : BASE_COLS);
-const missingTranslations = (error: any) => {
+const cols = () => [BASE_COLS, ...Object.entries(optionalCols).filter(([, on]) => on).map(([c]) => c)].join(', ');
+/** If an error is about a missing optional column, turn it off and say so. */
+function dropMissingColumn(error: any): boolean {
   const msg = String(error?.message || error?.code || '').toLowerCase();
-  return msg.includes('translations') || msg.includes('42703');
-};
-/** Run a select; if the translations column isn't there yet, remember that and try again without it. */
-async function withCols<T>(run: (c: string) => PromiseLike<{ data: T; error: any }>): Promise<{ data: T; error: any }> {
-  const first = await run(cols());
-  if (first.error && hasTranslationsColumn && missingTranslations(first.error)) {
-    hasTranslationsColumn = false;
-    return run(cols());
+  if (!msg.includes('42703') && !msg.includes('column')) return false;
+  let dropped = false;
+  for (const c of Object.keys(optionalCols) as (keyof typeof optionalCols)[]) {
+    if (optionalCols[c] && msg.includes(c)) {
+      optionalCols[c] = false;
+      dropped = true;
+    }
   }
-  return first;
+  if (!dropped && msg.includes('42703')) {
+    for (const c of Object.keys(optionalCols) as (keyof typeof optionalCols)[]) optionalCols[c] = false;
+    dropped = true;
+  }
+  hasTranslationsColumn = optionalCols.translations;
+  return dropped;
+}
+const missingTranslations = (error: any) => dropMissingColumn(error);
+/** Run a select; if an optional column isn't there yet, remember that and try again without it. */
+async function withCols<T>(run: (c: string) => PromiseLike<{ data: T; error: any }>): Promise<{ data: T; error: any }> {
+  let result = await run(cols());
+  for (let i = 0; i < 2 && result.error && dropMissingColumn(result.error); i++) result = await run(cols());
+  return result;
 }
 const SETUP_MSG = 'Pop-up announcements need a one-time database update (supabase/migrations/popup_announcements.sql).';
 
@@ -173,7 +190,8 @@ function toRow(input: PopupInput) {
     ends_at: input.endsAt,
     must_answer: input.mustAnswer,
     volunteer_form: input.volunteerForm,
-    ...(hasTranslationsColumn ? { translations: input.translations } : {}),
+    ...(optionalCols.translations ? { translations: input.translations } : {}),
+    ...(optionalCols.rsvp_event_id ? { rsvp_event_id: input.rsvpEventId } : {}),
   };
 }
 
@@ -238,7 +256,17 @@ export async function handlePopupAnnouncements(req: any, res: any) {
         const done = new Set((answered || []).map((r: any) => String(r.announcement_id)));
         rows = rows.filter((p: any) => !done.has(String(p.id)));
       }
-      const needsDepts = rows.some((p: any) => p.volunteer_form);
+      // Announcements linked to an RSVP event send people to its sign-up page (while it's open).
+      const rsvpIds = [...new Set(rows.map((p: any) => p.rsvp_event_id).filter((id: any) => UUID.test(String(id || ''))))];
+      const rsvpLinks = new Map<string, string>();
+      if (rsvpIds.length) {
+        const { data: evs } = await supabase.from('events').select('id, rsvp_enabled, rsvp_close_at').in('id', rsvpIds);
+        for (const ev of evs || []) {
+          const open = ev.rsvp_enabled === true && !(ev.rsvp_close_at && Date.parse(ev.rsvp_close_at) <= Date.now());
+          if (open) rsvpLinks.set(String(ev.id), `${canaanOrigin()}/#/events/${encodeURIComponent(String(ev.id))}/rsvp`);
+        }
+      }
+      const needsDepts = rows.some((p: any) => p.volunteer_form && !rsvpLinks.has(String(p.rsvp_event_id || '')));
       let departments: string[] = [];
       if (needsDepts) {
         const { data: depts } = await supabase.from('departments').select('name, sort_order').eq('is_active', true).order('sort_order').order('name');
@@ -259,6 +287,7 @@ export async function handlePopupAnnouncements(req: any, res: any) {
           endsAt: p.ends_at,
           endsLabel: formatChurchTime(p.ends_at),
           translations: cleanTranslations(p.translations),
+          rsvpUrl: rsvpLinks.get(String(p.rsvp_event_id || '')) || null,
         })),
       });
     }
@@ -314,6 +343,10 @@ export async function handlePopupAnnouncements(req: any, res: any) {
       const { data: depts } = await supabase.from('departments').select('id, name').eq('is_active', true).order('sort_order').order('name');
       const all = (depts || []).map((d: any) => ({ id: String(d.id), name: String(d.name) }));
       const canChurchWide = churchWide(viewer);
+      const since = new Date(Date.now() - 2 * 86400_000).toISOString().slice(0, 10);
+      const { data: rsvpEvs } = await supabase.from('events').select('id, name, date, rsvp_close_at')
+        .eq('rsvp_enabled', true).gte('date', since).order('date').limit(60);
+      const rsvpEvents = (rsvpEvs || []).map((e: any) => ({ id: String(e.id), name: String(e.name || 'Event'), date: String(e.date || '') }));
       const myDepartments = canChurchWide ? all : all.filter((d: any) => viewer.leads.includes(d.id));
       const { data, error } = await withCols<any[]>((c) => supabase.from('popup_announcements').select(c).order('created_at', { ascending: false }).limit(200));
       if (error) {
@@ -340,6 +373,8 @@ export async function handlePopupAnnouncements(req: any, res: any) {
         canChurchWide,
         canPublish: canChurchWide || myDepartments.length > 0,
         canTranslate: hasTranslationsColumn,
+        canLinkRsvp: optionalCols.rsvp_event_id,
+        rsvpEvents,
         canAutoTranslate: hasTranslationsColumn && Boolean(translateKey()),
         departments: myDepartments,
         announcements: mine.map((p: any) => ({
@@ -369,6 +404,10 @@ export async function handlePopupAnnouncements(req: any, res: any) {
       const cleaned = cleanPopupInput(body);
       if (!cleaned.ok) return res.status(400).json({ ok: false, error: (cleaned as { error: string }).error });
       const input = (cleaned as { value: PopupInput }).value;
+      if (input.rsvpEventId) {
+        const { data: ev } = await supabase.from('events').select('id, rsvp_enabled').eq('id', input.rsvpEventId).maybeSingle();
+        if (!ev || ev.rsvp_enabled !== true) return res.status(400).json({ ok: false, error: 'That event doesn’t have an RSVP sign-up page. Choose another, or none.' });
+      }
       if (!canPublishTo({ role: viewer.role, inAdministration: viewer.inAdministration, leadsDepartmentIds: viewer.leads, audience: input.audience })) {
         return res.status(403).json({
           ok: false,
@@ -379,8 +418,7 @@ export async function handlePopupAnnouncements(req: any, res: any) {
       }
       if (action === 'create') {
         let { data, error } = await supabase.from('popup_announcements').insert({ ...toRow(input), created_by: viewer.userId }).select('id').single();
-        if (error && hasTranslationsColumn && missingTranslations(error)) {
-          hasTranslationsColumn = false;
+        if (error && missingTranslations(error)) {
           ({ data, error } = await supabase.from('popup_announcements').insert({ ...toRow(input), created_by: viewer.userId }).select('id').single());
         }
         if (error) {
@@ -393,8 +431,7 @@ export async function handlePopupAnnouncements(req: any, res: any) {
       const { data: existing } = await withCols<any>((c) => supabase.from('popup_announcements').select(c).eq('id', id).maybeSingle());
       if (!existing || !canManage(viewer, existing)) return res.status(404).json({ ok: false, error: 'Announcement not found.' });
       let { error } = await supabase.from('popup_announcements').update({ ...toRow(input), updated_at: new Date().toISOString() }).eq('id', id);
-      if (error && hasTranslationsColumn && missingTranslations(error)) {
-        hasTranslationsColumn = false;
+      if (error && missingTranslations(error)) {
         ({ error } = await supabase.from('popup_announcements').update({ ...toRow(input), updated_at: new Date().toISOString() }).eq('id', id));
       }
       if (error) throw error;

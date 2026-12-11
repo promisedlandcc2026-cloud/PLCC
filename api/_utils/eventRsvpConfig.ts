@@ -37,6 +37,8 @@ export type EventRsvpRuntimeConfig = {
   menuItems?: string[];
   requireAllergyConsent: boolean;
   requireInjuryConsent: boolean;
+  /** Ask the "Food allergies" question (Events → Edit → Ask about food allergies). */
+  askAllergies: boolean;
   paymentChoiceEnabled: boolean;
   paymentMethods: RsvpPaymentMethodPublic[];
   /** Amount buttons on the RSVP (whole dollars, each at least giftMin). */
@@ -119,6 +121,7 @@ function kitToRuntime(kit: FellowshipEventConfig, nowMs: number): EventRsvpRunti
     menuItems: kit.menuItems,
     requireAllergyConsent: kit.requireAllergyConsent,
     requireInjuryConsent: kit.requireInjuryConsent,
+    askAllergies: true,
     paymentChoiceEnabled: Boolean(kit.paymentChoiceEnabled),
     paymentMethods: kit.paymentMethods || [],
     giftOptions: rsvpGiftOptions(kit.giftMin, kit.giftOptions),
@@ -140,6 +143,8 @@ type DbEventRow = {
   rsvp_enabled?: boolean | null;
   rsvp_template?: string | null;
   rsvp_close_at?: string | null;
+  /** Null = not chosen: fellowship meals ask, simple sign-ups don't. */
+  rsvp_ask_allergies?: boolean | null;
 } & EventRsvpPaymentSettings;
 
 /** "02:00 PM" → "2:00 PM"; "" for empty. */
@@ -206,6 +211,7 @@ export function runtimeConfigFromDbEvent(
       submitLabel: 'Sign up',
       requireAllergyConsent: false,
       requireInjuryConsent: false,
+      askAllergies: row.rsvp_ask_allergies === true,
       paymentChoiceEnabled: false,
       paymentMethods: [],
       giftOptions: [],
@@ -247,8 +253,9 @@ export function runtimeConfigFromDbEvent(
     maxAdultsFromHome: kit?.maxAdultsFromHome ?? 8,
     submitLabel: kit?.submitLabel || 'Sign up',
     menuItems: kit?.menuItems,
-    requireAllergyConsent: kit?.requireAllergyConsent ?? true,
+    requireAllergyConsent: (kit?.requireAllergyConsent ?? true) && row.rsvp_ask_allergies !== false,
     requireInjuryConsent: kit?.requireInjuryConsent ?? true,
+    askAllergies: row.rsvp_ask_allergies !== false,
     paymentChoiceEnabled: paymentsOn,
     paymentMethods: paymentsOn ? kit?.paymentMethods || FELLOWSHIP_RSVP_PAYMENT_METHODS : [],
     giftOptions: rsvpGiftOptions(giftMin, row.rsvp_gift_options ?? kit?.giftOptions),
@@ -305,6 +312,7 @@ export function publicRsvpConfigPayload(cfg: EventRsvpRuntimeConfig) {
     menuItems: cfg.menuItems || [],
     requireAllergyConsent: cfg.requireAllergyConsent,
     requireInjuryConsent: cfg.requireInjuryConsent,
+    askAllergies: cfg.askAllergies !== false,
     paymentChoiceEnabled: Boolean(cfg.paymentChoiceEnabled),
     paymentMethods: cfg.paymentMethods || [],
     giftOptions: cfg.giftOptions || [],
@@ -324,11 +332,16 @@ export async function loadRsvpEventRow(
   eventId: string,
 ): Promise<{ row: any | null; error: any | null }> {
   const base = 'id, name, date, time, end_time, location, rsvp_enabled, rsvp_template, rsvp_close_at';
-  const first = await supabaseAdmin
+  // rsvp_ask_allergies (Dec 11 2026) is optional until supabase/migrations/event_rsvp_allergies.sql runs.
+  const withAllergies = await supabaseAdmin
     .from('events')
-    .select(`${base}, ${EVENT_RSVP_PAYMENT_COLUMNS}`)
+    .select(`${base}, ${EVENT_RSVP_PAYMENT_COLUMNS}, rsvp_ask_allergies`)
     .eq('id', eventId)
     .maybeSingle();
+  if (!withAllergies.error) return { row: withAllergies.data || null, error: null };
+  const first = /rsvp_ask_allergies/.test(String(withAllergies.error?.message || ''))
+    ? await supabaseAdmin.from('events').select(`${base}, ${EVENT_RSVP_PAYMENT_COLUMNS}`).eq('id', eventId).maybeSingle()
+    : withAllergies;
   if (!first.error) return { row: first.data || null, error: null };
   const msg = String(first.error?.message || '');
   if (!/rsvp_(payments_enabled|gift_min|gift_options|allow_pledge)/.test(msg)) {

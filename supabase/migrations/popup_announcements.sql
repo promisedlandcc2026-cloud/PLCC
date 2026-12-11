@@ -34,3 +34,6 @@ REVOKE ALL ON public.popup_announcements, public.popup_announcement_responses FR
 
 -- Dec 11 2026: Luganda / Kiswahili versions ({ "lg": {title, body, signature}, "sw": {...} }).
 ALTER TABLE public.popup_announcements ADD COLUMN IF NOT EXISTS translations jsonb NOT NULL DEFAULT '{}'::jsonb;
+
+-- Dec 11 2026: link a pop-up to an RSVP event ("Register" opens that event's sign-up page).
+ALTER TABLE public.popup_announcements ADD COLUMN IF NOT EXISTS rsvp_event_id uuid REFERENCES public.events(id) ON DELETE SET NULL;

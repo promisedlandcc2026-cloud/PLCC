@@ -93,6 +93,17 @@ const simple = runtimeConfigFromDbEvent({
   rsvp_template: 'simple',
 });
 assert(simple?.template === 'simple' && simple?.giftMin === 0, 'L: simple runtime config');
+// Dec 11 2026: food allergies is a per-event choice (meals ask by default, simple sign-ups don't).
+const ev = (extra: Record<string, unknown>) =>
+  runtimeConfigFromDbEvent({ id: 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee', name: 'X', date: '2026-12-31', rsvp_enabled: true, ...extra } as any);
+assert(ev({ rsvp_template: 'simple' })?.askAllergies === false, 'L: simple sign-up skips allergies by default');
+assert(ev({ rsvp_template: 'simple', rsvp_ask_allergies: true })?.askAllergies === true, 'L: simple sign-up can ask allergies');
+assert(ev({ rsvp_template: 'fellowship' })?.askAllergies === true, 'L: meals ask allergies by default');
+const noAllergyMeal = ev({ rsvp_template: 'fellowship', rsvp_ask_allergies: false });
+assert(noAllergyMeal?.askAllergies === false && noAllergyMeal?.requireAllergyConsent === false, 'L: meal with allergies off drops the allergy consent too');
+const rsvpPage = readFileSync(join(root, 'pages/events/FellowshipCookoutRsvp.tsx'), 'utf8');
+assert(!rsvpPage.includes('awc-connect-logo.png'), 'L: RSVP page shows one logo');
+assert(/askAllergies && !allergiesValue/.test(rsvpPage), 'L: allergies only required when the event asks');
 
 const fellowship = runtimeConfigFromDbEvent({
   id: 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee',

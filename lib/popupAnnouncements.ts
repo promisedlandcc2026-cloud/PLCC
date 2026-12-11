@@ -51,6 +51,8 @@ export type PopupInput = {
   mustAnswer: boolean;
   volunteerForm: boolean;
   translations: PopupTranslations;
+  /** Dec 11 2026: send people to this event's RSVP page instead of the pop-up's own form. */
+  rsvpEventId: string | null;
 };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -114,6 +116,7 @@ export function cleanPopupInput(body: any, now: number = Date.now()): { ok: true
       title, body: text, signature, audience, platforms, startsAt, endsAt,
       mustAnswer: body?.mustAnswer !== false, volunteerForm: body?.volunteerForm === true,
       translations: cleanTranslations(body?.translations),
+      rsvpEventId: UUID.test(String(body?.rsvpEventId || '')) ? String(body.rsvpEventId) : null,
     },
   };
 }

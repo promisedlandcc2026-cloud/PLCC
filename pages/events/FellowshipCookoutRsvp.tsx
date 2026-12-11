@@ -68,6 +68,8 @@ type PublicRsvpConfig = {
   giftPerPerson: boolean;
   allowPledge: boolean;
   fundName: string | null;
+  /** Ask the Food allergies question (set per event in Events → Edit). */
+  askAllergies?: boolean;
 };
 
 const FOOD_ALLERGY_CONSENT_TEXT = `FOOD ALLERGY & MEAL SAFETY NOTICE
@@ -239,6 +241,7 @@ const FellowshipCookoutRsvp: React.FC = () => {
   const maxAdults = Math.max(1, Number(eventCfg.maxAdultsFromHome) || 2);
   const menuItems = eventCfg.menuItems || [];
   const isSimple = eventCfg.template === 'simple';
+  const askAllergies = eventCfg.askAllergies !== false;
   const allergyConsentText = useMemo(
     () => buildAllergyConsentText(eventCfg.menuItems),
     [eventCfg.menuItems]
@@ -311,6 +314,7 @@ const FellowshipCookoutRsvp: React.FC = () => {
           giftPerPerson: data.giftPerPerson === true,
           allowPledge: data.allowPledge !== false,
           fundName: typeof data.fundName === 'string' ? data.fundName : null,
+          askAllergies: data.askAllergies !== false,
         });
         setSignupsClosed(Boolean(data.closed));
         setConfigLoading(false);
@@ -427,7 +431,7 @@ const FellowshipCookoutRsvp: React.FC = () => {
     () => !isSimple && Number(childrenCount) > 0,
     [childrenCount, isSimple]
   );
-  const consentsReady = !kidsAttending || (allergyAck && injuryAck && parentSignName.trim().length >= 2);
+  const consentsReady = !kidsAttending || ((allergyAck || !askAllergies) && injuryAck && parentSignName.trim().length >= 2);
   const tshirtTotal = useMemo(
     () => TSHIRT_SIZE_OPTIONS.reduce((sum, s) => sum + (tshirtCounts[s] || 0), 0),
     [tshirtCounts]
@@ -453,7 +457,7 @@ const FellowshipCookoutRsvp: React.FC = () => {
       menuAvoid,
       notes: allergyNotes,
     });
-    if (!allergiesValue) {
+    if (askAllergies && !allergiesValue) {
       setError('Food allergies is required. Tap menu items to avoid, add a note, or choose None.');
       return;
     }
@@ -472,7 +476,7 @@ const FellowshipCookoutRsvp: React.FC = () => {
       household = Math.floor(n);
     } else {
       if (kidsAttending) {
-        if (!allergyAck) {
+        if (askAllergies && !allergyAck) {
           setError('Please acknowledge the Food Allergy Consent. It is required when children are coming.');
           return;
         }
@@ -481,7 +485,7 @@ const FellowshipCookoutRsvp: React.FC = () => {
           return;
         }
         if (parentSignName.trim().length < 2) {
-          setError('Please type your full name to sign both required consents.');
+          setError(askAllergies ? 'Please type your full name to sign both required consents.' : 'Please type your full name to sign the required consent.');
           return;
         }
       }
@@ -548,10 +552,10 @@ const FellowshipCookoutRsvp: React.FC = () => {
             food_contribution_intent: eventCfg.paymentChoiceEnabled ? giftIntent || null : null,
             // Card, bank, MTN, Airtel or Sendwave is chosen on Firstfruits.
             food_contribution_payment_method: null,
-            allergies: allergiesValue,
+            allergies: askAllergies ? allergiesValue : null,
             tshirt_sizes: !isSimple && eventCfg.tshirtsEnabled ? tshirtSummary : null,
-            food_allergy_acknowledged: kidsAttending ? true : false,
-            food_allergy_signed_name: kidsAttending ? parentSignName.trim() : null,
+            food_allergy_acknowledged: kidsAttending && askAllergies ? true : false,
+            food_allergy_signed_name: kidsAttending && askAllergies ? parentSignName.trim() : null,
             injury_acknowledged: kidsAttending ? true : false,
             injury_signed_name: kidsAttending ? parentSignName.trim() : null,
           }),
@@ -608,15 +612,10 @@ const FellowshipCookoutRsvp: React.FC = () => {
         />
         <div className="relative w-full max-w-xl sm:max-w-2xl lg:max-w-3xl xl:max-w-4xl mx-auto px-4 sm:px-6 pt-10 pb-16 sm:pt-14 sm:pb-24">
           <header className="text-center mb-8 sm:mb-10">
-            <div className="flex items-center justify-center gap-4 sm:gap-5 mb-6">
+            <div className="flex items-center justify-center mb-6">
               <img
                 src="/images/awc-logo.png"
                 alt="Promised Land Christian Center"
-                className="w-16 h-16 sm:w-[4.5rem] sm:h-[4.5rem] rounded-full object-contain bg-white shadow-sm ring-1 ring-[#1d372c]/10"
-              />
-              <img
-                src="/images/awc-connect-logo.png"
-                alt="Tribes"
                 className="w-16 h-16 sm:w-[4.5rem] sm:h-[4.5rem] rounded-full object-contain bg-white shadow-sm ring-1 ring-[#1d372c]/10"
               />
             </div>
@@ -632,7 +631,9 @@ const FellowshipCookoutRsvp: React.FC = () => {
             <p className="text-sm text-gray-500 mt-2 max-w-2xl mx-auto leading-relaxed">
               {signupsClosed
                 ? `Online RSVPs are closed. See event details below — ${eventCfg.name} is still ${eventCfg.date}, ${eventCfg.timeLabel}.`
-                : eventCfg.eventId === THANKSGIVING_2026_EVENT_ID
+                : !askAllergies
+                  ? 'Sign up so we know how many people to plan for.'
+                  : eventCfg.eventId === THANKSGIVING_2026_EVENT_ID
                   ? 'Sign up so we know how many people to plan for and also care for any allergies.'
                   : 'Sign up so we know how many plates to prepare and how to care for children and allergies.'}
             </p>
@@ -1039,6 +1040,7 @@ const FellowshipCookoutRsvp: React.FC = () => {
                 </div>
                 )}
 
+                {askAllergies && (
                 <div className="space-y-3 rounded-2xl border-2 border-gray-200 bg-[#FBFBF9] p-4 sm:p-5">
                   <div className="flex items-start gap-3">
                     <div className="w-10 h-10 rounded-xl bg-burgundy/10 text-burgundy flex items-center justify-center shrink-0">
@@ -1136,6 +1138,7 @@ const FellowshipCookoutRsvp: React.FC = () => {
                     Required for every signup. Choose None if there are no allergies.
                   </p>
                 </div>
+                )}
 
                 {kidsAttending && (
                   <div className="rounded-2xl border-2 border-[#1d372c]/25 bg-[#1d372c]/[0.03] p-5 space-y-5">
@@ -1148,11 +1151,14 @@ const FellowshipCookoutRsvp: React.FC = () => {
                           Required parent consents <span className="text-burgundy">*</span>
                         </p>
                         <p className="text-xs text-gray-600 font-medium mt-1">
-                          Because children are attending, you must read, check, and sign both forms below before finishing.
+                          {askAllergies
+                            ? 'Because children are attending, you must read, check, and sign both forms below before finishing.'
+                            : 'Because children are attending, you must read, check, and sign the form below before finishing.'}
                         </p>
                       </div>
                     </div>
 
+                    {askAllergies && (
                     <div className="space-y-2">
                       <p className="text-xs font-black uppercase tracking-widest text-burgundy">1. Food Allergy Consent</p>
                       <div className="max-h-[28rem] overflow-y-auto rounded-2xl border border-[#1d372c]/15">
@@ -1175,9 +1181,10 @@ const FellowshipCookoutRsvp: React.FC = () => {
                         </span>
                       </label>
                     </div>
+                    )}
 
                     <div className="space-y-2">
-                      <p className="text-xs font-black uppercase tracking-widest text-burgundy">2. Premises Injury & Parent Supervision</p>
+                      <p className="text-xs font-black uppercase tracking-widest text-burgundy">{askAllergies ? '2. ' : ''}Premises Injury & Parent Supervision</p>
                       <div className="max-h-[28rem] overflow-y-auto rounded-2xl border border-[#1d372c]/15">
                         <ConsentNoticeDocument
                           title="Premises Injury & Parent Supervision Consent"
@@ -1201,7 +1208,7 @@ const FellowshipCookoutRsvp: React.FC = () => {
                     <div className="space-y-2">
                       <div className="flex items-center justify-between gap-3">
                         <label htmlFor="parent-sign" className="block text-sm font-bold text-[#0d1a14]">
-                          Type your full name to sign both consents <span className="text-burgundy">*</span>
+                          Type your full name to sign {askAllergies ? 'both consents' : 'the consent'} <span className="text-burgundy">*</span>
                         </label>
                         {parentSignName.trim() && (
                           <button

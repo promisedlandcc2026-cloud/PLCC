@@ -56,6 +56,12 @@ import { weeklyEventDates } from '../../api/_utils/eventApprovalLogic';
 
 import { formatCurrency } from '../../utils/formatters';
 import { canaanOrigin } from '../../api/_utils/plccOrigins';
+import { churchTimeToIso, isoToChurchTime } from '../../lib/popupAnnouncements';
+
+/** Food allergies question: what the leader chose, else meals ask and simple sign-ups don't. */
+function askAllergiesFor(f: { rsvpAskAllergies?: boolean | null; rsvpTemplate?: string | null }): boolean {
+  return typeof f.rsvpAskAllergies === 'boolean' ? f.rsvpAskAllergies : f.rsvpTemplate === 'fellowship';
+}
 interface ChurchEvent {
   id: string;
   title: string;
@@ -71,6 +77,8 @@ interface ChurchEvent {
   rsvpEnabled?: boolean;
   rsvpTemplate?: 'simple' | 'fellowship' | null;
   rsvpCloseAt?: string | null;
+  /** Ask the Food allergies question on the sign-up page. Null = template default (meals ask). */
+  rsvpAskAllergies?: boolean | null;
   /** Payments through Firstfruits (fellowship sign-ups). Null = use the event's defaults. */
   rsvpPaymentsEnabled?: boolean | null;
   rsvpGiftMin?: number | null;
@@ -291,6 +299,7 @@ const EventsOverview: React.FC = () => {
           ? 'simple'
           : null,
     rsvpCloseAt: ev.rsvp_close_at || ev.rsvpCloseAt || null,
+    rsvpAskAllergies: typeof ev.rsvp_ask_allergies === 'boolean' ? ev.rsvp_ask_allergies : null,
     rsvpPaymentsEnabled: typeof ev.rsvp_payments_enabled === 'boolean' ? ev.rsvp_payments_enabled : null,
     rsvpGiftMin: ev.rsvp_gift_min != null ? Number(ev.rsvp_gift_min) : null,
     rsvpGiftOptions: Array.isArray(ev.rsvp_gift_options) ? ev.rsvp_gift_options.map(Number) : null,
@@ -675,6 +684,7 @@ const EventsOverview: React.FC = () => {
         rsvp_enabled: Boolean(formData.rsvpEnabled),
         rsvp_template: formData.rsvpEnabled ? formData.rsvpTemplate || 'simple' : null,
         rsvp_close_at: formData.rsvpEnabled && formData.rsvpCloseAt ? formData.rsvpCloseAt : null,
+        rsvp_ask_allergies: formData.rsvpEnabled ? askAllergiesFor(formData) : null,
         ...(formData.rsvpEnabled && formData.rsvpTemplate === 'fellowship'
           ? {
               rsvp_payments_enabled: payments.enabled,
@@ -733,6 +743,7 @@ const EventsOverview: React.FC = () => {
             (data.event?.rsvp_template as ChurchEvent['rsvpTemplate']) ||
             (formData.rsvpEnabled ? formData.rsvpTemplate || 'simple' : null),
           rsvpCloseAt: data.event?.rsvp_close_at || formData.rsvpCloseAt || null,
+          rsvpAskAllergies: formData.rsvpEnabled ? askAllergiesFor(formData) : null,
           rsvpPaymentsEnabled: payments.enabled,
           rsvpGiftMin: payments.min,
           rsvpGiftOptions: payments.options,
@@ -1879,7 +1890,6 @@ const EventsOverview: React.FC = () => {
                       <span className="block text-sm font-bold text-[#0d1a14]">Create signup page</span>
                       <span className="block text-xs text-gray-500 mt-0.5">
                         After save, copy the WhatsApp link (/api/share-rsvp) so the flyer shows in chats.
-                        Includes food allergies on both templates.
                       </span>
                     </span>
                   </label>
@@ -1896,7 +1906,7 @@ const EventsOverview: React.FC = () => {
                           <span className="text-sm font-semibold text-[#0d1a14]">
                             Simple
                             <span className="block text-[11px] font-medium text-gray-400">
-                              Name, contact, headcount, allergies
+                              Name, contact, headcount
                             </span>
                           </span>
                         </label>
@@ -1910,11 +1920,25 @@ const EventsOverview: React.FC = () => {
                           <span className="text-sm font-semibold text-[#0d1a14]">
                             Fellowship meal
                             <span className="block text-[11px] font-medium text-gray-400">
-                              Adults/kids/guests, gift, allergies, consents
+                              Adults/kids/guests, gift, consents
                             </span>
                           </span>
                         </label>
                       </div>
+                      <label className="flex items-start gap-3 rounded-xl border border-gray-100 bg-white px-3 py-2.5 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={askAllergiesFor(formData)}
+                          onChange={(e) => setFormData({ ...formData, rsvpAskAllergies: e.target.checked })}
+                          className="mt-1 h-4 w-4 rounded border-gray-300 text-burgundy focus:ring-burgundy"
+                        />
+                        <span>
+                          <span className="block text-sm font-bold text-[#0d1a14]">Ask about food allergies</span>
+                          <span className="block text-[11px] text-gray-500 mt-0.5">
+                            Adds a required Food allergies question (and the food-allergy consent when children come). Turn on for meals; leave off for volunteer or meeting sign-ups.
+                          </span>
+                        </span>
+                      </label>
                       {formData.rsvpTemplate === 'fellowship' && (
                         <div className="rounded-2xl border border-burgundy/20 bg-white p-4 space-y-4">
                           <div className="flex items-start justify-between gap-3">
@@ -2040,17 +2064,16 @@ const EventsOverview: React.FC = () => {
                       )}
                       <div>
                         <label className="text-[10px] font-bold text-gray-400 uppercase tracking-wider ml-1">
-                          Close signups at (optional)
+                          Close signups at (optional, church time · Kampala)
                         </label>
                         <input
                           type="datetime-local"
                           value={
                             formData.rsvpCloseAt
                               ? (() => {
-                                  const d = new Date(formData.rsvpCloseAt);
-                                  if (!Number.isFinite(d.getTime())) return '';
-                                  const pad = (n: number) => String(n).padStart(2, '0');
-                                  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+                                  // Shown and saved in church time (Kampala), whatever the phone's own time zone.
+                                  const { date, time } = isoToChurchTime(formData.rsvpCloseAt);
+                                  return date && time ? `${date}T${time}` : '';
                                 })()
                               : ''
                           }
@@ -2058,7 +2081,7 @@ const EventsOverview: React.FC = () => {
                             const v = e.target.value;
                             setFormData({
                               ...formData,
-                              rsvpCloseAt: v ? new Date(v).toISOString() : null,
+                              rsvpCloseAt: v ? churchTimeToIso(v.slice(0, 10), v.slice(11, 16)) : null,
                             });
                           }}
                           className="mt-1.5 w-full px-4 py-3 rounded-xl bg-white border border-gray-100 outline-none font-medium text-[#0d1a14] text-sm"

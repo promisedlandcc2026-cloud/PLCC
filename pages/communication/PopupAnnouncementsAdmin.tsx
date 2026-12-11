@@ -32,6 +32,7 @@ type Announcement = {
   must_answer: boolean;
   volunteer_form: boolean;
   translations?: PopupTranslations | null;
+  rsvp_event_id?: string | null;
   ended_at: string | null;
   live: boolean;
   audienceName: string;
@@ -46,6 +47,8 @@ type Manage = {
   canPublish: boolean;
   canTranslate?: boolean;
   canAutoTranslate?: boolean;
+  canLinkRsvp?: boolean;
+  rsvpEvents?: { id: string; name: string; date: string }[];
   departments: { id: string; name: string }[];
   announcements: Announcement[];
 };
@@ -79,6 +82,8 @@ type Draft = {
   mustAnswer: boolean;
   volunteerForm: boolean;
   translations: { lg: { title: string; body: string; signature: string }; sw: { title: string; body: string; signature: string } };
+  /** '' = none; otherwise "Register" opens this event's RSVP page. */
+  rsvpEventId: string;
 };
 
 const emptyText = () => ({ title: '', body: '', signature: '' });
@@ -100,6 +105,7 @@ function blankDraft(m: Manage | null): Draft {
     mustAnswer: true,
     volunteerForm: false,
     translations: { lg: emptyText(), sw: emptyText() },
+    rsvpEventId: '',
   };
 }
 
@@ -123,6 +129,7 @@ function draftFrom(a: Announcement): Draft {
       lg: { ...emptyText(), ...(a.translations?.lg || {}) },
       sw: { ...emptyText(), ...(a.translations?.sw || {}) },
     },
+    rsvpEventId: a.rsvp_event_id || '',
   };
 }
 
@@ -184,6 +191,7 @@ export default function PopupAnnouncementsAdmin() {
           mustAnswer: draft.mustAnswer,
           volunteerForm: draft.volunteerForm,
           translations: draft.translations,
+          rsvpEventId: draft.rsvpEventId || null,
         }),
       });
       setFlash(draft.id ? 'Announcement updated' : 'Announcement published');
@@ -250,7 +258,8 @@ export default function PopupAnnouncementsAdmin() {
                   <div className="flex flex-wrap items-center gap-2">
                     <StatusChip a={a} />
                     <span className="rounded-full bg-[#F1EADB] px-2.5 py-1 text-[11px] font-bold">{a.audienceName}</span>
-                    {a.volunteer_form && <span className="rounded-full bg-[#1d372c] px-2.5 py-1 text-[11px] font-bold text-white">Volunteer form</span>}
+                    {a.volunteer_form && <span className="rounded-full bg-[#1d372c] px-2.5 py-1 text-[11px] font-bold text-white">Volunteer sign-up</span>}
+                    {a.rsvp_event_id && <span className="rounded-full bg-sky-100 px-2.5 py-1 text-[11px] font-bold text-sky-900">Opens RSVP: {data.rsvpEvents?.find((e) => e.id === a.rsvp_event_id)?.name || 'event'}</span>}
                     {a.must_answer && <span className="rounded-full bg-amber-100 px-2.5 py-1 text-[11px] font-bold text-amber-900">Must answer</span>}
                     <span className="rounded-full bg-[#F1EADB] px-2.5 py-1 text-[11px] font-bold">{['English', ...(a.translations?.lg ? ['Luganda'] : []), ...(a.translations?.sw ? ['Kiswahili'] : [])].join(' · ')}</span>
                   </div>
@@ -360,8 +369,19 @@ function Editor({ draft, setDraft, data, busy, onSave, onCancel }: {
           </label>
           <label className="flex items-start gap-3 rounded-2xl border border-gray-200 bg-white p-3">
             <input type="checkbox" className="mt-1 h-5 w-5" checked={draft.volunteerForm} onChange={(e) => set({ volunteerForm: e.target.checked })} />
-            <span><b className="block text-sm">Include a volunteer sign-up form</b><span className="text-sm text-gray-500">Name, phone, email, departments and availability. Sign-ups go to you and Church Administration, and stop at the end time.</span></span>
+            <span><b className="block text-sm">Include a volunteer sign-up</b><span className="text-sm text-gray-500">Adds a “Register to volunteer” button. Without an RSVP page below, it opens a form here (name, phone, email, departments, availability); sign-ups go to you and Church Administration and stop at the end time.</span></span>
           </label>
+          {data.canLinkRsvp !== false && (
+            <label className="block text-sm font-bold">Sign-up page <span className="font-normal text-gray-500">(optional)</span>
+              <select className={input} value={draft.rsvpEventId} onChange={(e) => set({ rsvpEventId: e.target.value })}>
+                <option value="">None{draft.volunteerForm ? ' (use the form in the pop-up)' : ''}</option>
+                {(data.rsvpEvents || []).map((ev) => <option key={ev.id} value={ev.id}>{ev.name} · {ev.date}</option>)}
+              </select>
+              <span className="mt-1 block text-xs font-normal text-gray-500">
+                Choose an event with an RSVP page and “{draft.volunteerForm ? 'Register to volunteer' : 'RSVP now'}” opens it. Everyone then signs up there, and you see them in Events → Event RSVPs.
+              </span>
+            </label>
+          )}
         </div>
       </div>
       <Translations draft={draft} setDraft={setDraft} data={data} />
@@ -469,9 +489,15 @@ function Responses({ id, announcement, onClose }: { id: string; announcement: An
         </div>
         {error && <p role="alert" className="mt-3 text-sm text-red-600">{error}</p>}
         {!rows && !error && <div className="flex justify-center py-10 text-gray-400"><Loader2 className="animate-spin" /></div>}
+        {rows && announcement?.rsvp_event_id && (
+          <p className="mt-3 rounded-2xl bg-sky-50 px-4 py-3 text-sm text-sky-900">
+            Sign-ups for this announcement are on the event’s RSVP page.{' '}
+            <a className="font-bold underline" href={`#/events/cookout-rsvps?eventId=${encodeURIComponent(announcement.rsvp_event_id)}`}>Open Event RSVPs</a>
+          </p>
+        )}
         {rows && (
           <>
-            {announcement?.volunteer_form && (
+            {announcement?.volunteer_form && !announcement?.rsvp_event_id && (
               <div className="mt-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <h3 className="font-bold">{signups.length} volunteer{signups.length === 1 ? '' : 's'}</h3>

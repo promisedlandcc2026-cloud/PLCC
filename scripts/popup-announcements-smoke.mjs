@@ -80,6 +80,7 @@ function makeDb(seed) {
         is: (k, v) => { filters.push((r) => (get(r, k) ?? null) === v); return q; },
         lte: (k, v) => { filters.push((r) => get(r, k) <= v); return q; },
         gt: (k, v) => { filters.push((r) => get(r, k) > v); return q; },
+        gte: (k, v) => { filters.push((r) => get(r, k) >= v); return q; },
         maybeSingle: async () => { single = true; return run(); },
         single: async () => { single = true; return run(); },
         insert: (rows) => { write = { kind: 'insert', rows: Array.isArray(rows) ? rows : [rows] }; return q; },
@@ -103,6 +104,10 @@ const db = makeDb({
   department_members: [
     { department_id: ADMIN_DEPT, user_id: JOY, dept_role: 'HEAD' },
     { department_id: D1, user_id: FIONA, dept_role: 'HEAD' },
+  ],
+  events: [
+    { id: '33333333-3333-4333-8333-333333333333', name: 'PLCC CROSSOVER OVERNIGHT 2026 VOLUNTEER', date: '2099-12-31', rsvp_enabled: true, rsvp_close_at: '2099-12-31T19:00:00Z' },
+    { id: '44444444-4444-4444-8444-444444444444', name: 'Sunday service', date: '2099-12-31', rsvp_enabled: false, rsvp_close_at: null },
   ],
   popup_announcements: [],
   popup_announcement_responses: [],
@@ -164,5 +169,19 @@ assert.equal(manage.json.announcements.find((x) => x.id === id).counts.registere
 const fionaManage = await call('GET', { action: 'manage' }, null, FIONA);
 assert.deepEqual(fionaManage.json.departments.map((d) => d.name), ['Children'], 'heads choose only their department');
 assert.equal((await call('GET', { action: 'manage' }, null, MEMBER)).json.canPublish, false);
+
+// Linked to an RSVP event: "Register" opens the event's sign-up page.
+const RSVP_EV = '33333333-3333-4333-8333-333333333333';
+assert.equal((await call('POST', {}, { ...base, title: 'Linked to a non-RSVP event', rsvpEventId: '44444444-4444-4444-8444-444444444444' }, JOY)).status, 400, 'only RSVP events can be linked');
+const linked = await call('POST', {}, { ...base, title: 'Crossover volunteers (RSVP)', rsvpEventId: RSVP_EV }, JOY);
+assert.equal(linked.status, 200);
+seen = await call('GET', { platform: 'kalink' }, null, null);
+const lp = seen.json.popups.find((x) => x.title === 'Crossover volunteers (RSVP)');
+assert.match(lp.rsvpUrl, /\/#\/events\/33333333-3333-4333-8333-333333333333\/rsvp$/, 'pop-up links to the RSVP page');
+const mm = await call('GET', { action: 'manage' }, null, JOY);
+assert.deepEqual(mm.json.rsvpEvents.map((e) => e.name), ['PLCC CROSSOVER OVERNIGHT 2026 VOLUNTEER'], 'editor lists RSVP events');
+db.tables.events[0].rsvp_close_at = new Date(Date.now() - 1000).toISOString();
+seen = await call('GET', { platform: 'kalink' }, null, null);
+assert.equal(seen.json.popups.find((x) => x.title === 'Crossover volunteers (RSVP)').rsvpUrl, null, 'no link once the RSVP has closed');
 
 console.log('Pop-up announcements: church time, who sees what, who can publish, sign-ups, forwarding and the deadline passed.');
