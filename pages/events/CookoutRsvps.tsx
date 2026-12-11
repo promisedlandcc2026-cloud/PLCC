@@ -34,6 +34,7 @@ import AskAdminTitleLink from '../../components/common/AskAdminTitleLink';
 import { formatCurrency } from '../../utils/formatters';
 import { formatPhoneForDisplay } from '../../api/_utils/ugPhone.js';
 import { canaanOrigin } from '../../api/_utils/plccOrigins';
+import SendSignupToDepartments, { SEND_TO_ALL_DEPARTMENTS_ROLES } from '../../components/events/SendSignupToDepartments';
 type StaffRsvpEventOption = {
   id: string;
   name: string;
@@ -992,6 +993,9 @@ const CookoutRsvpsPage: React.FC = () => {
           </div>
 
           <div className="flex flex-wrap items-center gap-2 lg:justify-end shrink-0">
+            {eventId && SEND_TO_ALL_DEPARTMENTS_ROLES.has(String(userRole)) && !rsvpClosed && (
+              <SendSignupToDepartments eventId={eventId} eventName={eventCfg.name} eventDate={(eventCfg as any).date} />
+            )}
             {canManage && <button
               type="button"
               onClick={openAdd}

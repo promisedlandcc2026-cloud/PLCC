@@ -43,6 +43,7 @@ import {
 
 import { formatCurrency } from '../../utils/formatters';
 import PhoneInput from '../../components/common/PhoneInput';
+import { PARTY_MAX, cleanParty, type PartyPerson } from '../../lib/rsvpParty';
 /** Display serif (Fraunces, loaded in index.html) — matches Firstfruits's amounts. */
 const SERIF: React.CSSProperties = { fontFamily: "'Fraunces', Georgia, serif" };
 
@@ -252,6 +253,15 @@ const FellowshipCookoutRsvp: React.FC = () => {
   const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
   const [headcount, setHeadcount] = useState('1');
+  /** "Who else is coming?" — one row per extra person (simple sign-ups). */
+  const [party, setParty] = useState<PartyPerson[]>([]);
+  const partyNeeded = Math.max(0, Math.min(PARTY_MAX, (Math.floor(Number(headcount)) || 1) - 1));
+  useEffect(() => {
+    setParty((prev) => {
+      if (prev.length === partyNeeded) return prev;
+      return Array.from({ length: partyNeeded }, (_, i) => prev[i] || { name: '', kind: 'member' as const });
+    });
+  }, [partyNeeded]);
   const [adultsCount, setAdultsCount] = useState('1');
   const [childrenCount, setChildrenCount] = useState('0');
   const [guestsInvited, setGuestsInvited] = useState('0');
@@ -474,6 +484,11 @@ const FellowshipCookoutRsvp: React.FC = () => {
         return;
       }
       household = Math.floor(n);
+      const checked = cleanParty(party, household);
+      if (!checked.ok) {
+        setError((checked as { error: string }).error);
+        return;
+      }
     } else {
       if (kidsAttending) {
         if (askAllergies && !allergyAck) {
@@ -553,6 +568,7 @@ const FellowshipCookoutRsvp: React.FC = () => {
             // Card, bank, MTN, Airtel or Sendwave is chosen on Firstfruits.
             food_contribution_payment_method: null,
             allergies: askAllergies ? allergiesValue : null,
+            party_members: isSimple ? party.slice(0, partyNeeded) : undefined,
             tshirt_sizes: !isSimple && eventCfg.tshirtsEnabled ? tshirtSummary : null,
             food_allergy_acknowledged: kidsAttending && askAllergies ? true : false,
             food_allergy_signed_name: kidsAttending && askAllergies ? parentSignName.trim() : null,
@@ -767,6 +783,46 @@ const FellowshipCookoutRsvp: React.FC = () => {
                       />
                     </div>
                     <p className="text-xs text-gray-500">Include everyone in your party.</p>
+                    {partyNeeded > 0 && (
+                      <div className="mt-2 space-y-3 rounded-2xl border border-[#1d372c]/10 bg-[#FBFBF9] p-4">
+                        <div>
+                          <p className="text-sm font-bold text-[#0d1a14]">
+                            Who else is coming? <span className="text-burgundy">*</span>
+                          </p>
+                          <p className="text-xs text-gray-500 mt-0.5">Add each person’s name and whether they’re a church member or a visitor.</p>
+                        </div>
+                        {party.map((p, i) => (
+                          <div key={i} className="space-y-2 rounded-xl border border-gray-200 bg-white p-3">
+                            <label className="block text-xs font-bold text-gray-500" htmlFor={`party-${i}`}>Person {i + 2}</label>
+                            <input
+                              id={`party-${i}`}
+                              required
+                              minLength={2}
+                              maxLength={80}
+                              autoComplete="off"
+                              value={p.name}
+                              placeholder="Full name"
+                              onChange={(e) => setParty((list) => list.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)))}
+                              className="w-full min-h-[48px] px-4 rounded-xl border-2 border-gray-200 bg-white text-base font-medium outline-none focus:border-burgundy transition-colors"
+                            />
+                            <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label={`Person ${i + 2} is`}>
+                              {(['member', 'visitor'] as const).map((k) => (
+                                <button
+                                  key={k}
+                                  type="button"
+                                  role="radio"
+                                  aria-checked={p.kind === k}
+                                  onClick={() => setParty((list) => list.map((x, j) => (j === i ? { ...x, kind: k } : x)))}
+                                  className={`min-h-[44px] rounded-xl border-2 text-sm font-bold transition-colors ${p.kind === k ? 'border-[#1d372c] bg-[#1d372c] text-white' : 'border-gray-200 bg-white text-gray-700'}`}
+                                >
+                                  {k === 'member' ? 'Member' : 'Visitor'}
+                                </button>
+                              ))}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
                   </div>
                 ) : (
                 <div className="rounded-2xl border border-[#1d372c]/10 bg-white p-5 sm:p-6 space-y-5 shadow-[inset_0_1px_0_rgba(255,255,255,0.8)]">

@@ -16,6 +16,7 @@ import {
   DEFAULT_FELLOWSHIP_EVENT_ID,
   THANKSGIVING_2026_EVENT_ID,
 } from '../api/_utils/fellowshipEventConfig.ts';
+import { cleanParty, partyNote } from '../lib/rsvpParty';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const read = (rel: string) => readFileSync(join(root, rel), 'utf8');
@@ -104,6 +105,18 @@ assert(noAllergyMeal?.askAllergies === false && noAllergyMeal?.requireAllergyCon
 const rsvpPage = readFileSync(join(root, 'pages/events/FellowshipCookoutRsvp.tsx'), 'utf8');
 assert(!rsvpPage.includes('awc-connect-logo.png'), 'L: RSVP page shows one logo');
 assert(/askAllergies && !allergiesValue/.test(rsvpPage), 'L: allergies only required when the event asks');
+// Dec 11 2026: more than one coming → the others' names (church member or visitor) are required.
+{
+  assert(cleanParty([], 1).ok === true, 'P: just me → no names needed');
+  assert(cleanParty([], 3).ok === false, 'P: 3 coming → 2 names required');
+  assert(cleanParty([{ name: 'Mary N', kind: 'member' }, { name: 'J', kind: 'visitor' }], 3).ok === false, 'P: names must be real');
+  const ok = cleanParty([{ name: 'Mary N', kind: 'member' }, { name: 'John K', kind: 'visitor' }, { name: 'Extra', kind: 'member' }], 3);
+  assert(ok.ok === true && (ok as any).value.length === 2, 'P: only as many as the headcount');
+  assert(partyNote((ok as any).value) === 'Also coming: Mary N (church member); John K (visitor)', 'P: readable note');
+  const core = readFileSync(join(root, 'api/_utils/core.ts'), 'utf8');
+  assert(/cleanParty\(body\.party_members/.test(core), 'P: server checks the names');
+  assert(/Who else is coming\?/.test(rsvpPage), 'P: sign-up page asks who else is coming');
+}
 
 const fellowship = runtimeConfigFromDbEvent({
   id: 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee',

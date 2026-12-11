@@ -1804,10 +1804,8 @@ const handleEvents = async (req: any, res: any) => {
                 const phone = String(body.phone || '').trim();
                 const email = String(body.email || '').trim() || null;
                 const allergies = String(body.allergies || '').trim() || null;
-                const notes =
-                    [String(body.notes || '').trim(), staffAdd ? `Added in PLCC Canaan by ${staffAddedBy}` : '']
-                        .filter(Boolean)
-                        .join(' | ') || null;
+                // Built after the headcount checks ("Also coming: …" goes first).
+                const notesParts: string[] = [String(body.notes || '').trim(), staffAdd ? `Added in PLCC Canaan by ${staffAddedBy}` : ''];
                 const foodBringing = String(body.food_bringing ?? body.foodBringing ?? '').trim() || null;
                 const tshirtSizes = String(body.tshirt_sizes ?? body.tshirtSizes ?? '').trim() || null;
 
@@ -1838,6 +1836,14 @@ const handleEvents = async (req: any, res: any) => {
                             ok: false,
                             error: 'Please enter how many people are coming (at least 1)',
                         });
+                    }
+                    // More than one coming: the others' names (church member or visitor) are required.
+                    if (!staffAdd) {
+                        const { cleanParty, partyNote } = await import('../../lib/rsvpParty.js');
+                        const party = cleanParty(body.party_members ?? body.partyMembers, householdSize);
+                        if (!party.ok) return res.status(400).json({ ok: false, error: (party as { error: string }).error });
+                        const line = partyNote((party as { value: any[] }).value);
+                        if (line) notesParts.unshift(line);
                     }
                     childrenCount = 0;
                     guestsInvited = 0;
@@ -1976,6 +1982,7 @@ const handleEvents = async (req: any, res: any) => {
                 const signedName = (allergySignedName || injurySignedName || '').trim() || null;
                 const signedAt = kids ? new Date().toISOString() : null;
 
+                const notes = notesParts.map((x) => String(x || '').trim()).filter(Boolean).join(' | ').slice(0, 4000) || null;
                 const row: Record<string, any> = {
                     event_id: eventId,
                     name,
