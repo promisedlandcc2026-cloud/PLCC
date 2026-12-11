@@ -184,4 +184,20 @@ db.tables.events[0].rsvp_close_at = new Date(Date.now() - 1000).toISOString();
 seen = await call('GET', { platform: 'kalink' }, null, null);
 assert.equal(seen.json.popups.find((x) => x.title === 'Crossover volunteers (RSVP)').rsvpUrl, null, 'no link once the RSVP has closed');
 
+// Main button: chosen words, or any link (a link replaces the RSVP page / form).
+const words = await call('POST', {}, { ...base, title: 'Sign-up words', rsvpEventId: RSVP_EV, buttonLabel: 'Sign up' }, JOY);
+assert.equal(words.status, 200);
+const viaLink = await call('POST', {}, { ...base, title: 'Opens a link', linkUrl: 'www.plccone.org/give', buttonLabel: 'Give now', rsvpEventId: RSVP_EV }, JOY);
+assert.equal(viaLink.status, 200);
+db.tables.events[0].rsvp_close_at = new Date(Date.now() + 86400_000).toISOString();
+seen = await call('GET', { platform: 'tribes' }, null, null);
+const w = seen.json.popups.find((x) => x.title === 'Sign-up words');
+assert.equal(w.buttonLabel, 'Sign up', 'button words served');
+assert.match(w.rsvpUrl || '', /\/rsvp$/);
+const l = seen.json.popups.find((x) => x.title === 'Opens a link');
+assert.equal(l.linkUrl, 'https://www.plccone.org/give', 'link cleaned and served');
+assert.equal(l.rsvpUrl, null, 'a link replaces the RSVP page');
+assert.equal(l.volunteerForm, false);
+assert.equal((await call('POST', {}, { ...base, title: 'Bad link', linkUrl: 'javascript:alert(1)' }, JOY)).status, 400, 'unsafe links refused');
+
 console.log('Pop-up announcements: church time, who sees what, who can publish, sign-ups, forwarding and the deadline passed.');

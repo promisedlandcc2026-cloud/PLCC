@@ -39,7 +39,9 @@ const BASE_COLS = 'id, title, body, signature, audience_department_id, platforms
  * Columns added by later updates: translations (Luganda / Kiswahili) and rsvp_event_id (link to an
  * RSVP event). Until the SQL for one has run, read and write without it.
  */
-const optionalCols: Record<'translations' | 'rsvp_event_id', boolean> = { translations: true, rsvp_event_id: true };
+const optionalCols: Record<'translations' | 'rsvp_event_id' | 'button_label' | 'link_url', boolean> = {
+  translations: true, rsvp_event_id: true, button_label: true, link_url: true,
+};
 let hasTranslationsColumn = true;
 const cols = () => [BASE_COLS, ...Object.entries(optionalCols).filter(([, on]) => on).map(([c]) => c)].join(', ');
 /** If an error is about a missing optional column, turn it off and say so. */
@@ -192,6 +194,8 @@ function toRow(input: PopupInput) {
     volunteer_form: input.volunteerForm,
     ...(optionalCols.translations ? { translations: input.translations } : {}),
     ...(optionalCols.rsvp_event_id ? { rsvp_event_id: input.rsvpEventId } : {}),
+    ...(optionalCols.button_label ? { button_label: input.buttonLabel || null } : {}),
+    ...(optionalCols.link_url ? { link_url: input.linkUrl } : {}),
   };
 }
 
@@ -288,6 +292,8 @@ export async function handlePopupAnnouncements(req: any, res: any) {
           endsLabel: formatChurchTime(p.ends_at),
           translations: cleanTranslations(p.translations),
           rsvpUrl: rsvpLinks.get(String(p.rsvp_event_id || '')) || null,
+          linkUrl: p.link_url || null,
+          buttonLabel: p.button_label || '',
         })),
       });
     }
@@ -374,6 +380,7 @@ export async function handlePopupAnnouncements(req: any, res: any) {
         canPublish: canChurchWide || myDepartments.length > 0,
         canTranslate: hasTranslationsColumn,
         canLinkRsvp: optionalCols.rsvp_event_id,
+        canChooseButton: optionalCols.button_label && optionalCols.link_url,
         rsvpEvents,
         canAutoTranslate: hasTranslationsColumn && Boolean(translateKey()),
         departments: myDepartments,

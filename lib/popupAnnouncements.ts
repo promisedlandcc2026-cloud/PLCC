@@ -1,3 +1,4 @@
+import { cleanAnnouncementLink } from './announcementLink.js';
 /**
  * Pop-up announcements (Dec 11 2026).
  *
@@ -53,6 +54,10 @@ export type PopupInput = {
   translations: PopupTranslations;
   /** Dec 11 2026: send people to this event's RSVP page instead of the pop-up's own form. */
   rsvpEventId: string | null;
+  /** Words on the main button ("Sign up", "Register", …); '' = the usual wording. */
+  buttonLabel: string;
+  /** A link the main button opens instead (website, form, WhatsApp, …). */
+  linkUrl: string | null;
 };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -110,13 +115,19 @@ export function cleanPopupInput(body: any, now: number = Date.now()): { ok: true
   if (Date.parse(endsAt) <= Date.parse(startsAt)) return { ok: false, error: 'The end time must be after the start time.' };
   if (Date.parse(endsAt) <= now) return { ok: false, error: 'The end time has already passed.' };
   if (Date.parse(endsAt) - Date.parse(startsAt) > 120 * 86400_000) return { ok: false, error: 'An announcement can run for up to 120 days.' };
+  const link = cleanAnnouncementLink(body?.linkUrl, '');
+  if (!link.ok) return { ok: false, error: (link as { error: string }).error };
+  const linkUrl = (link as { value: { url: string } | null }).value?.url || null;
   return {
     ok: true,
     value: {
       title, body: text, signature, audience, platforms, startsAt, endsAt,
-      mustAnswer: body?.mustAnswer !== false, volunteerForm: body?.volunteerForm === true,
+      mustAnswer: body?.mustAnswer !== false, volunteerForm: body?.volunteerForm === true && !linkUrl,
       translations: cleanTranslations(body?.translations),
-      rsvpEventId: UUID.test(String(body?.rsvpEventId || '')) ? String(body.rsvpEventId) : null,
+      // One action per pop-up: a link, an RSVP page, or the volunteer form.
+      rsvpEventId: !linkUrl && UUID.test(String(body?.rsvpEventId || '')) ? String(body.rsvpEventId) : null,
+      buttonLabel: clip(body?.buttonLabel, 40),
+      linkUrl,
     },
   };
 }

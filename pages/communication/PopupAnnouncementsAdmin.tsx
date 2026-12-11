@@ -17,6 +17,7 @@ import {
   type PopupPlatform,
   type PopupTranslations,
 } from '../../lib/popupAnnouncements';
+import { EVENT_BUTTON_LABELS, LINK_BUTTON_LABELS } from '../../components/common/AnnouncementLinks';
 
 const API = '/api/vault?resource=popups';
 
@@ -33,6 +34,8 @@ type Announcement = {
   volunteer_form: boolean;
   translations?: PopupTranslations | null;
   rsvp_event_id?: string | null;
+  button_label?: string | null;
+  link_url?: string | null;
   ended_at: string | null;
   live: boolean;
   audienceName: string;
@@ -48,6 +51,7 @@ type Manage = {
   canTranslate?: boolean;
   canAutoTranslate?: boolean;
   canLinkRsvp?: boolean;
+  canChooseButton?: boolean;
   rsvpEvents?: { id: string; name: string; date: string }[];
   departments: { id: string; name: string }[];
   announcements: Announcement[];
@@ -84,7 +88,16 @@ type Draft = {
   translations: { lg: { title: string; body: string; signature: string }; sw: { title: string; body: string; signature: string } };
   /** '' = none; otherwise "Register" opens this event's RSVP page. */
   rsvpEventId: string;
+  /** Main button: just "I've read this", the volunteer form, an RSVP / sign-up page, or a link. */
+  buttonKind: ButtonKind;
+  buttonLabel: string;
+  linkUrl: string;
 };
+
+type ButtonKind = 'read' | 'form' | 'rsvp' | 'link';
+const FORM_LABELS = ['Register to volunteer', 'Sign up', 'Volunteer', 'Register'];
+const RSVP_LABELS = ['Register to volunteer', ...EVENT_BUTTON_LABELS];
+const DEFAULT_LABEL: Record<ButtonKind, string> = { read: '', form: 'Register to volunteer', rsvp: 'RSVP now', link: 'Learn more' };
 
 const emptyText = () => ({ title: '', body: '', signature: '' });
 
@@ -106,6 +119,9 @@ function blankDraft(m: Manage | null): Draft {
     volunteerForm: false,
     translations: { lg: emptyText(), sw: emptyText() },
     rsvpEventId: '',
+    buttonKind: 'read',
+    buttonLabel: '',
+    linkUrl: '',
   };
 }
 
@@ -130,6 +146,9 @@ function draftFrom(a: Announcement): Draft {
       sw: { ...emptyText(), ...(a.translations?.sw || {}) },
     },
     rsvpEventId: a.rsvp_event_id || '',
+    buttonKind: a.link_url ? 'link' : a.rsvp_event_id ? 'rsvp' : a.volunteer_form ? 'form' : 'read',
+    buttonLabel: a.button_label || (a.rsvp_event_id && a.volunteer_form ? 'Register to volunteer' : ''),
+    linkUrl: a.link_url || '',
   };
 }
 
@@ -170,6 +189,8 @@ export default function PopupAnnouncementsAdmin() {
 
   const save = async () => {
     if (!draft) return;
+    if (draft.buttonKind === 'rsvp' && !draft.rsvpEventId) return setError('Choose the event whose RSVP / sign-up page the button opens.');
+    if (draft.buttonKind === 'link' && !draft.linkUrl.trim()) return setError('Paste the link the button opens.');
     const startsAt = churchTimeToIso(draft.startDate, draft.startTime);
     const endsAt = churchTimeToIso(draft.endDate, draft.endTime);
     if (!startsAt || !endsAt) return setError('Choose a start and end date and time.');
@@ -189,9 +210,12 @@ export default function PopupAnnouncementsAdmin() {
           startsAt,
           endsAt,
           mustAnswer: draft.mustAnswer,
-          volunteerForm: draft.volunteerForm,
+          // One main action; "volunteer" wording on an RSVP page keeps the volunteer look.
+          volunteerForm: draft.buttonKind === 'form' || (draft.buttonKind === 'rsvp' && /volunteer/i.test(draft.buttonLabel)),
           translations: draft.translations,
-          rsvpEventId: draft.rsvpEventId || null,
+          rsvpEventId: draft.buttonKind === 'rsvp' ? draft.rsvpEventId || null : null,
+          linkUrl: draft.buttonKind === 'link' ? draft.linkUrl : '',
+          buttonLabel: draft.buttonKind === 'read' ? '' : draft.buttonLabel,
         }),
       });
       setFlash(draft.id ? 'Announcement updated' : 'Announcement published');
@@ -260,6 +284,8 @@ export default function PopupAnnouncementsAdmin() {
                     <span className="rounded-full bg-[#F1EADB] px-2.5 py-1 text-[11px] font-bold">{a.audienceName}</span>
                     {a.volunteer_form && <span className="rounded-full bg-[#1d372c] px-2.5 py-1 text-[11px] font-bold text-white">Volunteer sign-up</span>}
                     {a.rsvp_event_id && <span className="rounded-full bg-sky-100 px-2.5 py-1 text-[11px] font-bold text-sky-900">Opens RSVP: {data.rsvpEvents?.find((e) => e.id === a.rsvp_event_id)?.name || 'event'}</span>}
+                    {a.link_url && <span className="rounded-full bg-sky-100 px-2.5 py-1 text-[11px] font-bold text-sky-900">Opens a link</span>}
+                    {a.button_label && <span className="rounded-full bg-[#F1EADB] px-2.5 py-1 text-[11px] font-bold">Button: {a.button_label}</span>}
                     {a.must_answer && <span className="rounded-full bg-amber-100 px-2.5 py-1 text-[11px] font-bold text-amber-900">Must answer</span>}
                     <span className="rounded-full bg-[#F1EADB] px-2.5 py-1 text-[11px] font-bold">{['English', ...(a.translations?.lg ? ['Luganda'] : []), ...(a.translations?.sw ? ['Kiswahili'] : [])].join(' · ')}</span>
                   </div>
@@ -367,21 +393,7 @@ function Editor({ draft, setDraft, data, busy, onSave, onCancel }: {
             <input type="checkbox" className="mt-1 h-5 w-5" checked={draft.mustAnswer} onChange={(e) => set({ mustAnswer: e.target.checked })} />
             <span><b className="block text-sm">People must answer</b><span className="text-sm text-gray-500">No close button: they tap “I’ve read this” (or register / not this time) before continuing.</span></span>
           </label>
-          <label className="flex items-start gap-3 rounded-2xl border border-gray-200 bg-white p-3">
-            <input type="checkbox" className="mt-1 h-5 w-5" checked={draft.volunteerForm} onChange={(e) => set({ volunteerForm: e.target.checked })} />
-            <span><b className="block text-sm">Include a volunteer sign-up</b><span className="text-sm text-gray-500">Adds a “Register to volunteer” button. Without an RSVP page below, it opens a form here (name, phone, email, departments, availability); sign-ups go to you and Church Administration and stop at the end time.</span></span>
-          </label>
-          {data.canLinkRsvp !== false && (
-            <label className="block text-sm font-bold">Sign-up page <span className="font-normal text-gray-500">(optional)</span>
-              <select className={input} value={draft.rsvpEventId} onChange={(e) => set({ rsvpEventId: e.target.value })}>
-                <option value="">None{draft.volunteerForm ? ' (use the form in the pop-up)' : ''}</option>
-                {(data.rsvpEvents || []).map((ev) => <option key={ev.id} value={ev.id}>{ev.name} · {ev.date}</option>)}
-              </select>
-              <span className="mt-1 block text-xs font-normal text-gray-500">
-                Choose an event with an RSVP page and “{draft.volunteerForm ? 'Register to volunteer' : 'RSVP now'}” opens it. Everyone then signs up there, and you see them in Events → Event RSVPs.
-              </span>
-            </label>
-          )}
+          <MainButton draft={draft} set={set} data={data} input={input} />
         </div>
       </div>
       <Translations draft={draft} setDraft={setDraft} data={data} />
@@ -392,6 +404,67 @@ function Editor({ draft, setDraft, data, busy, onSave, onCancel }: {
         <button type="button" onClick={onCancel} className="min-h-[48px] rounded-2xl border border-gray-200 px-5 font-bold">Cancel</button>
       </div>
     </section>
+  );
+}
+
+/** Main button: "I've read this", the volunteer form, an RSVP / sign-up page, or any link — and its words. */
+function MainButton({ draft, set, data, input }: { draft: Draft; set: (p: Partial<Draft>) => void; data: Manage; input: string }) {
+  const kinds: [ButtonKind, string][] = [
+    ['read', '“I’ve read this”'],
+    ['form', 'Volunteer form'],
+    ...(data.canLinkRsvp !== false ? ([['rsvp', 'RSVP / Sign-up page']] as [ButtonKind, string][]) : []),
+    ...(data.canChooseButton ? ([['link', 'Link']] as [ButtonKind, string][]) : []),
+  ];
+  const labels = draft.buttonKind === 'form' ? FORM_LABELS : draft.buttonKind === 'rsvp' ? RSVP_LABELS : LINK_BUTTON_LABELS;
+  const pick = (kind: ButtonKind) =>
+    set({ buttonKind: kind, buttonLabel: kind === 'read' ? '' : (kind === 'form' ? FORM_LABELS : kind === 'rsvp' ? RSVP_LABELS : LINK_BUTTON_LABELS).includes(draft.buttonLabel) ? draft.buttonLabel : DEFAULT_LABEL[kind] });
+  return (
+    <fieldset className="rounded-2xl border border-gray-200 bg-white p-3">
+      <legend className="px-1 text-sm font-bold">Main button</legend>
+      <div className="grid grid-cols-2 gap-1.5" role="radiogroup" aria-label="Main button">
+        {kinds.map(([k, label]) => (
+          <button key={k} type="button" role="radio" aria-checked={draft.buttonKind === k} onClick={() => pick(k)}
+            className={`min-h-[42px] rounded-xl border px-2 text-sm font-bold ${draft.buttonKind === k ? 'border-[#1d372c] bg-[#1d372c] text-white' : 'border-gray-200 text-gray-700'}`}>
+            {label}
+          </button>
+        ))}
+      </div>
+      {draft.buttonKind === 'read' && <p className="mt-2 text-xs text-gray-500">People tap “I’ve read this” to close it.</p>}
+      {draft.buttonKind === 'form' && <p className="mt-2 text-xs text-gray-500">Opens a form here: name, phone, email, departments, availability. Sign-ups go to you and Church Administration and stop at the end time.</p>}
+      {draft.buttonKind === 'rsvp' && (
+        <label className="mt-2 block text-sm font-bold">Event
+          <select className={input} value={draft.rsvpEventId} onChange={(e) => set({ rsvpEventId: e.target.value })}>
+            <option value="">Choose an event…</option>
+            {(data.rsvpEvents || []).map((ev) => <option key={ev.id} value={ev.id}>{ev.name} · {ev.date}</option>)}
+          </select>
+          <span className="mt-1 block text-xs font-normal text-gray-500">The button opens the event’s RSVP / sign-up page; everyone signs up there (Events → Event RSVPs).</span>
+        </label>
+      )}
+      {draft.buttonKind === 'link' && (
+        <label className="mt-2 block text-sm font-bold">Link
+          <input className={input} inputMode="url" placeholder="https://…" value={draft.linkUrl} onChange={(e) => set({ linkUrl: e.target.value })} />
+        </label>
+      )}
+      {draft.buttonKind !== 'read' && (
+        <div className="mt-3">
+          <p className="text-sm font-bold">Button says</p>
+          <div className="mt-1 flex flex-wrap gap-1.5" role="radiogroup" aria-label="Button words">
+            {labels.map((l) => (
+              <button key={l} type="button" role="radio" aria-checked={draft.buttonLabel === l} onClick={() => set({ buttonLabel: l })}
+                className={`min-h-[38px] rounded-full border px-3 text-sm font-bold ${draft.buttonLabel === l ? 'border-[#1d372c] bg-[#1d372c] text-white' : 'border-gray-200 text-gray-700'}`}>
+                {l}
+              </button>
+            ))}
+          </div>
+          {data.canChooseButton ? (
+            <input className={input} maxLength={40} placeholder="Or type your own" value={labels.includes(draft.buttonLabel) ? '' : draft.buttonLabel} onChange={(e) => set({ buttonLabel: e.target.value })} />
+          ) : (
+            <p className="mt-1 text-xs text-amber-800">Choosing the words needs a one-time database update (popup_announcements.sql).</p>
+          )}
+          <p className="mt-1 text-xs text-gray-500">Ready-made words also show in Luganda and Kiswahili.</p>
+        </div>
+      )}
+    </fieldset>
   );
 }
 

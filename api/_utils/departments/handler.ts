@@ -2,6 +2,18 @@ import { isDepartmentKaLinkRoom, isMinistryOversightRole, slugifyChannelName } f
 import { canaanOrigin } from '../plccOrigins.js';
 import { RSVP_LINK_LABEL, cleanAnnouncementLink, rsvpLinkFor } from '../../../lib/announcementLink.js';
 
+/**
+ * Dec 11 2026: church leadership (and the Administration department) may send one announcement
+ * to every department at once — e.g. a sign-up for the Crossover.
+ */
+const ALL_DEPT_ROLES = new Set(['SUPER_ADMIN', 'ADMIN', 'PASTOR', 'APOSTLE', 'ADMIN_STAFF', 'SECRETARY', 'ASST_SECRETARY', 'FIRST_LADY']);
+async function mayPostToAllDepartments(admin: any, me: string, role: string | null | undefined): Promise<boolean> {
+  if (ALL_DEPT_ROLES.has(String(role || '').toUpperCase())) return true;
+  const { data } = await admin.from('department_members').select('department_id, departments!inner(slug)')
+    .eq('user_id', me).eq('departments.slug', 'administration').limit(1);
+  return Boolean(data && data.length);
+}
+
 /** Events with an RSVP page from two days ago onward (for announcement buttons). */
 async function upcomingRsvpEvents(admin: any): Promise<{ id: string; name: string; date: string }[]> {
   const since = new Date(Date.now() - 2 * 86400_000).toISOString().slice(0, 10);
@@ -362,7 +374,8 @@ async function handleGet(req: any, res: any, admin: any, me: string, church: Ret
     canInviteToKaLink,
     canCreateKaLinkRoom,
     // Dec 11: events with an RSVP page, for the "RSVP now" button on announcements.
-    rsvpEvents: perms['communication.post'] && d.is_active !== false ? await upcomingRsvpEvents(admin) : [],
+    canPostAllDepartments: d.is_active !== false && (await mayPostToAllDepartments(admin, me, role)),
+    rsvpEvents: d.is_active !== false && (perms['communication.post'] || (await mayPostToAllDepartments(admin, me, role))) ? await upcomingRsvpEvents(admin) : [],
     kaLinkRoom,
     kaLink,
     me: { ...church, isFinanceOfficer: financeOfficer },
@@ -769,7 +782,12 @@ async function handlePost(req: any, res: any, admin: any, me: string, church: Re
 
   // ---- Phase 2: announcements ----
   if (action === 'announcement_post') {
-    if (!perms['communication.post']) return res.status(403).json({ ok: false, error: 'You cannot post announcements in this department.' });
+    // Dec 11: every department at once (everyone, or every department's leaders).
+    const everyDept = body.audience === 'all_departments' || body.audience === 'all_leaders';
+    if (everyDept && !(await mayPostToAllDepartments(admin, me, role))) {
+      return res.status(403).json({ ok: false, error: 'Only church leadership or the Administration department can send to every department.' });
+    }
+    if (!everyDept && !perms['communication.post']) return res.status(403).json({ ok: false, error: 'You cannot post announcements in this department.' });
     const isPublic = body.audience === 'public';
     const leadersOnly = body.audience === 'leaders';
     if (isPublic && myRole !== 'HEAD' && !church.isFullRights) {
@@ -796,6 +814,32 @@ async function handlePost(req: any, res: any, admin: any, me: string, church: Re
       ...(button ? { link_url: button.url, link_label: button.label } : {}),
       ...(leadersOnly ? { audience: 'leaders' } : {}),
     };
+    if (everyDept) {
+      const leaders = body.audience === 'all_leaders';
+      const { data: depts, error: dErr } = await admin.from('departments').select('id, name').eq('is_active', true);
+      if (dErr) throw dErr;
+      const rows = (depts || []).map((dd: any) => ({
+        department_id: dd.id, title: v.title, body: v.body, pinned: v.pinned, created_by: me,
+        ...(button ? { link_url: button.url, link_label: button.label } : {}),
+        ...(leaders ? { audience: 'leaders' } : {}),
+      }));
+      const { data: made, error: mErr } = await admin.from('department_announcements').insert(rows).select('id, department_id');
+      if (mErr) {
+        if (['42703', 'PGRST204'].includes(mErr.code) && /audience|link_(url|label)/.test(mErr.message)) {
+          return res.status(503).json({ ok: false, setupNeeded: true, error: 'This needs a one-time database update (announcement_links.sql and department_announcement_audience.sql).' });
+        }
+        throw mErr;
+      }
+      // One bell per person, pointing at their own department's Announcements.
+      const notified = new Set<string>([me]);
+      for (const m of made || []) {
+        const ids = (await deptMemberIds(admin, m.department_id, leaders ? [...LEADER_ROLES] : undefined)).filter((u) => !notified.has(u));
+        ids.forEach((u) => notified.add(u));
+        if (ids.length) await notifyMany(admin, ids, me, { title: v.title, body: v.body.slice(0, 160), link: `/departments/${m.department_id}?tab=communication`, sourceId: m.id });
+      }
+      await audit(admin, id, me, 'announcement.posted', { title: v.title, audience: body.audience, departments: (made || []).length });
+      return res.status(200).json({ ok: true, departments: (made || []).length, people: notified.size - 1 });
+    }
     let { data: created, error } = await admin.from('department_announcements').insert(row).select('id').single();
     if (error && leadersOnly && ['42703', 'PGRST204'].includes(error.code) && /audience/.test(error.message)) {
       return res.status(503).json({ ok: false, setupNeeded: true, error: 'Leaders-only announcements need a one-time database update (supabase/migrations/department_announcement_audience.sql).' });

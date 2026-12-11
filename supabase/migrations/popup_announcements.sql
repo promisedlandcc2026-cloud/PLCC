@@ -37,3 +37,6 @@ ALTER TABLE public.popup_announcements ADD COLUMN IF NOT EXISTS translations jso
 
 -- Dec 11 2026: link a pop-up to an RSVP event ("Register" opens that event's sign-up page).
 ALTER TABLE public.popup_announcements ADD COLUMN IF NOT EXISTS rsvp_event_id uuid REFERENCES public.events(id) ON DELETE SET NULL;
+
+-- Dec 11 2026: choose the button's words, or make it open any link.
+ALTER TABLE public.popup_announcements ADD COLUMN IF NOT EXISTS button_label text, ADD COLUMN IF NOT EXISTS link_url text;

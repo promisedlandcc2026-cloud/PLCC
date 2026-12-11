@@ -1,36 +1,46 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Bell, Church, Megaphone, Pin, PinOff, Send, ShieldCheck, Trash2, Users } from 'lucide-react';
+import { Bell, Building2, Church, Megaphone, Pin, PinOff, Send, ShieldCheck, Trash2, Users } from 'lucide-react';
 import { fmtDay, fmtTime, type DepartmentDetail } from '../../lib/departments';
 import { Notice } from './Activities';
 import { EmptyState, NoteCard, SectionHeading, StatTile, TabLayout, useDeptNav } from './TabKit';
 import { AnnouncementButtonPicker, AnnouncementLinkButton, LinkifiedText, NO_BUTTON, buttonFields, type ButtonChoice } from '../../components/common/AnnouncementLinks';
 
 /** Department announcements (Phase 2, Nov 25 2026). Everyone in the department is notified. */
-type Audience = 'department' | 'leaders' | 'public';
+type Audience = 'department' | 'leaders' | 'public' | 'all_departments' | 'all_leaders';
 const LEADER_ROLES = ['HEAD', 'ASSISTANT_HEAD', 'SECRETARY', 'TREASURER'];
 const AUDIENCE_TAG: Record<Audience, { text: string; cls: string }> = {
   department: { text: 'Department team', cls: 'text-gray-500' },
   leaders: { text: 'Leaders only', cls: 'text-[#8a5a12]' },
   public: { text: 'Whole church · Canaan and Tribes', cls: 'text-emerald-700' },
+  all_departments: { text: 'Every department', cls: 'text-gray-500' },
+  all_leaders: { text: 'Leaders of every department', cls: 'text-[#8a5a12]' },
 };
 
 /** "Who gets to see this?" — three clear choices with how many people each reaches. */
-function WhoSees({ value, onChange, deptName, memberCount, leaderCount, mayPublish, color }: {
-  value: Audience; onChange: (a: Audience) => void; deptName: string; memberCount: number; leaderCount: number | null; mayPublish: boolean; color: string;
+function WhoSees({ value, onChange, deptName, memberCount, leaderCount, mayPublish, mayAllDepts, mayPostHere = true, color }: {
+  value: Audience; onChange: (a: Audience) => void; deptName: string; memberCount: number; leaderCount: number | null; mayPublish: boolean; mayAllDepts: boolean;
+  /** Can post in this department (leadership outside it may only send to every department). */
+  mayPostHere?: boolean; color: string;
 }) {
   const options: { key: Audience; icon: React.ReactNode; title: string; text: string; disabled?: boolean }[] = [
-    { key: 'department', icon: <Users size={18} />, title: `Everyone in ${deptName}`, text: `${memberCount} ${memberCount === 1 ? 'person' : 'people'} · rings their bell in Canaan` },
-    { key: 'leaders', icon: <ShieldCheck size={18} />, title: 'Leaders only', text: `Head, Assistant Head, Secretary and Treasurer${leaderCount != null ? ` · ${leaderCount} ${leaderCount === 1 ? 'person' : 'people'}` : ''}` },
+    { key: 'department', icon: <Users size={18} />, title: `Everyone in ${deptName}`, text: `${memberCount} ${memberCount === 1 ? 'person' : 'people'} · rings their bell in Canaan`, disabled: !mayPostHere },
+    { key: 'leaders', icon: <ShieldCheck size={18} />, title: 'Leaders only', text: `Head, Assistant Head, Secretary and Treasurer${leaderCount != null ? ` · ${leaderCount} ${leaderCount === 1 ? 'person' : 'people'}` : ''}`, disabled: !mayPostHere },
     {
       key: 'public', icon: <Church size={18} />, title: 'The whole church',
       text: mayPublish ? 'Shows on Canaan and Tribes Announcements for every member' : 'Only the department Head can post to the whole church',
-      disabled: !mayPublish,
+      disabled: !mayPublish || !mayPostHere,
     },
+    ...(mayAllDepts
+      ? [
+          { key: 'all_departments' as Audience, icon: <Building2 size={18} />, title: 'Every department', text: 'Posts in every department’s Announcements and rings every member’s bell' },
+          { key: 'all_leaders' as Audience, icon: <ShieldCheck size={18} />, title: 'Leaders of every department', text: 'Heads, Assistant Heads, Secretaries and Treasurers of all departments' },
+        ]
+      : []),
   ];
   return (
     <fieldset className="mt-3">
       <legend className="mb-1.5 text-sm font-bold text-gray-600">Who gets to see this?</legend>
-      <div className="grid gap-2 sm:grid-cols-3" role="radiogroup">
+      <div className={`grid gap-2 ${options.length > 3 ? 'sm:grid-cols-2 lg:grid-cols-3' : 'sm:grid-cols-3'}`} role="radiogroup">
         {options.map((o) => {
           const on = value === o.key;
           return (
@@ -63,7 +73,7 @@ export default function Announcements({ data, onSave }: { data: DepartmentDetail
   const [title, setTitle] = useState('');
   const [body, setBody] = useState('');
   const [pinned, setPinned] = useState(false);
-  const [audience, setAudience] = useState<Audience>('department');
+  const [audience, setAudience] = useState<Audience>(data.can['communication.post'] ? 'department' : 'all_departments');
   const [button, setButton] = useState<ButtonChoice>(NO_BUTTON);
   const [busy, setBusy] = useState('');
   const [err, setErr] = useState('');
@@ -120,18 +130,20 @@ export default function Announcements({ data, onSave }: { data: DepartmentDetail
         </>
       }
     >
-      {can['communication.post'] && d.isActive ? (
+      {(can['communication.post'] || data.canPostAllDepartments) && d.isActive ? (
         <form
           onSubmit={async (e) => {
             e.preventDefault();
             const selectedAudience: Audience = audience === 'public' && !mayPublish ? 'department' : audience;
             if (button.kind === 'rsvp' && !button.rsvpEventId) { setErr('Choose the event for the RSVP button, or pick No button.'); return; }
             if (button.kind === 'link' && !button.linkUrl.trim()) { setErr('Paste the link for the button, or pick No button.'); return; }
-            if (await run('post', { action: 'announcement_post', title, body, pinned, audience: selectedAudience, ...buttonFields(button) }, 'Posted')) {
+            const everyDept = selectedAudience === 'all_departments' || selectedAudience === 'all_leaders';
+            if (everyDept && !window.confirm(selectedAudience === 'all_leaders' ? 'Post this to the leaders of every department?' : 'Post this to every department? Every member’s bell will ring.')) return;
+            if (await run('post', { action: 'announcement_post', title, body, pinned, audience: selectedAudience, ...buttonFields(button) }, everyDept ? 'Posted to every department' : 'Posted')) {
               setTitle('');
               setBody('');
               setPinned(false);
-              setAudience('department');
+              setAudience(can['communication.post'] ? 'department' : 'all_departments');
               setButton(NO_BUTTON);
             }
           }}
@@ -147,6 +159,8 @@ export default function Announcements({ data, onSave }: { data: DepartmentDetail
             memberCount={data.memberCount}
             leaderCount={data.members ? data.members.filter((m) => LEADER_ROLES.includes(m.deptRole)).length : null}
             mayPublish={mayPublish}
+            mayAllDepts={Boolean(data.canPostAllDepartments)}
+            mayPostHere={Boolean(can['communication.post'])}
             color={d.color}
           />
           <AnnouncementButtonPicker value={button} onChange={setButton} rsvpEvents={data.rsvpEvents} />
@@ -155,7 +169,7 @@ export default function Announcements({ data, onSave }: { data: DepartmentDetail
               <input type="checkbox" checked={pinned} onChange={(e) => setPinned(e.target.checked)} className="h-5 w-5 rounded" /> Pin to top
             </label>
             <button type="submit" disabled={busy === 'post'} className="min-h-[44px] px-5 rounded-xl text-white text-sm font-bold flex items-center gap-2 disabled:opacity-50" style={{ background: d.color }}>
-              <Send size={15} aria-hidden /> {busy === 'post' ? 'Posting…' : audience === 'public' ? 'Post to the church' : audience === 'leaders' ? 'Post to leaders' : 'Post'}
+              <Send size={15} aria-hidden /> {busy === 'post' ? 'Posting…' : audience === 'public' ? 'Post to the church' : audience === 'leaders' ? 'Post to leaders' : audience === 'all_departments' ? 'Post to every department' : audience === 'all_leaders' ? 'Post to all leaders' : 'Post'}
             </button>
           </div>
         </form>
