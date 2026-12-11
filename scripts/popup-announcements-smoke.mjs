@@ -46,6 +46,10 @@ assert.equal(L.cleanVolunteerForm({ name: 'Grace', phone: '+256 780 914274', dep
 assert.equal(L.cleanVolunteerForm({ name: 'Grace', phone: '12', departments: ['Ushering'] }).ok, false, 'needs a phone');
 assert.equal(L.cleanVolunteerForm({ name: 'Grace', phone: '+256 780 914274', departments: [] }).ok, false, 'needs a department');
 
+// Translations: only complete versions are kept.
+assert.deepEqual(Object.keys(L.cleanTranslations({ lg: { title: 'Abannakyewa beetaagibwa', body: 'Twetaaga abannakyewa mu bitongole byonna.' }, sw: { title: 'x', body: '' } })), ['lg']);
+assert.equal(L.cleanPopupInput({ ...good, translations: { sw: { title: 'Wajitolea wanahitajika', body: 'Tunahitaji wajitolea katika idara zote.', signature: 'Utawala wa Kanisa' } } }, now).value.translations.sw.signature, 'Utawala wa Kanisa');
+
 /* ── Handler flow with an in-memory database ── */
 function makeDb(seed) {
   const tables = JSON.parse(JSON.stringify(seed));
@@ -119,7 +123,7 @@ const call = async (method, query, body, token) => {
   return { status, json };
 };
 const endsAt = new Date(Date.now() + 3600_000).toISOString();
-const base = { action: 'create', title: 'URGENT: VOLUNTEERS NEEDED!', body: 'Crossover Overnight volunteers needed.', audience: { kind: 'everyone' }, platforms: ['canaan', 'kalink', 'tribes', 'website'], startsAt: new Date(Date.now() - 60_000).toISOString(), endsAt, volunteerForm: true };
+const base = { translations: { lg: { title: 'Abannakyewa beetaagibwa!', body: 'Twetaaga abannakyewa mu bitongole byonna.', signature: '' } }, action: 'create', title: 'URGENT: VOLUNTEERS NEEDED!', body: 'Crossover Overnight volunteers needed.', audience: { kind: 'everyone' }, platforms: ['canaan', 'kalink', 'tribes', 'website'], startsAt: new Date(Date.now() - 60_000).toISOString(), endsAt, volunteerForm: true };
 
 assert.equal((await call('POST', {}, base, FIONA)).status, 403, 'department head can’t send church-wide');
 const created = await call('POST', {}, base, JOY);
@@ -130,6 +134,7 @@ assert.equal(deptPost.status, 200, 'head sends to own department');
 
 let seen = await call('GET', { platform: 'website' }, null, null);
 assert.deepEqual(seen.json.popups.map((x) => x.title), ['URGENT: VOLUNTEERS NEEDED!'], 'website: church-wide only');
+assert.equal(seen.json.popups[0].translations.lg.title, 'Abannakyewa beetaagibwa!', 'Luganda version served');
 seen = await call('GET', { platform: 'tribes' }, null, MEMBER);
 assert.deepEqual(seen.json.popups.map((x) => x.title), ['URGENT: VOLUNTEERS NEEDED!'], 'non-member doesn’t get the department one');
 seen = await call('GET', { platform: 'tribes' }, null, FIONA);

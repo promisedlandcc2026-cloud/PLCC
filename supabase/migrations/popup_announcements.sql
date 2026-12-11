@@ -31,3 +31,6 @@ CREATE UNIQUE INDEX IF NOT EXISTS popup_responses_one_per_member ON public.popup
 ALTER TABLE public.popup_announcements ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.popup_announcement_responses ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON public.popup_announcements, public.popup_announcement_responses FROM anon, authenticated;
+
+-- Dec 11 2026: Luganda / Kiswahili versions ({ "lg": {title, body, signature}, "sw": {...} }).
+ALTER TABLE public.popup_announcements ADD COLUMN IF NOT EXISTS translations jsonb NOT NULL DEFAULT '{}'::jsonb;

@@ -15,6 +15,7 @@ import {
   formatChurchTime,
   isoToChurchTime,
   type PopupPlatform,
+  type PopupTranslations,
 } from '../../lib/popupAnnouncements';
 
 const API = '/api/vault?resource=popups';
@@ -30,6 +31,7 @@ type Announcement = {
   ends_at: string;
   must_answer: boolean;
   volunteer_form: boolean;
+  translations?: PopupTranslations | null;
   ended_at: string | null;
   live: boolean;
   audienceName: string;
@@ -42,6 +44,8 @@ type Manage = {
   message?: string;
   canChurchWide: boolean;
   canPublish: boolean;
+  canTranslate?: boolean;
+  canAutoTranslate?: boolean;
   departments: { id: string; name: string }[];
   announcements: Announcement[];
 };
@@ -74,7 +78,10 @@ type Draft = {
   endTime: string;
   mustAnswer: boolean;
   volunteerForm: boolean;
+  translations: { lg: { title: string; body: string; signature: string }; sw: { title: string; body: string; signature: string } };
 };
+
+const emptyText = () => ({ title: '', body: '', signature: '' });
 
 function blankDraft(m: Manage | null): Draft {
   const now = isoToChurchTime(new Date().toISOString());
@@ -92,6 +99,7 @@ function blankDraft(m: Manage | null): Draft {
     endTime: '22:00',
     mustAnswer: true,
     volunteerForm: false,
+    translations: { lg: emptyText(), sw: emptyText() },
   };
 }
 
@@ -111,6 +119,10 @@ function draftFrom(a: Announcement): Draft {
     endTime: e.time,
     mustAnswer: a.must_answer,
     volunteerForm: a.volunteer_form,
+    translations: {
+      lg: { ...emptyText(), ...(a.translations?.lg || {}) },
+      sw: { ...emptyText(), ...(a.translations?.sw || {}) },
+    },
   };
 }
 
@@ -171,6 +183,7 @@ export default function PopupAnnouncementsAdmin() {
           endsAt,
           mustAnswer: draft.mustAnswer,
           volunteerForm: draft.volunteerForm,
+          translations: draft.translations,
         }),
       });
       setFlash(draft.id ? 'Announcement updated' : 'Announcement published');
@@ -239,6 +252,7 @@ export default function PopupAnnouncementsAdmin() {
                     <span className="rounded-full bg-[#F1EADB] px-2.5 py-1 text-[11px] font-bold">{a.audienceName}</span>
                     {a.volunteer_form && <span className="rounded-full bg-[#1d372c] px-2.5 py-1 text-[11px] font-bold text-white">Volunteer form</span>}
                     {a.must_answer && <span className="rounded-full bg-amber-100 px-2.5 py-1 text-[11px] font-bold text-amber-900">Must answer</span>}
+                    <span className="rounded-full bg-[#F1EADB] px-2.5 py-1 text-[11px] font-bold">{['English', ...(a.translations?.lg ? ['Luganda'] : []), ...(a.translations?.sw ? ['Kiswahili'] : [])].join(' · ')}</span>
                   </div>
                   <h3 className="mt-2 text-lg font-bold">{a.title}</h3>
                   <p className="text-sm text-gray-500">
@@ -350,12 +364,71 @@ function Editor({ draft, setDraft, data, busy, onSave, onCancel }: {
           </label>
         </div>
       </div>
+      <Translations draft={draft} setDraft={setDraft} data={data} />
       <div className="mt-5 flex flex-wrap gap-2">
         <button type="button" disabled={busy} onClick={onSave} className="inline-flex min-h-[48px] items-center gap-2 rounded-2xl bg-[#1d372c] px-6 font-bold text-white disabled:opacity-50">
           {busy && <Loader2 size={16} className="animate-spin" />}{draft.id ? 'Save changes' : 'Publish'}
         </button>
         <button type="button" onClick={onCancel} className="min-h-[48px] rounded-2xl border border-gray-200 px-5 font-bold">Cancel</button>
       </div>
+    </section>
+  );
+}
+
+/** Luganda and Kiswahili versions: members pick their language on the pop-up. */
+function Translations({ draft, setDraft, data }: { draft: Draft; setDraft: (d: Draft) => void; data: Manage }) {
+  const [busy, setBusy] = useState<'' | 'lg' | 'sw'>('');
+  const [err, setErr] = useState('');
+  const input = 'mt-1 block min-h-[46px] w-full rounded-xl border border-gray-200 bg-white px-3 text-base font-normal';
+  if (!data.canTranslate) {
+    return <p className="mt-5 rounded-2xl bg-amber-50 px-4 py-3 text-sm text-amber-900">Luganda and Kiswahili versions need a one-time database update (supabase/migrations/popup_announcements.sql).</p>;
+  }
+  const setText = (lang: 'lg' | 'sw', patch: Partial<{ title: string; body: string; signature: string }>) =>
+    setDraft({ ...draft, translations: { ...draft.translations, [lang]: { ...draft.translations[lang], ...patch } } });
+  const auto = async (lang: 'lg' | 'sw') => {
+    setBusy(lang);
+    setErr('');
+    try {
+      const out = await call<{ ok: true; title: string; body: string; signature: string }>(API, {
+        method: 'POST',
+        body: JSON.stringify({ action: 'translate', target: lang, title: draft.title, body: draft.body, signature: draft.signature }),
+      });
+      setText(lang, { title: out.title, body: out.body, signature: out.signature });
+    } catch (e) {
+      setErr((e as Error).message);
+    } finally {
+      setBusy('');
+    }
+  };
+  return (
+    <section className="mt-5 rounded-2xl border border-gray-200 bg-white p-4">
+      <h3 className="font-black">Other languages <span className="text-sm font-normal text-gray-500">(optional)</span></h3>
+      <p className="mt-1 text-sm text-gray-600">Members can switch the pop-up to Luganda or Kiswahili. Fill in a version below and it’s offered; leave it empty and they see the English.</p>
+      {err && <p role="alert" className="mt-2 text-sm text-red-600">{err}</p>}
+      <div className="mt-3 grid gap-4 md:grid-cols-2">
+        {(['lg', 'sw'] as const).map((lang) => (
+          <div key={lang} className="space-y-2 rounded-2xl bg-[#FBF7EE] p-3">
+            <div className="flex items-center justify-between gap-2">
+              <b>{lang === 'lg' ? 'Luganda' : 'Kiswahili'}</b>
+              {data.canAutoTranslate && (
+                <button type="button" disabled={Boolean(busy) || draft.title.length < 3 || draft.body.length < 10} onClick={() => void auto(lang)} className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border border-gray-200 bg-white px-3 text-xs font-bold disabled:opacity-40">
+                  {busy === lang && <Loader2 size={13} className="animate-spin" />} Translate for me
+                </button>
+              )}
+            </div>
+            <label className="block text-sm font-bold">Title
+              <input className={input} lang={lang} maxLength={120} value={draft.translations[lang].title} onChange={(e) => setText(lang, { title: e.target.value })} />
+            </label>
+            <label className="block text-sm font-bold">Message
+              <textarea className={`${input} min-h-[140px] py-2`} lang={lang} maxLength={4000} value={draft.translations[lang].body} onChange={(e) => setText(lang, { body: e.target.value })} />
+            </label>
+            <label className="block text-sm font-bold">Signed by
+              <input className={input} lang={lang} maxLength={120} value={draft.translations[lang].signature} onChange={(e) => setText(lang, { signature: e.target.value })} />
+            </label>
+          </div>
+        ))}
+      </div>
+      {data.canAutoTranslate && <p className="mt-2 text-xs text-gray-500">Machine translation is a starting point. Please have a fluent speaker check it before publishing.</p>}
     </section>
   );
 }

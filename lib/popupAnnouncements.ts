@@ -19,6 +19,25 @@ export const POPUP_PLATFORM_LABELS: Record<PopupPlatform, string> = {
 /** Church time: Kampala, UTC+3 all year. */
 export const CHURCH_UTC_OFFSET = '+03:00';
 
+/** Languages members can read a pop-up in (same as the website). English is always written. */
+export const POPUP_LANGS = ['en', 'lg', 'sw'] as const;
+export type PopupLang = (typeof POPUP_LANGS)[number];
+export const POPUP_LANG_LABELS: Record<PopupLang, string> = { en: 'English', lg: 'Luganda', sw: 'Kiswahili' };
+export type PopupText = { title: string; body: string; signature: string };
+export type PopupTranslations = Partial<Record<'lg' | 'sw', PopupText>>;
+
+/** Keep only filled-in translations (a title and a message), trimmed to the same limits as English. */
+export function cleanTranslations(raw: any): PopupTranslations {
+  const out: PopupTranslations = {};
+  for (const lang of ['lg', 'sw'] as const) {
+    const t = raw?.[lang];
+    const title = clip(t?.title, 120);
+    const body = String(t?.body ?? '').replace(/\r\n/g, '\n').trim().slice(0, 4000);
+    if (title.length >= 3 && body.length >= 10) out[lang] = { title, body, signature: clip(t?.signature, 120) };
+  }
+  return out;
+}
+
 export type PopupAudience = { kind: 'everyone' } | { kind: 'department'; departmentId: string };
 
 export type PopupInput = {
@@ -31,6 +50,7 @@ export type PopupInput = {
   endsAt: string; // ISO
   mustAnswer: boolean;
   volunteerForm: boolean;
+  translations: PopupTranslations;
 };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -90,7 +110,11 @@ export function cleanPopupInput(body: any, now: number = Date.now()): { ok: true
   if (Date.parse(endsAt) - Date.parse(startsAt) > 120 * 86400_000) return { ok: false, error: 'An announcement can run for up to 120 days.' };
   return {
     ok: true,
-    value: { title, body: text, signature, audience, platforms, startsAt, endsAt, mustAnswer: body?.mustAnswer !== false, volunteerForm: body?.volunteerForm === true },
+    value: {
+      title, body: text, signature, audience, platforms, startsAt, endsAt,
+      mustAnswer: body?.mustAnswer !== false, volunteerForm: body?.volunteerForm === true,
+      translations: cleanTranslations(body?.translations),
+    },
   };
 }
 

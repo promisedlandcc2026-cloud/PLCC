@@ -26,13 +26,30 @@ import {
   cleanPopupInput,
   cleanVolunteerForm,
   formatChurchTime,
+  cleanTranslations,
   popupForViewer,
   popupLive,
   type PopupInput,
 } from '../../lib/popupAnnouncements.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const COLS = 'id, title, body, signature, audience_department_id, platforms, starts_at, ends_at, must_answer, volunteer_form, created_by, created_at, ended_at';
+const BASE_COLS = 'id, title, body, signature, audience_department_id, platforms, starts_at, ends_at, must_answer, volunteer_form, created_by, created_at, ended_at';
+/** translations (Luganda / Kiswahili) came in a later update; until that column exists, read without it. */
+let hasTranslationsColumn = true;
+const cols = () => (hasTranslationsColumn ? `${BASE_COLS}, translations` : BASE_COLS);
+const missingTranslations = (error: any) => {
+  const msg = String(error?.message || error?.code || '').toLowerCase();
+  return msg.includes('translations') || msg.includes('42703');
+};
+/** Run a select; if the translations column isn't there yet, remember that and try again without it. */
+async function withCols<T>(run: (c: string) => PromiseLike<{ data: T; error: any }>): Promise<{ data: T; error: any }> {
+  const first = await run(cols());
+  if (first.error && hasTranslationsColumn && missingTranslations(first.error)) {
+    hasTranslationsColumn = false;
+    return run(cols());
+  }
+  return first;
+}
 const SETUP_MSG = 'Pop-up announcements need a one-time database update (supabase/migrations/popup_announcements.sql).';
 
 const isMissing = (error: any) => {
@@ -156,7 +173,22 @@ function toRow(input: PopupInput) {
     ends_at: input.endsAt,
     must_answer: input.mustAnswer,
     volunteer_form: input.volunteerForm,
+    ...(hasTranslationsColumn ? { translations: input.translations } : {}),
   };
+}
+
+/** Optional "Translate for me": Google Translate, only when GOOGLE_TRANSLATE_API_KEY is set on Canaan. */
+const translateKey = () => String(process.env.GOOGLE_TRANSLATE_API_KEY || '').trim();
+async function machineTranslate(texts: string[], target: 'lg' | 'sw'): Promise<string[]> {
+  const res = await fetch(`https://translation.googleapis.com/language/translate/v2?key=${encodeURIComponent(translateKey())}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ q: texts, source: 'en', target, format: 'text' }),
+  });
+  const data: any = await res.json().catch(() => null);
+  const out = data?.data?.translations;
+  if (!res.ok || !Array.isArray(out)) throw new Error('translate_failed');
+  return out.map((t: any) => String(t?.translatedText || ''));
 }
 
 /** Test hooks (scripts/popup-announcements-smoke.mjs): an in-memory database and sign-in. */
@@ -193,8 +225,8 @@ export async function handlePopupAnnouncements(req: any, res: any) {
     if (req.method === 'GET' && !action) {
       const platform = String(req.query?.platform || '').toLowerCase();
       const nowIso = new Date().toISOString();
-      const { data, error } = await supabase.from('popup_announcements').select(COLS)
-        .is('ended_at', null).lte('starts_at', nowIso).gt('ends_at', nowIso).order('starts_at').limit(20);
+      const { data, error } = await withCols<any[]>((c) => supabase.from('popup_announcements').select(c)
+        .is('ended_at', null).lte('starts_at', nowIso).gt('ends_at', nowIso).order('starts_at').limit(20));
       if (error) {
         if (isMissing(error)) return res.status(200).json({ ok: true, popups: [] });
         throw error;
@@ -226,6 +258,7 @@ export async function handlePopupAnnouncements(req: any, res: any) {
           volunteerForm: Boolean(p.volunteer_form),
           endsAt: p.ends_at,
           endsLabel: formatChurchTime(p.ends_at),
+          translations: cleanTranslations(p.translations),
         })),
       });
     }
@@ -234,7 +267,7 @@ export async function handlePopupAnnouncements(req: any, res: any) {
     if (req.method === 'POST' && action === 'answer') {
       const id = String(body.id || '');
       if (!UUID.test(id)) return res.status(400).json({ ok: false, error: 'Unknown announcement.' });
-      const { data: popup, error } = await supabase.from('popup_announcements').select(COLS).eq('id', id).maybeSingle();
+      const { data: popup, error } = await withCols<any>((c) => supabase.from('popup_announcements').select(c).eq('id', id).maybeSingle());
       if (error && !isMissing(error)) throw error;
       if (!popup) return res.status(404).json({ ok: false, error: 'This announcement is no longer available.' });
       if (!popupLive(popup)) {
@@ -282,7 +315,7 @@ export async function handlePopupAnnouncements(req: any, res: any) {
       const all = (depts || []).map((d: any) => ({ id: String(d.id), name: String(d.name) }));
       const canChurchWide = churchWide(viewer);
       const myDepartments = canChurchWide ? all : all.filter((d: any) => viewer.leads.includes(d.id));
-      const { data, error } = await supabase.from('popup_announcements').select(COLS).order('created_at', { ascending: false }).limit(200);
+      const { data, error } = await withCols<any[]>((c) => supabase.from('popup_announcements').select(c).order('created_at', { ascending: false }).limit(200));
       if (error) {
         if (isMissing(error)) return res.status(200).json({ ok: true, setupNeeded: true, message: SETUP_MSG, canChurchWide, departments: myDepartments, announcements: [] });
         throw error;
@@ -306,6 +339,8 @@ export async function handlePopupAnnouncements(req: any, res: any) {
         ok: true,
         canChurchWide,
         canPublish: canChurchWide || myDepartments.length > 0,
+        canTranslate: hasTranslationsColumn,
+        canAutoTranslate: hasTranslationsColumn && Boolean(translateKey()),
         departments: myDepartments,
         announcements: mine.map((p: any) => ({
           ...p,
@@ -319,7 +354,7 @@ export async function handlePopupAnnouncements(req: any, res: any) {
 
     if (req.method === 'GET' && action === 'responses') {
       const id = String(req.query?.id || '');
-      const { data: popup } = await supabase.from('popup_announcements').select(COLS).eq('id', id).maybeSingle();
+      const { data: popup } = await withCols<any>((c) => supabase.from('popup_announcements').select(c).eq('id', id).maybeSingle());
       if (!popup || !canManage(viewer, popup)) return res.status(404).json({ ok: false, error: 'Announcement not found.' });
       const { data: rows, error } = await supabase.from('popup_announcement_responses')
         .select('id, user_id, answer, form, source, created_at').eq('announcement_id', id).order('created_at', { ascending: false }).limit(5000);
@@ -343,7 +378,11 @@ export async function handlePopupAnnouncements(req: any, res: any) {
         });
       }
       if (action === 'create') {
-        const { data, error } = await supabase.from('popup_announcements').insert({ ...toRow(input), created_by: viewer.userId }).select('id').single();
+        let { data, error } = await supabase.from('popup_announcements').insert({ ...toRow(input), created_by: viewer.userId }).select('id').single();
+        if (error && hasTranslationsColumn && missingTranslations(error)) {
+          hasTranslationsColumn = false;
+          ({ data, error } = await supabase.from('popup_announcements').insert({ ...toRow(input), created_by: viewer.userId }).select('id').single());
+        }
         if (error) {
           if (isMissing(error)) return res.status(503).json({ ok: false, error: SETUP_MSG });
           throw error;
@@ -351,16 +390,37 @@ export async function handlePopupAnnouncements(req: any, res: any) {
         return res.status(200).json({ ok: true, id: data.id });
       }
       const id = String(body.id || '');
-      const { data: existing } = await supabase.from('popup_announcements').select(COLS).eq('id', id).maybeSingle();
+      const { data: existing } = await withCols<any>((c) => supabase.from('popup_announcements').select(c).eq('id', id).maybeSingle());
       if (!existing || !canManage(viewer, existing)) return res.status(404).json({ ok: false, error: 'Announcement not found.' });
-      const { error } = await supabase.from('popup_announcements').update({ ...toRow(input), updated_at: new Date().toISOString() }).eq('id', id);
+      let { error } = await supabase.from('popup_announcements').update({ ...toRow(input), updated_at: new Date().toISOString() }).eq('id', id);
+      if (error && hasTranslationsColumn && missingTranslations(error)) {
+        hasTranslationsColumn = false;
+        ({ error } = await supabase.from('popup_announcements').update({ ...toRow(input), updated_at: new Date().toISOString() }).eq('id', id));
+      }
       if (error) throw error;
       return res.status(200).json({ ok: true, id });
     }
 
+    if (req.method === 'POST' && action === 'translate') {
+      const canPost = churchWide(viewer) || viewer.leads.length > 0;
+      if (!canPost) return res.status(403).json({ ok: false, error: 'Only leaders can use translation.' });
+      if (!translateKey()) return res.status(503).json({ ok: false, error: 'Automatic translation isn’t set up. Type the translation instead.' });
+      const target = body.target === 'sw' ? 'sw' : body.target === 'lg' ? 'lg' : null;
+      if (!target) return res.status(400).json({ ok: false, error: 'Choose Luganda or Kiswahili.' });
+      const title = String(body.title || '').slice(0, 120);
+      const text = String(body.body || '').slice(0, 4000);
+      const signature = String(body.signature || '').slice(0, 120);
+      try {
+        const [t, b, sig] = await machineTranslate([title || ' ', text || ' ', signature || ' '], target);
+        return res.status(200).json({ ok: true, title: t.trim(), body: b.trim(), signature: signature ? sig.trim() : '' });
+      } catch {
+        return res.status(502).json({ ok: false, error: 'Translation didn’t work this time. Try again, or type it in.' });
+      }
+    }
+
     if (req.method === 'POST' && action === 'end') {
       const id = String(body.id || '');
-      const { data: existing } = await supabase.from('popup_announcements').select(COLS).eq('id', id).maybeSingle();
+      const { data: existing } = await withCols<any>((c) => supabase.from('popup_announcements').select(c).eq('id', id).maybeSingle());
       if (!existing || !canManage(viewer, existing)) return res.status(404).json({ ok: false, error: 'Announcement not found.' });
       const { error } = await supabase.from('popup_announcements').update({ ended_at: new Date().toISOString(), ended_by: viewer.userId }).eq('id', id);
       if (error) throw error;
