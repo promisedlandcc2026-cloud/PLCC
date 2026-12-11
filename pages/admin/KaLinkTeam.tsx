@@ -277,16 +277,17 @@ const KaLinkTeamPage: React.FC = () => {
   );
 };
 
-/* ── PLCC ONE rights (Nov 24 2026): Mod · Recording button · Admissions ── */
+/* ── PLCC ONE rights (Nov 24 2026): Mod · Recording button · Admissions · Check-in sessions (Dec 11) ── */
 
-type RightKey = 'ka_link_moderator' | 'ka_link_recording' | 'admissions';
-type Rights = { kaLinkModerator: boolean; kaLinkRecording: boolean; admissions: boolean };
+type RightKey = 'ka_link_moderator' | 'ka_link_recording' | 'admissions' | 'checkin_sessions';
+type Rights = { kaLinkModerator: boolean; kaLinkRecording: boolean; admissions: boolean; checkinSessions?: boolean };
 type RightsMember = { userId: string; name: string; role: string | null; rights: Rights };
 
 const RIGHTS: { key: RightKey; field: keyof Rights; label: string; blurb: string }[] = [
   { key: 'ka_link_moderator', field: 'kaLinkModerator', label: 'Mod', blurb: 'Moderates every Ka Link: mute/unmute, hands, mic lock, remove' },
   { key: 'ka_link_recording', field: 'kaLinkRecording', label: 'Recording', blurb: 'Shows the Record button. Once anyone has it, only these people (and Super Admins) can record' },
   { key: 'admissions', field: 'admissions', label: 'Admit new members', blurb: 'Admits new sign-ups as members (PLCC ONE → Admit new members). Nothing else' },
+  { key: 'checkin_sessions', field: 'checkinSessions', label: 'Check-in sessions', blurb: 'Creates, opens and closes check-in sessions (Attendance → Sessions, Start check-in, Kids Kiosk)' },
 ];
 
 const PlccRightsPanel: React.FC = () => {

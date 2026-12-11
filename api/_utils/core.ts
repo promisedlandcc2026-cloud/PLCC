@@ -4571,8 +4571,9 @@ const handleCommunity = async (req: any, res: any) => {
     if (subResource === 'my-ka-link-rights' && req.method === 'GET') {
         // PLCC ONE (Nov 25 2026): the Sanctum tile (overflow Room Schedule) is for moderators only.
         const moderator = isBroadChatAdmin(authRole) || (await isStandingKaLinkMod());
-        const admissions = authRole === 'SUPER_ADMIN' || (await myPlccRights()).admissions;
-        return res.status(200).json({ ok: true, moderator, admissions });
+        const rights = await myPlccRights();
+        const admissions = authRole === 'SUPER_ADMIN' || rights.admissions;
+        return res.status(200).json({ ok: true, moderator, admissions, checkinSessions: rights.checkinSessions === true });
     }
 
     if (subResource === 'admissions') {

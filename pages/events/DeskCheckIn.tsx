@@ -56,13 +56,14 @@ import {
   type KidsCustodyGuardian,
   type KidsCustodyLookupResult,
 } from '../../lib/kidsCustodyClient';
+import { useCanManageSessions } from '../../lib/useCanManageSessions';
 
 type DeskMode = 'in' | 'out';
 
 const DeskCheckInPage: React.FC = () => {
   const { userRole } = useNav();
   const canCheckin = canPerform(userRole as Role, 'attendance.checkin');
-  const canManageSessions = canPerform(userRole as Role, 'attendance.session.manage');
+  const canManageSessions = useCanManageSessions();
 
   const [mode, setMode] = useState<DeskMode>('in');
   const [adultSessions, setAdultSessions] = useState<AttendanceSession[]>([]);

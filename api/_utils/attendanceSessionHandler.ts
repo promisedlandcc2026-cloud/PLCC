@@ -21,6 +21,7 @@ import {
   type SessionRow,
 } from './attendanceSessionLogic.js';
 import { isAttendanceCheckinRole } from './attendanceCheckinLogic.js';
+import { fetchPlccRights } from './plccRights.js';
 
 async function getAudit() {
   const { getAudit: loadAudit } = await import('./deps.js');
@@ -63,7 +64,10 @@ export async function handleAttendanceSessions(req: any, res: any) {
     if (!auth) return;
 
     const method = String(req.method || '').toUpperCase();
-    const canManage = isAttendanceSessionManagerRole(auth.role);
+    // Staff roles, or anyone given the PLCC ONE "Check-in sessions" right (heads of ushering, worship, ...).
+    const canManage =
+      isAttendanceSessionManagerRole(auth.role) ||
+      (await fetchPlccRights(supabase, auth.user.id)).checkinSessions;
     const canDeskRead = isAttendanceCheckinRole(auth.role);
 
     // Desk roles (e.g. Children's Ministry) may list/open sessions for check-in.
@@ -72,7 +76,7 @@ export async function handleAttendanceSessions(req: any, res: any) {
       if (!canManage && !canDeskRead) {
         return fail(res, 'forbidden', 'Attendance session management requires an authorized staff role.');
       }
-      return await handleGet(req, res, supabase);
+      return await handleGet(req, res, supabase, canManage);
     }
     if (!canManage) {
       return fail(res, 'forbidden', 'Attendance session management requires an authorized staff role.');
@@ -106,7 +110,7 @@ export async function handleAttendanceSessions(req: any, res: any) {
   }
 }
 
-async function handleGet(req: any, res: any, supabase: any) {
+async function handleGet(req: any, res: any, supabase: any, canManage = false) {
   const sessionId = asUuid(req.query?.sessionId ?? req.query?.id);
   if (sessionId) {
     const { data, error } = await supabase
@@ -121,6 +125,7 @@ async function handleGet(req: any, res: any, supabase: any) {
       ok: true,
       session: sanitizeSessionDto(toSessionDto(data as SessionRow)),
       rolesAllowed: Array.from(ATTENDANCE_SESSION_MANAGER_ROLES),
+      canManage,
     });
   }
 
@@ -149,6 +154,7 @@ async function handleGet(req: any, res: any, supabase: any) {
     limit,
     offset,
     rolesAllowed: Array.from(ATTENDANCE_SESSION_MANAGER_ROLES),
+    canManage,
   });
 }
 

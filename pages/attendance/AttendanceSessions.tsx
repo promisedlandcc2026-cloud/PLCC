@@ -27,12 +27,13 @@ import {
   emptyStateCopy,
   groupSessionsByStatus,
 } from '../../lib/attendanceSessionsUi';
+import { useCanManageSessions } from '../../lib/useCanManageSessions';
 
 type FilterKey = 'open' | 'draft' | 'closed' | 'all';
 
 const AttendanceSessionsPage: React.FC = () => {
   const { userRole } = useNav();
-  const canManage = canPerform(userRole as Role, 'attendance.session.manage');
+  const canManage = useCanManageSessions();
   const canDesk = canPerform(userRole as Role, 'attendance.checkin');
   const isSuperAdmin = userRole === Role.SUPER_ADMIN;
   const allowed = canManage || canDesk;

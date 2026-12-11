@@ -6,6 +6,8 @@
  *                       warn/remove/block) and gets a reserved seat.
  *   ka_link_recording — "Recording button": start/stop Ka Link recordings.
  *   admissions        — "Admissions": stored now; what it unlocks is confirmed separately.
+ *   checkin_sessions  — "Check-in sessions": create, open, edit and close attendance
+ *                       sessions (Dec 11 2026; e.g. heads of ushering, worship, media, children).
  *
  * Full rights = users.role SUPER_ADMIN. "Back end rights" = users.role ADMIN.
  * Stored in public.plcc_rights (supabase/migrations/plcc_rights.sql). Server-only.
@@ -17,12 +19,22 @@ export type PlccRights = {
   kaLinkModerator: boolean;
   kaLinkRecording: boolean;
   admissions: boolean;
+  checkinSessions: boolean;
 };
 
-export const NO_PLCC_RIGHTS: PlccRights = { kaLinkModerator: false, kaLinkRecording: false, admissions: false };
+export const NO_PLCC_RIGHTS: PlccRights = { kaLinkModerator: false, kaLinkRecording: false, admissions: false, checkinSessions: false };
 
-export type PlccRightKey = 'ka_link_moderator' | 'ka_link_recording' | 'admissions';
-export const PLCC_RIGHT_KEYS: PlccRightKey[] = ['ka_link_moderator', 'ka_link_recording', 'admissions'];
+export type PlccRightKey = 'ka_link_moderator' | 'ka_link_recording' | 'admissions' | 'checkin_sessions';
+export const PLCC_RIGHT_KEYS: PlccRightKey[] = ['ka_link_moderator', 'ka_link_recording', 'admissions', 'checkin_sessions'];
+
+const BASE_COLS = 'ka_link_moderator, ka_link_recording, admissions';
+const ALL_COLS = `${BASE_COLS}, checkin_sessions`;
+
+/** The checkin_sessions column is added by a later migration; until it exists, read the older columns. */
+function missingCheckinColumn(error: any): boolean {
+  const msg = String(error?.message || error?.code || '').toLowerCase();
+  return msg.includes('checkin_sessions') || msg.includes('42703');
+}
 
 export function rowToPlccRights(row: any): PlccRights {
   if (!row || typeof row !== 'object') return { ...NO_PLCC_RIGHTS };
@@ -30,16 +42,16 @@ export function rowToPlccRights(row: any): PlccRights {
     kaLinkModerator: row.ka_link_moderator === true,
     kaLinkRecording: row.ka_link_recording === true,
     admissions: row.admissions === true,
+    checkinSessions: row.checkin_sessions === true,
   };
 }
 
 export async function fetchPlccRights(supabase: SupabaseClient, userId: string): Promise<PlccRights> {
   try {
-    const { data, error } = await supabase
-      .from('plcc_rights')
-      .select('ka_link_moderator, ka_link_recording, admissions')
-      .eq('user_id', userId)
-      .maybeSingle();
+    let { data, error } = await supabase.from('plcc_rights').select(ALL_COLS).eq('user_id', userId).maybeSingle();
+    if (error && missingCheckinColumn(error)) {
+      ({ data, error } = await supabase.from('plcc_rights').select(BASE_COLS).eq('user_id', userId).maybeSingle());
+    }
     if (error) return { ...NO_PLCC_RIGHTS };
     return rowToPlccRights(data);
   } catch {
@@ -101,11 +113,10 @@ export type PlccRightsMember = {
 export async function listPlccRights(
   supabase: SupabaseClient
 ): Promise<{ ok: true; members: PlccRightsMember[] } | { ok: false; setupNeeded: boolean; error: string }> {
-  const { data, error } = await supabase
-    .from('plcc_rights')
-    .select('user_id, ka_link_moderator, ka_link_recording, admissions, updated_at')
-    .order('updated_at', { ascending: true })
-    .limit(500);
+  const query = (cols: string) =>
+    supabase.from('plcc_rights').select(`user_id, ${cols}, updated_at`).order('updated_at', { ascending: true }).limit(500);
+  let { data, error } = await query(ALL_COLS);
+  if (error && missingCheckinColumn(error)) ({ data, error } = await query(BASE_COLS));
   if (error) {
     const msg = String(error.message || error.code || '').toLowerCase();
     const missing = msg.includes('plcc_rights') || msg.includes('42p01') || msg.includes('does not exist');
@@ -130,7 +141,7 @@ export async function listPlccRights(
         rights: rowToPlccRights(r),
         updatedAt: r.updated_at || null,
       }))
-      .filter((m) => m.rights.kaLinkModerator || m.rights.kaLinkRecording || m.rights.admissions),
+      .filter((m) => m.rights.kaLinkModerator || m.rights.kaLinkRecording || m.rights.admissions || m.rights.checkinSessions),
   };
 }
 
@@ -147,16 +158,20 @@ export async function setPlccRight(
   supabase: SupabaseClient,
   change: { userId: string; right: PlccRightKey; value: boolean; actorId: string }
 ): Promise<{ ok: true; rights: PlccRights } | { ok: false; error: string }> {
-  const { data: existing } = await supabase
-    .from('plcc_rights')
-    .select('ka_link_moderator, ka_link_recording, admissions')
-    .eq('user_id', change.userId)
-    .maybeSingle();
+  let { data: existing, error: readErr } = await supabase.from('plcc_rights').select(ALL_COLS).eq('user_id', change.userId).maybeSingle();
+  const hasCheckinCol = !(readErr && missingCheckinColumn(readErr));
+  if (!hasCheckinCol) {
+    if (change.right === 'checkin_sessions') {
+      return { ok: false, error: 'Run supabase/migrations/plcc_rights_checkin_sessions.sql in the Supabase SQL editor first.' };
+    }
+    ({ data: existing } = await supabase.from('plcc_rights').select(BASE_COLS).eq('user_id', change.userId).maybeSingle());
+  }
   const next: Record<string, unknown> = {
     ka_link_moderator: (existing as any)?.ka_link_moderator === true,
     ka_link_recording: (existing as any)?.ka_link_recording === true,
     admissions: (existing as any)?.admissions === true,
   };
+  if (hasCheckinCol) next.checkin_sessions = (existing as any)?.checkin_sessions === true;
   next[change.right] = change.value;
   const { error } = await supabase.from('plcc_rights').upsert(
     { user_id: change.userId, ...next, updated_by: change.actorId, updated_at: new Date().toISOString() },

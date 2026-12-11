@@ -49,6 +49,7 @@ import {
 } from '../../lib/kidsCustodyClient';
 import CardScannerCamera from '../../components/people/CardScannerCamera';
 import AskAdminTitleLink from '../../components/common/AskAdminTitleLink';
+import { useCanManageSessions } from '../../lib/useCanManageSessions';
 
 const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -75,7 +76,7 @@ type KioskChild = {
 
 const KidsKioskPage: React.FC = () => {
   const { userRole } = useNav();
-  const canManageSessions = canPerform(userRole as Role, 'attendance.session.manage');
+  const canManageSessions = useCanManageSessions();
   const [mode, setMode] = useState<KioskMode>('in');
   const [code, setCode] = useState('');
   const [showManual, setShowManual] = useState(false);
