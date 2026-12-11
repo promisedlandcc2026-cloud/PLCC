@@ -196,6 +196,12 @@ export default function DepartmentDashboard() {
             )}
             {!data.amIMember && data.joins && <JoinButton key={id} requested={data.joins.requested} onSave={save} />}
             <KaLinkRoomCard key={`ka-${id}`} data={data} onSave={save} />
+            {(data.canInviteToKaLink || data.canCreateKaLinkRoom) && (
+              <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-3xl border border-gray-100 bg-white p-4">
+                <p className="text-sm text-gray-600"><b className="text-[#0d1a14]">Pop-up announcement</b> · send a message that pops up for every member of {d.name} when they open PLCC ONE, Ka Link or Tribes.</p>
+                <a href="#/departments/pop-ups" className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-[#0f3d2c] px-4 text-sm font-bold text-white"><Megaphone size={16} /> Send announcement</a>
+              </div>
+            )}
             <Overview data={data} onSave={save} onOpen={setTab} canOpen={(t) => navValue.visible.has(t as Tab)} />
           </>
         ) : null}

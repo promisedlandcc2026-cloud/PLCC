@@ -167,6 +167,7 @@ export const SIMPLE_NAV_GROUPS: SimpleNavGroup[] = [
       { label: 'Sermon Notes', path: '/community/sermon-notes', icon: <BookOpen size={18} />, section: Section.Community },
       { label: 'Sermon Manager', path: '/community/sermons', icon: <FileEdit size={18} />, section: Section.Community },
       { label: 'Announcements', path: '/communication/announcements', icon: <Megaphone size={18} />, section: Section.Communication },
+      { label: 'Pop-up announcements', path: '/communication/pop-ups', icon: <Megaphone size={18} />, section: Section.Communication },
       { label: 'How To Videos', path: '/help/how-to-videos', icon: <Clapperboard size={18} />, section: Section.Community },
       // Chat lives in Ka Link now; this opens it signed in.
       { label: 'Ka Link (chat & calls)', path: '/community/chat', icon: <MessageSquare size={18} />, section: Section.Community },

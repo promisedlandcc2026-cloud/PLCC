@@ -10941,6 +10941,11 @@ export default async function handler(req: any, res: any) {
             const { handleLivePrayerStatus } = await import('./livePrayerStatusHandler.js');
             return handleLivePrayerStatus(req, res);
         }
+        if (healthResource === 'popups') {
+            // Pop-up announcements (Dec 11 2026): public + leader actions; CORS for Ka Link, Tribes, website.
+            const { handlePopupAnnouncements } = await import('./popupAnnouncementsHandler.js');
+            return handlePopupAnnouncements(req, res);
+        }
         const supabaseAdmin = getSupabaseAdmin();
         if (!supabaseAdmin) {
             console.error('[API Error] Supabase Admin not initialized');

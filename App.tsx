@@ -82,11 +82,13 @@ import {
 import MemberSetupGuide from './pages/help/MemberSetupGuide';
 import HowToVideosPage, { PublicHowToPage } from './pages/help/HowToVideos';
 import { lazyWithReload } from './lib/lazyWithReload';
+import PopupAnnouncements from './components/common/PopupAnnouncements';
 import { loadBibleTriviaPage, loadGamesPage, loadWordOfFaithPage } from './lib/gamePages';
 import GameErrorBoundary from './components/common/GameErrorBoundary';
 const WordOfFaithPage = lazyWithReload(loadWordOfFaithPage);
 const GamesPage = lazyWithReload(loadGamesPage);
 const BibleTriviaPage = lazyWithReload(loadBibleTriviaPage);
+const PopupAnnouncementsAdmin = lazyWithReload(() => import('./pages/communication/PopupAnnouncementsAdmin'));
 const gameFallback = <div className="p-10 text-center text-sm text-gray-500">Loading…</div>;
 import FormsManagerPage from './pages/forms/FormsManager';
 import FormBuilderPage from './pages/forms/FormBuilder';
@@ -680,6 +682,15 @@ const App: React.FC = () => {
         <ReturnToKaLink />
         {/* "A new version is ready — Update" after each fix or upgrade. */}
         <UpdateBanner appName="PLCC Canaan" className="z-[200]" />
+        {/* Pop-up announcements leaders publish in Communication → Pop-up announcements (Dec 11 2026). */}
+        {authReady && (
+          <PopupAnnouncements
+            apiBase=""
+            platform="canaan"
+            userKey={isAuthenticated ? userId : null}
+            getToken={async () => (supabase ? (await supabase.auth.getSession()).data.session?.access_token ?? null : null)}
+          />
+        )}
         <GlobalCallHost key={isAuthenticated ? userId : 'signed-out'}>
         <Routes>
           {/* Authentication & Public */}
@@ -837,6 +848,8 @@ const App: React.FC = () => {
           <Route path="/bible-trivia" element={<Navigate to="/community/games/bible-trivia" replace />} />
           <Route path="/community/daily-devotional" element={<ProtectedRoute><AppShell><DailyDevotionalsPage /></AppShell></ProtectedRoute>} />
           <Route path="/communication/announcements" element={<ProtectedRoute><AppShell><AnnouncementsPage /></AppShell></ProtectedRoute>} />
+          <Route path="/communication/pop-ups" element={<ProtectedRoute><AppShell><GameErrorBoundary><React.Suspense fallback={gameFallback}><PopupAnnouncementsAdmin /></React.Suspense></GameErrorBoundary></AppShell></ProtectedRoute>} />
+          <Route path="/departments/pop-ups" element={<ProtectedRoute><AppShell><GameErrorBoundary><React.Suspense fallback={gameFallback}><PopupAnnouncementsAdmin /></React.Suspense></GameErrorBoundary></AppShell></ProtectedRoute>} />
           <Route path="/communication/minutes" element={<ProtectedRoute><AppShell><MinutesManagerPage /></AppShell></ProtectedRoute>} />
           <Route path="/communication/minutes/:id" element={<ProtectedRoute><AppShell><MinutesViewPage /></AppShell></ProtectedRoute>} />
 

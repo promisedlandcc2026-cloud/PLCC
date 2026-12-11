@@ -260,6 +260,10 @@ export const PATH_PERMISSIONS: Record<string, Role[]> = {
   // Page checks the Intercessor Channel membership itself (server-enforced).
   '/community/prayer-watch': ALL_APP_ROLES,
   '/communication/announcements': ALL_APP_ROLES,
+  // Pop-up announcements (Dec 11): menu entry for leaders; department Heads (any role) use /departments/pop-ups.
+  // The server decides who may send to whom.
+  '/communication/pop-ups': EVENT_LEADER_ROLES,
+  '/departments/pop-ups': ALL_APP_ROLES,
   '/communication/minutes': ALL_APP_ROLES,
   '/admin/policies': ALL_APP_ROLES,
   '/help/how-to-videos': ALL_APP_ROLES,
