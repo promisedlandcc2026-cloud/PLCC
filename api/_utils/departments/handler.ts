@@ -1,4 +1,4 @@
-import { isDepartmentKaLinkRoom } from '../communityChatSecurity.js';
+import { isDepartmentKaLinkRoom, isMinistryOversightRole, slugifyChannelName } from '../communityChatSecurity.js';
 import { searchDepartmentPeople } from './peopleSearch.js';
 /**
  * PLCC Core Departments API (Nov 25 2026), Phase 1.
@@ -323,11 +323,20 @@ async function handleGet(req: any, res: any, admin: any, me: string, church: Ret
     }
   }
 
-  let canInviteToKaLink = false;
-  if (myRole === 'HEAD' && d.is_active !== false) {
+  // Dec 11 2026: ministry-based Ka Link. Members see their room; the Head / Assistant Head
+  // (and church leadership) create it, start calls and invite the department's members.
+  const leadsKaLink = d.is_active !== false &&
+    (myRole === 'HEAD' || myRole === 'ASSISTANT_HEAD' || church.isStructureAdmin || isMinistryOversightRole(role));
+  let kaLinkRoom: { channelId: string; name: string } | null = null;
+  if (myRole || leadsKaLink || church.isOversight) {
     const { data: link } = await admin.from('departments').select('ka_link_channel_id').eq('id', id).maybeSingle();
-    canInviteToKaLink = Boolean(link?.ka_link_channel_id);
+    if (link?.ka_link_channel_id) {
+      const { data: room } = await admin.from('chat_channels').select('id, name').eq('id', link.ka_link_channel_id).maybeSingle();
+      if (room) kaLinkRoom = { channelId: room.id, name: room.name || d.name };
+    }
   }
+  const canInviteToKaLink = leadsKaLink && Boolean(kaLinkRoom);
+  const canCreateKaLinkRoom = leadsKaLink && !kaLinkRoom;
   const sidebar = await loadSidebar(admin, id, {
     canEdit: perms['profile.edit'],
     isMember: Boolean(myRole),
@@ -338,6 +347,8 @@ async function handleGet(req: any, res: any, admin: any, me: string, church: Ret
     ...phase3,
     sidebar,
     canInviteToKaLink,
+    canCreateKaLinkRoom,
+    kaLinkRoom,
     kaLink,
     me: { ...church, isFinanceOfficer: financeOfficer },
     me_id: me,
@@ -379,6 +390,43 @@ async function handlePost(req: any, res: any, admin: any, me: string, church: Re
   if (action === 'create_ka_link_invite') {
     const { handleDepartmentKaLinkInvite } = await import('../departmentKaLinkInvites.js');
     return await handleDepartmentKaLinkInvite(admin, { action: 'create', departmentId: body.id, scope: body.scope }, me, role, res);
+  }
+
+  if (action === 'create_ka_link_room') {
+    // The department's own private Ka Link room: only its members (plus leadership) get in.
+    const id = String(body.id || body.departmentId || '');
+    if (!UUID.test(id)) return res.status(400).json({ ok: false, error: 'Choose a department.' });
+    const { data: dept, error: deptError } = await admin.from('departments')
+      .select('id, name, slug, is_active, ka_link_channel_id').eq('id', id).maybeSingle();
+    if (deptError) throw deptError;
+    if (!dept || dept.is_active === false) return res.status(404).json({ ok: false, error: 'Department not found.' });
+    const { data: mine } = await admin.from('department_members').select('dept_role')
+      .eq('department_id', id).eq('user_id', me).maybeSingle();
+    const lead = mine?.dept_role === 'HEAD' || mine?.dept_role === 'ASSISTANT_HEAD';
+    if (!lead && !church.isStructureAdmin && !isMinistryOversightRole(role)) {
+      return res.status(403).json({ ok: false, error: 'Only the Head, Assistant Head or an admin can create the Ka Link room.' });
+    }
+    if (dept.ka_link_channel_id) return res.status(409).json({ ok: false, error: 'This department already has a Ka Link room.' });
+    const { data: room, error: roomError } = await admin.from('chat_channels').insert({
+      name: dept.name,
+      description: `${dept.name} — for members of this department`,
+      slug: `dept-${slugifyChannelName(dept.slug || dept.name)}`.slice(0, 80),
+      created_by: me,
+      type: 'private',
+      visibility: 'ministry',
+      ministry_id: null,
+    }).select('id').single();
+    if (roomError) throw roomError;
+    const { data: linked, error: linkError } = await admin.from('departments')
+      .update({ ka_link_channel_id: room.id, updated_by: me, updated_at: new Date().toISOString() })
+      .eq('id', id).is('ka_link_channel_id', null).select('id').maybeSingle();
+    if (linkError || !linked) {
+      await admin.from('chat_channels').delete().eq('id', room.id);
+      if (linkError) throw linkError;
+      return res.status(409).json({ ok: false, error: 'This department already has a Ka Link room.' });
+    }
+    await audit(admin, id, me, 'department.ka_link_room_created', { channelId: room.id });
+    return res.status(200).json({ ok: true, id: room.id });
   }
 
   if (action === 'set_ka_link_room') {

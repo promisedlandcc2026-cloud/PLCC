@@ -119,6 +119,10 @@ export type DepartmentDetail = {
   /** Team rota (Dec 2026). null = not set up yet; undefined = an older server. */
   shifts?: TeamShift[] | null;
   canInviteToKaLink?: boolean;
+  /** Dec 11 2026: Head / Assistant Head / admin may create the department's Ka Link room. */
+  canCreateKaLinkRoom?: boolean;
+  /** The department's Ka Link room (members, leads and leadership see it). */
+  kaLinkRoom?: { channelId: string; name: string } | null;
   kaLink?: { channelId: string | null; rooms: { id: string; name: string }[] } | null;
   phase3Ready: boolean;
   attendance: AttendanceSession[] | null;

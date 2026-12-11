@@ -1,7 +1,7 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { AccessToken, RoomServiceClient } from 'livekit-server-sdk';
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { fetchChannel, isDepartmentKaLinkHead, isDepartmentKaLinkRoom } from './communityChatSecurity.js';
+import { fetchChannel, isDepartmentKaLinkHead, isDepartmentKaLinkRoom, isMinistryOversightRole } from './communityChatSecurity.js';
 import { getLiveKitServerConfig, isVoiceRoomFull, readHuddleStage, planVoiceAccessToken, voiceRoomNameForChannel } from './livekitVoice.js';
 import { huddleUserBlocked } from './huddleStage.js';
 import { isBlockedRole } from './departments/access.js';
@@ -50,7 +50,7 @@ export async function handleDepartmentKaLinkInvite(
   if (redeem && !claims) return fail(403, 'This invitation has expired or is invalid.');
   const department = claims?.department || String(body.departmentId || '');
   if (!UUID.test(department)) return fail(400, 'Choose a department.');
-  const { data: link, error } = await supabase.from('departments').select('ka_link_channel_id')
+  const { data: link, error } = await supabase.from('departments').select('ka_link_channel_id, name')
     .eq('id', department).eq('is_active', true).maybeSingle();
   if (error) return fail(503, 'Department invitations are unavailable.');
   const channel = link?.ka_link_channel_id ? await fetchChannel(supabase, link.ka_link_channel_id) : null;
@@ -60,8 +60,11 @@ export async function handleDepartmentKaLinkInvite(
 
   const by = claims?.by || userId;
   const { data: issuer } = await supabase.from('users').select('role').eq('id', by).maybeSingle();
-  if (!issuer || !await isDepartmentKaLinkHead(supabase, channel, by, issuer.role)) {
-    return fail(403, 'Only the assigned department Head can issue this invitation.');
+  // The department's Head / Assistant Head invite their own members; church leadership may
+  // also issue invitations, and only theirs can bring in someone from outside the department.
+  const issuerIsLeadership = Boolean(issuer) && isMinistryOversightRole(issuer!.role);
+  if (!issuer || (!issuerIsLeadership && !await isDepartmentKaLinkHead(supabase, channel, by, issuer.role))) {
+    return fail(403, 'Only the department Head, Assistant Head or church leadership can issue this invitation.');
   }
   const scope = claims?.scope || body.scope;
   if (scope !== 'room' && scope !== 'call') return fail(400, 'Choose a room or live-call invitation.');
@@ -79,7 +82,21 @@ export async function handleDepartmentKaLinkInvite(
     const payload = Buffer.from(JSON.stringify({ department, channel: channel.id, by, scope, sid, exp })).toString('base64url');
     return res.status(200).json({ ok: true, invite: `${payload}.${mac(secret, payload).toString('base64url')}` });
   }
+  // Ministry privacy: a Head's invitation only works for members of that department.
+  let redeemerIsMember = false;
+  if (redeem) {
+    const { data: me } = await supabase.from('users').select('role').eq('id', userId).maybeSingle();
+    const { data: membership } = await supabase.from('department_members').select('user_id')
+      .eq('department_id', department).eq('user_id', userId).maybeSingle();
+    redeemerIsMember = Boolean(membership) || isMinistryOversightRole(me?.role);
+    if (!redeemerIsMember && !issuerIsLeadership) {
+      const name = String((link as any)?.name || 'this department');
+      return fail(403, `This Ka Link is for members of ${name}. Ask the department Head to add you, or ask church leadership for access.`);
+    }
+  }
   if (scope === 'room') {
+    // Members already have access (from the department list), so nothing to store.
+    if (redeemerIsMember) return res.status(200).json({ ok: true, scope, channelId: channel.id });
     const { error: grantError } = await supabase.from('ka_link_department_room_grants')
       .upsert({ department_id: department, channel_id: channel.id, user_id: userId }, { ignoreDuplicates: true });
     if (grantError) return fail(503, 'Room invitations are unavailable.');

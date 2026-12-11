@@ -19,6 +19,7 @@ import {
   Loader2,
   Lock,
   Megaphone,
+  Phone,
   Pencil,
   Search,
   Settings2,
@@ -194,6 +195,7 @@ export default function DepartmentDashboard() {
               </div>
             )}
             {!data.amIMember && data.joins && <JoinButton key={id} requested={data.joins.requested} onSave={save} />}
+            <KaLinkRoomCard key={`ka-${id}`} data={data} onSave={save} />
             <Overview data={data} onSave={save} onOpen={setTab} canOpen={(t) => navValue.visible.has(t as Tab)} />
           </>
         ) : null}
@@ -673,6 +675,106 @@ function Audit({ data }: { data: DepartmentDetail }) {
   );
 }
 
+/** Dec 11 2026: the department's own Ka Link room — members join, Head / Assistant Head start and invite. */
+function KaLinkRoomCard({ data, onSave }: { data: DepartmentDetail; onSave: (b: Record<string, unknown>, done?: string) => Promise<void> }) {
+  const d = data.department;
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const [inviteLink, setInviteLink] = useState('');
+  const [copied, setCopied] = useState(false);
+  const room = data.kaLinkRoom;
+  const leads = Boolean(data.canInviteToKaLink || data.canCreateKaLinkRoom);
+  if (!d.isActive || (!room && !data.canCreateKaLinkRoom)) return null;
+
+  const createRoom = async () => {
+    setBusy(true);
+    setErr('');
+    try {
+      await onSave({ action: 'create_ka_link_room', id: d.id }, 'Ka Link room created');
+    } catch (error) {
+      setErr((error as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const createInvite = async (scope: 'room' | 'call') => {
+    setBusy(true);
+    setErr('');
+    setInviteLink('');
+    setCopied(false);
+    try {
+      const result = await departmentsApi.createKaLinkInvite(d.id, scope);
+      setInviteLink(`${CHAT_ORIGIN}/ministry-invite?k=${encodeURIComponent(result.invite)}`);
+    } catch (error) {
+      setErr((error as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(inviteLink);
+      setCopied(true);
+    } catch {
+      /* the field is selectable */
+    }
+  };
+  const roomUrl = room ? `${CHAT_ORIGIN}/#/community/chat?channel=${encodeURIComponent(room.channelId)}` : '';
+
+  return (
+    <div className="mb-5">
+      <Card title="Ka Link" icon={<Phone size={18} className="text-[#b8862f]" />}>
+        {room ? (
+          <div className="space-y-3">
+            <p className="text-sm text-gray-600">
+              <b className="text-[#0d1a14]">{room.name}</b> is {d.name}’s private Ka Link room. Every member of this department gets in
+              automatically; anyone removed from the department loses access. Other members of the church can’t see or join it.
+            </p>
+            <p className="text-sm text-gray-600">
+              {leads
+                ? 'You can start calls in this room. Members can join as soon as a call is live, and they get a notification when it starts.'
+                : 'The Head or Assistant Head starts calls. You’ll get a notification when a call starts and can join from Ka Link → Ministries.'}
+            </p>
+            <div className="flex flex-wrap gap-2">
+              <a href={roomUrl} target="_blank" rel="noreferrer" className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-[#0f3d2c] px-5 text-sm font-bold text-white">
+                <Phone size={16} /> Open in Ka Link
+              </a>
+              {data.canInviteToKaLink && (
+                <>
+                  <button type="button" disabled={busy} onClick={() => void createInvite('call')} className="min-h-[44px] rounded-xl border border-gray-200 px-4 text-sm font-bold disabled:opacity-40">Invite to live call</button>
+                  <button type="button" disabled={busy} onClick={() => void createInvite('room')} className="min-h-[44px] rounded-xl border border-gray-200 px-4 text-sm font-bold disabled:opacity-40">Invite link to room</button>
+                </>
+              )}
+            </div>
+            {data.canInviteToKaLink && (
+              <p className="text-xs text-gray-500">
+                Invitation links only work for members of {d.name}. A live-call link lasts 15 minutes; a room link lasts 24 hours.
+                {data.me.isStructureAdmin ? ' Links you create as an admin can also let in someone outside the department.' : ' To bring in someone from outside, add them to the department or ask church leadership.'}
+              </p>
+            )}
+            {inviteLink && (
+              <div className="flex flex-col gap-2 sm:flex-row">
+                <input readOnly aria-label="Invitation link" value={inviteLink} onFocus={(e) => e.currentTarget.select()} className="min-h-[44px] w-full rounded-xl border border-gray-200 px-3 text-base" />
+                <button type="button" onClick={() => void copy()} className="min-h-[44px] shrink-0 rounded-xl border border-gray-200 px-4 text-sm font-bold">{copied ? 'Copied' : 'Copy link'}</button>
+              </div>
+            )}
+          </div>
+        ) : (
+          <div className="space-y-3">
+            <p className="text-sm text-gray-600">
+              {d.name} doesn’t have a Ka Link room yet. Create one and every member of the department gets in automatically. Only you, the Assistant Head and church leadership can start calls there.
+            </p>
+            <button type="button" disabled={busy} onClick={() => void createRoom()} className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-[#0f3d2c] px-5 text-sm font-bold text-white disabled:opacity-40">
+              {busy ? <Loader2 size={16} className="animate-spin" /> : <Phone size={16} />} Create Ka Link room
+            </button>
+          </div>
+        )}
+        {err && <p role="alert" className="mt-3 text-sm text-red-600">{err}</p>}
+      </Card>
+    </div>
+  );
+}
+
 function SettingsTab({ data, onSave }: { data: DepartmentDetail; onSave: (b: Record<string, unknown>, done?: string) => Promise<void> }) {
   const d = data.department;
   const [name, setName] = useState(d.name);
@@ -684,20 +786,6 @@ function SettingsTab({ data, onSave }: { data: DepartmentDetail; onSave: (b: Rec
     setBusy(true);
     setErr('');
     try { await onSave({ action: 'update', ...body }, done); } catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
-  };
-  const [inviteLink, setInviteLink] = useState('');
-  const createInvite = async (scope: 'room' | 'call') => {
-    setBusy(true);
-    setErr('');
-    setInviteLink('');
-    try {
-      const result = await departmentsApi.createKaLinkInvite(d.id, scope);
-      setInviteLink(`${CHAT_ORIGIN}/ministry-invite?k=${encodeURIComponent(result.invite)}`);
-    } catch (error) {
-      setErr((error as Error).message);
-    } finally {
-      setBusy(false);
-    }
   };
   const dirty = name !== d.name || color !== d.color;
   const canArchive = data.me.isStructureAdmin || Boolean(data.me.isFullRights);
@@ -766,7 +854,7 @@ function SettingsTab({ data, onSave }: { data: DepartmentDetail; onSave: (b: Rec
         <Card title="Ka Link room" icon={<Settings2 size={18} className="text-[#b8862f]" />}>
           {data.kaLink ? (
             <div className="space-y-3">
-              <p className="text-sm text-gray-600">Link a ministry room so this department’s assigned Head can open it and start Ka Link calls.</p>
+              <p className="text-sm text-gray-600">Link a Ka Link room to this department. Its members get in automatically and its Head or Assistant Head starts calls. The Head can also create a new room from the Overview tab.</p>
               <label className="block text-sm font-bold text-gray-700">
                 Ministry room
                 <select value={kaLinkRoom} onChange={(e) => setKaLinkRoom(e.target.value)} className="mt-1 block min-h-[44px] w-full rounded-xl border border-gray-200 bg-white px-3 text-base font-normal">
@@ -785,22 +873,6 @@ function SettingsTab({ data, onSave }: { data: DepartmentDetail; onSave: (b: Rec
               </button>
             </div>
           ) : <p className="text-sm text-gray-600">Ka Link room linking is unavailable. Check that the database update has been applied.</p>}
-        </Card>
-      )}
-      {data.canInviteToKaLink && (
-        <Card title="Ka Link invitations" icon={<Settings2 size={18} className="text-[#b8862f]" />}>
-          <div className="space-y-3">
-            <p className="text-sm text-gray-600">A live-call invitation is for the current call and expires in 15 minutes. A room invitation expires in 24 hours and grants ongoing room access when accepted.</p>
-            <div className="flex flex-wrap gap-2">
-              <button type="button" disabled={busy} onClick={() => void createInvite('call')} className="min-h-[44px] rounded-xl border border-gray-200 px-4 text-sm font-bold disabled:opacity-40">Invite to live call</button>
-              <button type="button" disabled={busy} onClick={() => void createInvite('room')} className="min-h-[44px] rounded-xl border border-gray-200 px-4 text-sm font-bold disabled:opacity-40">Invite to ministry room</button>
-            </div>
-            {inviteLink && (
-              <label className="block text-sm font-bold text-gray-700">Invitation link
-                <input readOnly value={inviteLink} onFocus={(e) => e.currentTarget.select()} className="mt-1 block min-h-[44px] w-full rounded-xl border border-gray-200 px-3 text-base font-normal" />
-              </label>
-            )}
-          </div>
         </Card>
       )}
       {err && <p role="alert" className="text-sm text-red-600">{err}</p>}

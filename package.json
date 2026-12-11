@@ -12,7 +12,8 @@
     "test:canaan-home": "node scripts/canaan-home-smoke.mjs",
     "test:word-of-faith": "tsx scripts/word-of-faith-smoke.ts",
     "test:bible-trivia": "tsx scripts/bible-trivia-smoke.ts",
-    "test:department-sidebar": "tsx scripts/department-sidebar-smoke.ts"
+    "test:department-sidebar": "tsx scripts/department-sidebar-smoke.ts",
+    "test:ka-link-departments": "tsx scripts/ka-link-department-rooms-smoke.mjs"
   },
   "dependencies": {
     "@daily-co/daily-js": "^0.93.0",
