@@ -81,9 +81,10 @@ import {
 } from './api/_utils/fellowshipEventConfig';
 import MemberSetupGuide from './pages/help/MemberSetupGuide';
 import HowToVideosPage, { PublicHowToPage } from './pages/help/HowToVideos';
-const WordOfFaithPage = React.lazy(() => import('./pages/community/WordOfFaith'));
-const GamesPage = React.lazy(() => import('./pages/community/Games'));
-const BibleTriviaPage = React.lazy(() => import('./pages/community/BibleTrivia'));
+import { lazyWithReload } from './lib/lazyWithReload';
+const WordOfFaithPage = lazyWithReload(() => import('./pages/community/WordOfFaith'));
+const GamesPage = lazyWithReload(() => import('./pages/community/Games'));
+const BibleTriviaPage = lazyWithReload(() => import('./pages/community/BibleTrivia'));
 const gameFallback = <div className="p-10 text-center text-sm text-gray-500">Loading…</div>;
 import FormsManagerPage from './pages/forms/FormsManager';
 import FormBuilderPage from './pages/forms/FormBuilder';
