@@ -296,7 +296,11 @@ async function handleGet(req: any, res: any, admin: any, me: string, church: Ret
     if (annErr) phase2Ready = false;
     else {
       const annNames = await namesFor(admin, (ann || []).map((a: any) => a.created_by));
-      announcements = (ann || []).map((a: any) => ({ id: a.id, title: a.title, body: a.body || '', pinned: a.pinned === true, isPublic: Boolean(a.public_announcement_id), createdBy: a.created_by, createdByName: annNames.get(a.created_by)?.name || 'Someone', createdAt: a.created_at, linkUrl: a.link_url || null, linkLabel: a.link_label || null }));
+      // "Who gets to see": leaders-only announcements show to the department's leaders (and church oversight).
+      const seesLeaderPosts = LEADER_ROLES.has(String(myRole || '')) || church.isOversight || church.isStructureAdmin;
+      announcements = (ann || [])
+        .filter((a: any) => a.audience !== 'leaders' || seesLeaderPosts || a.created_by === me)
+        .map((a: any) => ({ id: a.id, title: a.title, body: a.body || '', pinned: a.pinned === true, isPublic: Boolean(a.public_announcement_id), audience: a.public_announcement_id ? 'public' : a.audience === 'leaders' ? 'leaders' : 'department', createdBy: a.created_by, createdByName: annNames.get(a.created_by)?.name || 'Someone', createdAt: a.created_at, linkUrl: a.link_url || null, linkLabel: a.link_label || null }));
     }
   }
 
@@ -767,6 +771,7 @@ async function handlePost(req: any, res: any, admin: any, me: string, church: Re
   if (action === 'announcement_post') {
     if (!perms['communication.post']) return res.status(403).json({ ok: false, error: 'You cannot post announcements in this department.' });
     const isPublic = body.audience === 'public';
+    const leadersOnly = body.audience === 'leaders';
     if (isPublic && myRole !== 'HEAD' && !church.isFullRights) {
       return res.status(403).json({ ok: false, error: 'Only the department Head or a Super Admin can post publicly.' });
     }
@@ -789,8 +794,12 @@ async function handlePost(req: any, res: any, admin: any, me: string, church: Re
       department_id: id, title: v.title, body: v.body, pinned: v.pinned, created_by: me,
       ...(isPublic ? { public_announcement_id: randomUUID() } : {}),
       ...(button ? { link_url: button.url, link_label: button.label } : {}),
+      ...(leadersOnly ? { audience: 'leaders' } : {}),
     };
     let { data: created, error } = await admin.from('department_announcements').insert(row).select('id').single();
+    if (error && leadersOnly && ['42703', 'PGRST204'].includes(error.code) && /audience/.test(error.message)) {
+      return res.status(503).json({ ok: false, setupNeeded: true, error: 'Leaders-only announcements need a one-time database update (supabase/migrations/department_announcement_audience.sql).' });
+    }
     if (error && button && ['42703', 'PGRST204'].includes(error.code) && /link_(url|label)/.test(error.message)) {
       return res.status(503).json({ ok: false, setupNeeded: true, error: 'Buttons on announcements need a one-time database update (supabase/migrations/announcement_links.sql).' });
     }
@@ -801,8 +810,8 @@ async function handlePost(req: any, res: any, admin: any, me: string, church: Re
       }
       throw error;
     }
-    await audit(admin, id, me, 'announcement.posted', { announcementId: created.id, title: v.title, audience: isPublic ? 'public' : 'department' });
-    await notifyMany(admin, await deptMemberIds(admin, id), me, { title: `${dept.name}: ${v.title}`, body: v.body.slice(0, 160), link: link('communication'), sourceId: created.id });
+    await audit(admin, id, me, 'announcement.posted', { announcementId: created.id, title: v.title, audience: isPublic ? 'public' : leadersOnly ? 'leaders' : 'department' });
+    await notifyMany(admin, await deptMemberIds(admin, id, leadersOnly ? [...LEADER_ROLES] : undefined), me, { title: `${dept.name}: ${v.title}`, body: v.body.slice(0, 160), link: link('communication'), sourceId: created.id });
     return res.status(200).json({ ok: true, id: created.id });
   }
 

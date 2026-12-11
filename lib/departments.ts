@@ -59,7 +59,7 @@ export type Activity = {
   completionNote: string | null;
   department?: { id: string; name: string; color: string; icon: string };
 };
-export type Announcement = { id: string; title: string; body: string; pinned: boolean; isPublic?: boolean; createdBy: string | null; createdByName: string; createdAt: string; linkUrl?: string | null; linkLabel?: string | null };
+export type Announcement = { id: string; title: string; body: string; pinned: boolean; isPublic?: boolean; createdBy: string | null; createdByName: string; createdAt: string; linkUrl?: string | null; linkLabel?: string | null; audience?: 'department' | 'leaders' | 'public' };
 
 export type AttStatus = 'PRESENT' | 'ABSENT' | 'EXCUSED';
 export type AttendanceSession = { id: string; activityId: string | null; title: string; heldOn: string; recordedByName: string; present: number; absent: number; excused: number; marks?: { userId: string; status: AttStatus }[] };
