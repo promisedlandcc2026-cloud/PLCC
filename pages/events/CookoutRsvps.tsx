@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { Archive, Loader2, ExternalLink, RefreshCw, Download, PenLine, Trash2, X, DollarSign, ChevronLeft, ChevronRight, UserPlus, Search, ChevronDown, FileSpreadsheet, FileText, Link2, Check } from 'lucide-react';
+import { Archive, Loader2, ExternalLink, RefreshCw, Download, PenLine, Trash2, X, DollarSign, ChevronLeft, ChevronRight, UserPlus, Search, ChevronDown, FileSpreadsheet, FileText, Link2, Check, Home, CalendarDays, Clock, Plus, MoreHorizontal, Users, Baby, Wallet, CheckCircle2, ClipboardCheck, CreditCard, Utensils, StickyNote, ScanLine, ShieldCheck } from 'lucide-react';
+import { canPerform } from '../../lib/permissions';
 import { getAuthHeaders } from '../../lib/api';
 import { downloadCookoutRsvpCsv, downloadCookoutRsvpPdf } from '../../lib/cookoutRsvpExport';
 import { useNav } from '../../App';
@@ -36,6 +37,7 @@ import { formatPhoneForDisplay } from '../../api/_utils/ugPhone.js';
 import { canaanOrigin } from '../../api/_utils/plccOrigins';
 import SendSignupToDepartments, { SEND_TO_ALL_DEPARTMENTS_ROLES } from '../../components/events/SendSignupToDepartments';
 import { ArtworkImg } from '../../components/events/EventArtwork';
+import RsvpAccessDialog from '../../components/events/RsvpAccessDialog';
 import { appearanceForStorage, cleanAppearance, type EventAppearance } from '../../api/_utils/eventAppearance';
 type StaffRsvpEventOption = {
   id: string;
@@ -218,6 +220,65 @@ function computeTotals(list: Registration[]): Totals {
   );
 }
 
+type RsvpTab = 'registrations' | 'checkin' | 'payments' | 'dietary' | 'notes';
+type RsvpFilter = 'all' | 'children' | 'guests' | 'due' | 'paid' | 'pledged' | 'allergies';
+type RsvpSort = 'newest' | 'oldest' | 'name' | 'party';
+
+const FILTER_OPTIONS: { value: RsvpFilter; label: string }[] = [
+  { value: 'all', label: 'All Registrations' },
+  { value: 'children', label: 'With children' },
+  { value: 'guests', label: 'With guests' },
+  { value: 'due', label: 'Gift still due' },
+  { value: 'pledged', label: 'Pledged' },
+  { value: 'paid', label: 'Paid' },
+  { value: 'allergies', label: 'Has allergies' },
+];
+const SORT_OPTIONS: { value: RsvpSort; label: string }[] = [
+  { value: 'newest', label: 'Newest' },
+  { value: 'oldest', label: 'Oldest' },
+  { value: 'name', label: 'Name A–Z' },
+  { value: 'party', label: 'Largest party' },
+];
+const TAB_EMPTY: Partial<Record<RsvpTab, string>> = {
+  payments: 'No signups have a gift yet.',
+  dietary: 'Nobody has listed allergies, and no children are signed up.',
+  notes: 'No extra notes on these signups.',
+};
+const AVATAR_TONES = [
+  'bg-emerald-50 text-emerald-800 ring-emerald-600/15',
+  'bg-[#fbf3e2] text-[#9a7330] ring-[#C9A35A]/30',
+  'bg-[#eef5ef] text-[#1d372c] ring-[#1d372c]/10',
+];
+
+function initials(name: string | null | undefined): string {
+  const parts = String(name || '').trim().split(/\s+/).filter(Boolean);
+  if (!parts.length) return '?';
+  const first = parts[0][0] || '';
+  const last = parts.length > 1 ? parts[parts.length - 1][0] || '' : '';
+  return (first + last).toUpperCase();
+}
+
+function partyText(adults: number, kids: number, guests: number): string {
+  const bits = [`${adults} ${adults === 1 ? 'adult' : 'adults'}`];
+  if (kids > 0) bits.push(`${kids} ${kids === 1 ? 'child' : 'children'}`);
+  if (guests > 0) bits.push(`${guests} ${guests === 1 ? 'guest' : 'guests'}`);
+  return bits.join(' · ');
+}
+
+function hasAllergies(r: Registration): boolean {
+  return !/^none$/i.test(formatAllergies(r.allergies));
+}
+
+/** Extra details people gave: food they bring, T-shirts, who signed the children's consents. */
+function rowNotes(r: Registration): string[] {
+  const out: string[] = [];
+  if (r.food_bringing?.trim()) out.push(`Bringing: ${r.food_bringing.trim()}`);
+  if (r.tshirt_sizes?.trim()) out.push(`T-shirts: ${r.tshirt_sizes.trim().replace(/×/g, ' × ')}`);
+  const signer = r.food_allergy_signed_name || r.injury_signed_name;
+  if (signer?.trim()) out.push(`Consents signed by ${signer.trim()}`);
+  return out;
+}
+
 function toEditForm(r: Registration): EditForm {
   const funds = r.food_contribution_amount;
   const household = Math.max(1, Number(r.household_size) || 1);
@@ -294,7 +355,11 @@ const CookoutRsvpsPage: React.FC = () => {
   }, [eventId, kitCfg, liveEvent]);
   const canMarkGiftPaid = GIFT_PAID_ROLES.has(String(userRole));
   /** Leaders can view the list; only Super Admin adds, edits, deletes or archives. */
-  const canManage = String(userRole) === Role.SUPER_ADMIN;
+  const isSuperAdmin = String(userRole) === Role.SUPER_ADMIN;
+  /** Manage access to this one event (Event RSVPs → Manage Access), from the server. */
+  const [grantedManage, setGrantedManage] = useState(false);
+  const canManage = isSuperAdmin || grantedManage;
+  const [accessOpen, setAccessOpen] = useState(false);
   const [eventOptions, setEventOptions] = useState<StaffRsvpEventOption[]>([]);
   const [rows, setRows] = useState<Registration[]>([]);
   const [totals, setTotals] = useState<Totals>({ adults: 0, children: 0, guests: 0, funds: 0, fundsPaid: 0 });
@@ -314,6 +379,12 @@ const CookoutRsvpsPage: React.FC = () => {
   const [search, setSearch] = useState('');
   const [exportOpen, setExportOpen] = useState(false);
   const exportRef = useRef<HTMLDivElement>(null);
+  const [moreOpen, setMoreOpen] = useState(false);
+  const moreRef = useRef<HTMLDivElement>(null);
+  const [tab, setTab] = useState<RsvpTab>('registrations');
+  const [filter, setFilter] = useState<RsvpFilter>('all');
+  const [sort, setSort] = useState<RsvpSort>('newest');
+  const canCreateEvents = canPerform(userRole, 'event.submit');
 
   const load = async (opts?: { silent?: boolean }) => {
     const silent = Boolean(opts?.silent);
@@ -348,6 +419,7 @@ const CookoutRsvpsPage: React.FC = () => {
         setLiveEvent(null);
       }
       setSignupClosedFlag(typeof data.closed === 'boolean' ? data.closed : null);
+      setGrantedManage(Boolean(data.viewerAccess?.canManage));
       if (!silent) setPage(1);
     } catch (err: any) {
       if (silent) return; // keep what's on screen; the next refresh will try again
@@ -420,6 +492,22 @@ const CookoutRsvpsPage: React.FC = () => {
     void loadEventOptions();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  useEffect(() => {
+    if (!moreOpen) return;
+    const onDoc = (e: MouseEvent) => {
+      if (moreRef.current && !moreRef.current.contains(e.target as Node)) setMoreOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMoreOpen(false);
+    };
+    document.addEventListener('mousedown', onDoc);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onDoc);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [moreOpen]);
 
   useEffect(() => {
     if (!exportOpen) return;
@@ -872,24 +960,68 @@ const CookoutRsvpsPage: React.FC = () => {
     signupClosedFlag !== null ? signupClosedFlag : isEventRsvpClosed(eventId);
 
   const query = search.trim().toLowerCase();
-  const filteredRows = !query
-    ? rows
-    : rows.filter((r) => {
-        const haystack = [
-          r.name,
-          r.phone,
-          r.email,
-          r.allergies,
-          r.food_bringing,
-          r.tshirt_sizes,
-          r.food_allergy_signed_name,
-          r.injury_signed_name,
-        ]
-          .filter(Boolean)
-          .join(' ')
-          .toLowerCase();
-        return haystack.includes(query);
-      });
+  const isDue = (r: Registration) =>
+    Number(r.food_contribution_amount) > 0 && !r.food_contribution_paid && r.food_contribution_intent !== 'pledge';
+  const tabCounts = {
+    payments: rows.filter((r) => Number(r.food_contribution_amount) > 0).length,
+    dietary: rows.filter((r) => hasAllergies(r) || (Number(r.children_count) || 0) > 0).length,
+    notes: rows.filter((r) => rowNotes(r).length > 0).length,
+  };
+  const tabRows =
+    tab === 'payments'
+      ? rows.filter((r) => Number(r.food_contribution_amount) > 0)
+      : tab === 'dietary'
+        ? rows.filter((r) => hasAllergies(r) || (Number(r.children_count) || 0) > 0)
+        : tab === 'notes'
+          ? rows.filter((r) => rowNotes(r).length > 0)
+          : rows;
+  const filteredRows = tabRows
+    .filter((r) => {
+      switch (filter) {
+        case 'children':
+          return (Number(r.children_count) || 0) > 0;
+        case 'guests':
+          return (Number(r.guests_invited) || 0) > 0;
+        case 'due':
+          return isDue(r);
+        case 'pledged':
+          return Number(r.food_contribution_amount) > 0 && !r.food_contribution_paid && r.food_contribution_intent === 'pledge';
+        case 'paid':
+          return Boolean(r.food_contribution_paid);
+        case 'allergies':
+          return hasAllergies(r);
+        default:
+          return true;
+      }
+    })
+    .filter((r) => {
+      if (!query) return true;
+      const haystack = [
+        r.name,
+        r.phone,
+        r.email,
+        r.allergies,
+        r.food_bringing,
+        r.tshirt_sizes,
+        r.food_allergy_signed_name,
+        r.injury_signed_name,
+      ]
+        .filter(Boolean)
+        .join(' ')
+        .toLowerCase();
+      return haystack.includes(query);
+    })
+    .sort((a, b) => {
+      const at = Date.parse(a.created_at || '') || 0;
+      const bt = Date.parse(b.created_at || '') || 0;
+      if (sort === 'oldest') return at - bt;
+      if (sort === 'name') return String(a.name || '').localeCompare(String(b.name || ''));
+      if (sort === 'party') {
+        const size = (r: Registration) => (Number(r.household_size) || 1) + (Number(r.guests_invited) || 0);
+        return size(b) - size(a) || bt - at;
+      }
+      return bt - at;
+    });
 
   const totalPages = Math.max(1, Math.ceil(filteredRows.length / PAGE_SIZE));
   const currentPage = Math.min(page, totalPages);
@@ -940,13 +1072,86 @@ const CookoutRsvpsPage: React.FC = () => {
   })();
 
   const btnSecondary =
-    'inline-flex items-center justify-center gap-2 min-h-[42px] px-4 rounded-xl border border-black/[0.08] bg-white text-sm font-medium text-[#0d1a14] hover:bg-[#0d1a14]/[0.04] hover:border-[#0d1a14]/20 transition-colors disabled:opacity-50';
+    'inline-flex items-center justify-center gap-2 min-h-[44px] px-4 rounded-xl border border-black/[0.1] bg-white text-sm font-semibold text-[#0d1a14] hover:bg-[#0d1a14]/[0.04] hover:border-[#0d1a14]/20 transition-colors disabled:opacity-50';
+
+  const pageHeading = (
+    <>
+      <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-sm text-gray-500 mb-4">
+        <Link to="/" className="inline-flex items-center hover:text-[#1d372c]" aria-label="Home">
+          <Home size={16} />
+        </Link>
+        <ChevronRight size={14} className="text-gray-300" />
+        <Link to="/events/overview" className="hover:text-[#1d372c]">Events &amp; Check-in</Link>
+        <ChevronRight size={14} className="text-gray-300" />
+        <span className="font-medium text-[#0d1a14]">Event RSVPs</span>
+      </nav>
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-5">
+        <div className="flex items-center gap-4 min-w-0">
+          <div className="w-14 h-14 shrink-0 rounded-2xl bg-[#f6f1e6] ring-1 ring-[#C9A35A]/30 text-[#1d372c] flex items-center justify-center">
+            <CalendarDays size={26} />
+          </div>
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <h1 className="text-2xl md:text-[2rem] font-black text-[#1d372c] tracking-tight leading-tight">Event RSVPs</h1>
+              <AskAdminTitleLink />
+            </div>
+            <p className="text-sm text-gray-500 mt-0.5">Manage event registrations, guests, and attendance.</p>
+          </div>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          {eventOptions.length > 1 && (
+            <label className="inline-flex items-center gap-2 min-h-[44px] pl-3.5 pr-2 rounded-xl border border-black/[0.08] bg-white">
+              <span className="text-xs font-semibold text-gray-500">Event</span>
+              <select
+                data-testid="rsvp-event-picker"
+                aria-label="RSVP event"
+                value={eventId}
+                onChange={(e) => {
+                  // Always put the chosen event in the link (an empty link means "next upcoming event").
+                  const next = e.target.value;
+                  if (next) setSearchParams({ eventId: next });
+                }}
+                className="max-w-[220px] bg-transparent py-2 text-sm font-semibold text-[#0d1a14] outline-none"
+              >
+                {eventOptions.map((opt) => (
+                  <option key={opt.id} value={opt.id}>
+                    {opt.name}
+                    {opt.date ? ` · ${opt.date}` : ''}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          {isSuperAdmin && eventId && (
+            <button
+              type="button"
+              onClick={() => setAccessOpen(true)}
+              className="inline-flex items-center justify-center gap-2 min-h-[44px] px-5 rounded-xl border border-[#C9A35A]/50 bg-[#fbf7ee] text-[#1d372c] text-sm font-bold hover:bg-[#f6efdd] transition-colors"
+              data-testid="rsvp-manage-access"
+            >
+              <ShieldCheck size={18} />
+              Manage Access
+            </button>
+          )}
+          {canCreateEvents && (
+            <Link
+              to="/events/overview?new=1"
+              className="inline-flex items-center justify-center gap-2 min-h-[44px] px-5 rounded-xl bg-[#1d372c] text-amber-50 text-sm font-bold hover:bg-[#12231c] transition-colors shadow-sm"
+            >
+              <Plus size={18} />
+              Create Event
+            </Link>
+          )}
+        </div>
+      </div>
+    </>
+  );
 
   if (optionsLoaded && !eventId) {
     return (
-      <div className="w-full max-w-[1200px] mx-auto pt-4 md:pt-10 pb-24 px-4 md:px-10">
-        <p className="text-[11px] font-semibold uppercase tracking-[0.22em] text-[#0d1a14]/50 mb-2">Event RSVPs</p>
-        <h1 className="text-2xl md:text-[2rem] font-semibold text-[#0d1a14] tracking-tight">Event RSVPs</h1>
+      <div className="w-full max-w-[1280px] mx-auto pt-4 md:pt-6 pb-24 px-4 md:px-8">
+        <ArtworkImg slot="hero" eager className="w-full h-24 sm:h-32 md:h-36 rounded-2xl mb-5 shadow-sm" />
+        {pageHeading}
         {flash && (
           <p className="mt-5 text-sm font-medium text-emerald-800 bg-emerald-50 border border-emerald-100 rounded-xl px-4 py-3" role="status">
             {flash}
@@ -970,63 +1175,92 @@ const CookoutRsvpsPage: React.FC = () => {
     );
   }
 
+  const statTiles = [
+    { label: 'Total Registrations', value: String(rows.length), Icon: Users, tile: 'bg-[#fbf7ee] ring-[#C9A35A]/25', icon: 'text-[#b3893a]' },
+    { label: 'Adults', value: String(totals.adults), Icon: Users, tile: 'bg-emerald-50/70 ring-emerald-600/10', icon: 'text-emerald-700' },
+    { label: 'Children', value: String(totals.children), Icon: Baby, tile: 'bg-[#fbf7ee] ring-[#C9A35A]/25', icon: 'text-[#b3893a]' },
+    { label: 'Guests', value: String(totals.guests), Icon: UserPlus, tile: 'bg-violet-50/80 ring-violet-500/10', icon: 'text-violet-600' },
+    { label: 'Still Due', value: formatFunds(totals.funds), Icon: Wallet, tile: 'bg-[#fbf7ee] ring-[#C9A35A]/25', icon: 'text-[#b3893a]' },
+    { label: 'Paid So Far', value: formatFunds(totals.fundsPaid), Icon: CheckCircle2, tile: 'bg-emerald-50/70 ring-emerald-600/10', icon: 'text-emerald-700' },
+  ];
+
+  const tabs: { key: RsvpTab; label: string; Icon: typeof Users; count?: number }[] = [
+    { key: 'registrations', label: 'Registrations', Icon: Users, count: rows.length },
+    { key: 'checkin', label: 'Check-In', Icon: ClipboardCheck },
+    { key: 'payments', label: 'Payments', Icon: CreditCard, count: tabCounts.payments },
+    { key: 'dietary', label: 'Dietary & Allergies', Icon: Utensils, count: tabCounts.dietary },
+    { key: 'notes', label: 'Notes', Icon: StickyNote, count: tabCounts.notes },
+  ];
+
+  const gridCols = 'lg:grid-cols-[minmax(0,2.4fr)_minmax(0,1fr)_minmax(0,1.35fr)_minmax(0,1.3fr)_minmax(0,0.95fr)_auto]';
+
   return (
-    <div className="w-full max-w-[1200px] mx-auto pt-4 md:pt-10 pb-24 px-4 md:px-10 animate-in fade-in duration-500">
+    <div className="w-full max-w-[1280px] mx-auto pt-4 md:pt-6 pb-24 px-4 md:px-8 animate-in fade-in duration-500">
       {/* ---------- Event Appearance: this event's banner (PLCC artwork when none is set) ---------- */}
       <ArtworkImg
         appearance={liveEvent?.appearance}
         slot="hero"
         eager
-        className="w-full h-24 sm:h-32 md:h-40 rounded-2xl mb-5 shadow-sm"
+        className="w-full h-24 sm:h-32 md:h-36 rounded-2xl mb-5 shadow-sm"
       />
 
-      {/* ---------- Header ---------- */}
-      <header className="mb-6">
-        <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-5">
-          <div className="min-w-0 flex items-start gap-4">
-          <ArtworkImg
-            appearance={liveEvent?.appearance}
-            slot="featured"
-            alt={eventCfg.name}
-            className="hidden sm:block w-40 md:w-52 shrink-0 aspect-[2/1] rounded-xl ring-1 ring-black/[0.06]"
-          />
-          <div className="min-w-0">
-            <p className="text-[11px] font-semibold uppercase tracking-[0.22em] text-[#0d1a14]/50 mb-2">Event RSVPs</p>
-            <div className="flex flex-wrap items-center gap-2.5">
-              <h1 className="text-2xl md:text-[2rem] font-semibold text-[#0d1a14] tracking-tight leading-tight break-words">
+      {pageHeading}
+
+      {/* ---------- Event card + totals ---------- */}
+      <section className="mb-6 bg-white border border-black/[0.06] rounded-[1.5rem] shadow-[0_10px_30px_rgba(13,26,20,0.05)]" aria-label="Event">
+        <div className="flex flex-wrap items-center gap-5 p-4 sm:p-5">
+          <div className="flex flex-col sm:flex-row sm:items-center gap-4 sm:gap-5 min-w-0 flex-1 basis-full lg:basis-[520px]">
+            <ArtworkImg
+              appearance={liveEvent?.appearance}
+              slot="featured"
+              alt={eventCfg.name}
+              className="w-full sm:w-56 md:w-64 shrink-0 aspect-[2/1] rounded-2xl ring-1 ring-black/[0.06]"
+            />
+            <div className="min-w-0">
+              <h2 className="text-2xl md:text-[2rem] font-black text-[#1d372c] tracking-tight leading-tight break-words" data-testid="rsvp-event-name">
                 {eventCfg.name}
-              </h1>
-              <AskAdminTitleLink />
-            </div>
-            <div className="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-gray-500">
-              {prettyDate ? <span className="font-medium text-gray-600">{prettyDate}</span> : null}
-              {eventCfg.timeLabel ? <span>{eventCfg.timeLabel}</span> : null}
+              </h2>
+              <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[15px] font-semibold text-[#0d1a14]/80">
+                {prettyDate ? (
+                  <span className="inline-flex items-center gap-1.5">
+                    <CalendarDays size={17} className="text-[#1d372c]" />
+                    {prettyDate}
+                  </span>
+                ) : null}
+                {eventCfg.timeLabel ? (
+                  <span className="inline-flex items-center gap-1.5">
+                    <Clock size={17} className="text-[#1d372c]" />
+                    {eventCfg.timeLabel}
+                  </span>
+                ) : null}
+              </div>
               <span
-                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold ring-1 ring-inset ${
-                  rsvpClosed ? 'bg-gray-100 text-gray-600 ring-gray-400/20' : 'bg-emerald-50 text-emerald-700 ring-emerald-600/15'
+                className={`mt-2.5 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold ring-1 ring-inset ${
+                  rsvpClosed ? 'bg-gray-100 text-gray-600 ring-gray-400/20' : 'bg-emerald-50 text-emerald-800 ring-emerald-600/15'
                 }`}
               >
-                <span className={`w-1.5 h-1.5 rounded-full ${rsvpClosed ? 'bg-gray-400' : 'bg-emerald-500'}`} aria-hidden />
-                {rsvpClosed ? 'Online signup closed' : 'Online signup open'}
+                <span className={`w-2 h-2 rounded-full ${rsvpClosed ? 'bg-gray-400' : 'bg-emerald-500'}`} aria-hidden />
+                {rsvpClosed ? 'Online Signup Closed' : 'Online Signup Open'}
               </span>
             </div>
           </div>
-          </div>
 
-          <div className="flex flex-wrap items-center gap-2 lg:justify-end shrink-0">
+          <div className="flex flex-wrap items-center gap-2 max-w-full">
             {eventId && SEND_TO_ALL_DEPARTMENTS_ROLES.has(String(userRole)) && !rsvpClosed && (
-              <SendSignupToDepartments eventId={eventId} eventName={eventCfg.name} eventDate={(eventCfg as any).date} />
+              <SendSignupToDepartments compact eventId={eventId} eventName={eventCfg.name} eventDate={(eventCfg as any).date} />
             )}
-            {canManage && <button
-              type="button"
-              onClick={openAdd}
-              disabled={loading || Boolean(error)}
-              className="inline-flex items-center justify-center gap-2 min-h-[42px] px-4 rounded-xl bg-[#0d1a14] text-amber-50 text-sm font-semibold hover:bg-[#14251d] transition-colors disabled:opacity-60"
-              data-testid="rsvp-add"
-            >
-              <UserPlus size={16} />
-              Add guest
-            </button>}
+            {canManage && (
+              <button
+                type="button"
+                onClick={openAdd}
+                disabled={loading || Boolean(error)}
+                className="inline-flex items-center justify-center gap-2 min-h-[44px] px-4 rounded-xl bg-[#1d372c] text-amber-50 text-sm font-bold hover:bg-[#12231c] transition-colors disabled:opacity-60"
+                data-testid="rsvp-add"
+              >
+                <UserPlus size={17} />
+                Add Guest
+              </button>
+            )}
             <div className="relative" ref={exportRef}>
               <button
                 type="button"
@@ -1036,12 +1270,12 @@ const CookoutRsvpsPage: React.FC = () => {
                 aria-expanded={exportOpen}
                 aria-haspopup="menu"
               >
-                <Download size={15} />
+                <Download size={16} />
                 Export
                 <ChevronDown size={14} className={`transition-transform ${exportOpen ? 'rotate-180' : ''}`} />
               </button>
               {exportOpen && (
-                <div role="menu" className="absolute right-0 mt-2 w-56 rounded-xl border border-black/[0.08] bg-white shadow-lg py-1 z-20">
+                <div role="menu" className="absolute right-0 mt-2 w-56 rounded-xl border border-black/[0.08] bg-white shadow-lg py-1 z-30">
                   <button
                     type="button"
                     role="menuitem"
@@ -1070,101 +1304,110 @@ const CookoutRsvpsPage: React.FC = () => {
               )}
             </div>
             <a href={publicUrl} target="_blank" rel="noreferrer" className={btnSecondary}>
-              <ExternalLink size={15} />
-              Signup page
+              <ExternalLink size={16} />
+              Signup Page
             </a>
-            <button
-              type="button"
-              onClick={() => void load()}
-              disabled={loading}
-              className={`${btnSecondary} px-3`}
-              aria-label="Refresh"
-              title="Refresh"
-            >
-              <RefreshCw size={16} className={loading ? 'animate-spin' : ''} />
-            </button>
-            {canManage && (<>
-            <button
-              type="button"
-              onClick={() => void archiveRsvp()}
-              disabled={loading || archiving || !eventId}
-              className={btnSecondary}
-              title="Move to the RSVP Archive (keeps every signup and paid record)"
-              data-testid="rsvp-archive"
-            >
-              {archiving ? <Loader2 size={15} className="animate-spin" /> : <Archive size={15} />}
-              Archive
-            </button>
-            <button
-              type="button"
-              onClick={() => void deleteWholeRsvp()}
-              disabled={loading || deletingList || !eventId || rsvpBlockers.length > 0}
-              className="inline-flex items-center justify-center gap-2 min-h-[42px] px-4 rounded-xl border border-red-200 bg-white text-sm font-medium text-red-700 hover:bg-red-50 transition-colors disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-white"
-              title={
-                rsvpBlockers.length
-                  ? `Can't delete: ${rsvpBlockers.map((r) => r.name).join(', ')} ${rsvpBlockers.length === 1 ? 'has' : 'have'} paid or pledged`
-                  : 'Delete this RSVP (the event stays on the calendar)'
-              }
-              data-testid="rsvp-delete-list"
-            >
-              {deletingList ? <Loader2 size={15} className="animate-spin" /> : <Trash2 size={15} />}
-              Delete RSVP
-            </button>
-            </>)}
+            <div className="relative" ref={moreRef}>
+              <button
+                type="button"
+                onClick={() => setMoreOpen((o) => !o)}
+                className={`${btnSecondary} px-3`}
+                aria-label="More actions"
+                aria-expanded={moreOpen}
+                aria-haspopup="menu"
+                data-testid="rsvp-more"
+              >
+                <MoreHorizontal size={18} />
+              </button>
+              {moreOpen && (
+                <div role="menu" className="absolute right-0 mt-2 w-64 rounded-xl border border-black/[0.08] bg-white shadow-lg py-1 z-30">
+                  <button
+                    type="button"
+                    role="menuitem"
+                    disabled={loading}
+                    onClick={() => {
+                      setMoreOpen(false);
+                      void load();
+                    }}
+                    className="w-full flex items-center gap-3 px-4 py-3 text-sm font-medium text-[#0d1a14] hover:bg-[#0d1a14]/5 min-h-[44px] disabled:opacity-50"
+                  >
+                    <RefreshCw size={16} className={loading ? 'animate-spin' : ''} />
+                    Refresh list
+                  </button>
+                  <Link
+                    role="menuitem"
+                    to="/events/rsvp-archive"
+                    className="w-full flex items-center gap-3 px-4 py-3 text-sm font-medium text-[#0d1a14] hover:bg-[#0d1a14]/5 min-h-[44px]"
+                  >
+                    <Archive size={16} />
+                    Open RSVP Archive
+                  </Link>
+                  {isSuperAdmin && (
+                    <>
+                      <div className="my-1 border-t border-black/[0.06]" />
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          setMoreOpen(false);
+                          void archiveRsvp();
+                        }}
+                        disabled={loading || archiving || !eventId}
+                        className="w-full flex items-center gap-3 px-4 py-3 text-sm font-medium text-[#0d1a14] hover:bg-[#0d1a14]/5 min-h-[44px] disabled:opacity-50"
+                        title="Move to the RSVP Archive (keeps every signup and paid record)"
+                        data-testid="rsvp-archive"
+                      >
+                        {archiving ? <Loader2 size={16} className="animate-spin" /> : <Archive size={16} />}
+                        Archive this RSVP
+                      </button>
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          setMoreOpen(false);
+                          void deleteWholeRsvp();
+                        }}
+                        disabled={loading || deletingList || !eventId || rsvpBlockers.length > 0}
+                        className="w-full flex items-center gap-3 px-4 py-3 text-sm font-medium text-red-700 hover:bg-red-50 min-h-[44px] disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-white"
+                        title={
+                          rsvpBlockers.length
+                            ? `Can't delete: ${rsvpBlockers.map((r) => r.name).join(', ')} ${rsvpBlockers.length === 1 ? 'has' : 'have'} paid or pledged`
+                            : 'Delete this RSVP (the event stays on the calendar)'
+                        }
+                        data-testid="rsvp-delete-list"
+                      >
+                        {deletingList ? <Loader2 size={16} className="animate-spin" /> : <Trash2 size={16} />}
+                        Delete RSVP
+                      </button>
+                    </>
+                  )}
+                </div>
+              )}
+            </div>
           </div>
         </div>
-        {!canManage ? (
-          <p className="mt-3 text-xs text-gray-500">View only. Ask a Super Admin to add, change or remove signups.</p>
-        ) : null}
-        {canManage && rsvpBlockers.length > 0 && !loading ? (
-          <p className="mt-3 text-xs text-gray-500">
-            This RSVP can't be deleted while {rsvpBlockers.length === 1 ? 'someone has' : `${rsvpBlockers.length} people have`} paid or pledged. Use Archive to keep the records and take it off the list.
-          </p>
-        ) : null}
 
-        {eventOptions.length > 0 && (
-          <label className="mt-5 flex flex-col sm:flex-row sm:items-center gap-1.5 sm:gap-3 max-w-xl">
-            <span className="text-[11px] font-semibold uppercase tracking-[0.14em] text-gray-400 shrink-0">Event</span>
-            <select
-              data-testid="rsvp-event-picker"
-              aria-label="RSVP event"
-              value={eventId}
-              onChange={(e) => {
-                // Always put the chosen event in the link. (The Cookout used to get an empty
-                // link, which now means "next upcoming event", so picking it did nothing.)
-                const next = e.target.value;
-                if (next) setSearchParams({ eventId: next });
-              }}
-              className="w-full min-h-[42px] px-3 rounded-xl border border-black/[0.08] bg-white text-sm font-semibold text-[#0d1a14]"
-            >
-              {eventOptions.map((opt) => (
-                <option key={opt.id} value={opt.id}>
-                  {opt.name}
-                  {opt.date ? ` · ${opt.date}` : ''}
-                </option>
-              ))}
-            </select>
-          </label>
-        )}
-      </header>
-
-      {/* ---------- Totals ---------- */}
-      <section
-        aria-label="Totals"
-        className="mb-6 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 bg-white border border-black/[0.06] rounded-2xl overflow-hidden divide-x divide-y lg:divide-y-0 divide-black/[0.05]"
-      >
-        {[
-          { label: 'Adults', value: String(totals.adults), tone: 'text-[#0d1a14]' },
-          { label: 'Children', value: String(totals.children), tone: 'text-[#0d1a14]' },
-          { label: 'Guests', value: String(totals.guests), tone: 'text-[#0d1a14]' },
-          { label: 'Still due', value: formatFunds(totals.funds), tone: totals.funds > 0 ? 'text-[#1d372c]' : 'text-gray-400' },
-          { label: 'Paid so far', value: formatFunds(totals.fundsPaid), tone: totals.fundsPaid > 0 ? 'text-emerald-700' : 'text-gray-400' },
-        ].map((s) => (
-          <div key={s.label} className="px-5 py-4 min-w-0">
-            <p className="text-[11px] font-medium uppercase tracking-[0.12em] text-gray-400">{s.label}</p>
-            <p className={`mt-1.5 text-2xl font-semibold tabular-nums tracking-tight ${s.tone}`}>{s.value}</p>
+        <div className="border-t border-black/[0.05] p-4 sm:p-5">
+          <div aria-label="Totals" className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-3">
+            {statTiles.map(({ label, value, Icon, tile, icon }) => (
+              <div key={label} className={`rounded-2xl ring-1 ring-inset px-3.5 py-3.5 flex items-start gap-2.5 min-w-0 overflow-hidden ${tile}`}>
+                <Icon size={22} className={`shrink-0 mt-0.5 ${icon}`} />
+                <div className="min-w-0">
+                  <p className="text-[13px] font-medium text-[#0d1a14]/80 leading-tight">{label}</p>
+                  <p className="mt-1 text-lg sm:text-xl lg:text-[1.4rem] font-black tabular-nums tracking-tight text-[#0d1a14] whitespace-nowrap">{value}</p>
+                </div>
+              </div>
+            ))}
           </div>
-        ))}
+          {!canManage ? (
+            <p className="mt-3 text-xs text-gray-500">View only. Ask a Super Admin to add, change or remove signups.</p>
+          ) : null}
+          {isSuperAdmin && rsvpBlockers.length > 0 && !loading ? (
+            <p className="mt-3 text-xs text-gray-500">
+              This RSVP can't be deleted while {rsvpBlockers.length === 1 ? 'someone has' : `${rsvpBlockers.length} people have`} paid or pledged. Use Archive to keep the records and take it off the list.
+            </p>
+          ) : null}
+        </div>
       </section>
 
       {flash && (
@@ -1186,29 +1429,113 @@ const CookoutRsvpsPage: React.FC = () => {
         <p className="mb-5 text-sm font-medium text-amber-900 bg-amber-50 border border-amber-100 rounded-xl px-4 py-3">{titheNote.warning}</p>
       )}
 
-      {/* ---------- List ---------- */}
-      <section className="bg-white border border-black/[0.06] rounded-2xl overflow-hidden">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-4 sm:px-5 py-3.5 border-b border-black/[0.05]">
-          <p className="text-sm font-semibold text-[#0d1a14]">
-            {loading ? 'Loading…' : `${rows.length} ${rows.length === 1 ? 'signup' : 'signups'}`}
-            {query && !loading ? <span className="font-normal text-gray-400"> · {filteredRows.length} shown</span> : null}
+      {/* ---------- Tabs ---------- */}
+      <div role="tablist" aria-label="RSVP views" className="mb-4 flex overflow-x-auto rounded-2xl border border-black/[0.06] bg-white p-1 gap-1 [scrollbar-width:none]">
+        {tabs.map(({ key, label, Icon, count }) => {
+          const active = tab === key;
+          return (
+            <button
+              key={key}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              onClick={() => {
+                setTab(key);
+                setPage(1);
+              }}
+              className={`flex-1 shrink-0 inline-flex items-center justify-center gap-2 whitespace-nowrap min-h-[46px] px-4 rounded-xl text-sm font-semibold transition-colors ${
+                active ? 'bg-[#1d372c] text-amber-50 shadow-sm' : 'text-[#0d1a14]/80 hover:bg-[#0d1a14]/[0.04]'
+              }`}
+              data-testid={`rsvp-tab-${key}`}
+            >
+              <Icon size={18} />
+              {label}
+              {typeof count === 'number' && key === 'registrations' ? ` (${count})` : null}
+              {typeof count === 'number' && key !== 'registrations' && count > 0 ? (
+                <span className={`ml-0.5 rounded-full px-1.5 text-[11px] tabular-nums ${active ? 'bg-white/15' : 'bg-[#0d1a14]/[0.06]'}`}>{count}</span>
+              ) : null}
+            </button>
+          );
+        })}
+      </div>
+
+      {tab === 'checkin' ? (
+        <section className="bg-white border border-black/[0.06] rounded-2xl px-6 py-12 text-center">
+          <div className="mx-auto w-14 h-14 rounded-2xl bg-[#f6f1e6] text-[#1d372c] flex items-center justify-center">
+            <ScanLine size={26} />
+          </div>
+          <h3 className="mt-4 text-lg font-black text-[#0d1a14]">Check guests in at the door</h3>
+          <p className="mt-1 text-sm text-gray-500 max-w-md mx-auto">
+            Use the check-in desk to mark people present for {eventCfg.name}. Children go through the Kids Kiosk.
           </p>
-          {rows.length > 0 && (
-            <div className="relative w-full sm:w-80">
-              <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-300" size={16} />
-              <input
-                type="search"
-                value={search}
+          <div className="mt-5 flex flex-wrap justify-center gap-2">
+            <Link
+              to="/events/check-someone-in"
+              className="inline-flex items-center gap-2 min-h-[44px] px-5 rounded-xl bg-[#1d372c] text-amber-50 text-sm font-bold hover:bg-[#12231c]"
+            >
+              <ScanLine size={17} />
+              Start check-in
+            </Link>
+            <Link to="/events/kids-kiosk" className={btnSecondary}>
+              <Baby size={16} />
+              Kids Kiosk
+            </Link>
+          </div>
+        </section>
+      ) : (
+      <section className="bg-white border border-black/[0.06] rounded-2xl overflow-hidden">
+        {/* Search, filter, sort */}
+        <div className="flex flex-col md:flex-row md:items-center gap-3 px-4 sm:px-5 py-4 border-b border-black/[0.05]">
+          <div className="relative w-full md:max-w-md">
+            <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" size={17} />
+            <input
+              type="search"
+              value={search}
+              onChange={(e) => {
+                setSearch(e.target.value);
+                setPage(1);
+              }}
+              placeholder="Search name, phone, email…"
+              className="w-full min-h-[44px] pl-10 pr-3 rounded-xl border border-black/[0.1] bg-[#FAFAF8] text-sm text-[#0d1a14] placeholder:text-gray-400 outline-none focus:bg-white focus:border-[#1d372c]/30 focus:ring-2 focus:ring-[#1d372c]/10"
+              aria-label="Search signups"
+            />
+          </div>
+          <div className="flex flex-wrap items-center gap-2 md:ml-auto">
+            <label className="inline-flex items-center gap-2 min-h-[44px] pl-3.5 pr-2 rounded-xl border border-black/[0.1] bg-white">
+              <span className="text-sm text-gray-500">Filter:</span>
+              <select
+                value={filter}
                 onChange={(e) => {
-                  setSearch(e.target.value);
+                  setFilter(e.target.value as RsvpFilter);
                   setPage(1);
                 }}
-                placeholder="Search name, phone, email, allergies"
-                className="w-full min-h-[40px] pl-10 pr-3 rounded-xl border border-black/[0.08] bg-[#FAFAF8] text-sm text-[#0d1a14] placeholder:text-gray-400 outline-none focus:bg-white focus:border-[#0d1a14]/30 focus:ring-2 focus:ring-[#0d1a14]/10"
-                aria-label="Search signups"
-              />
-            </div>
-          )}
+                className="bg-transparent py-2 text-sm font-semibold text-[#0d1a14] outline-none"
+                aria-label="Filter signups"
+                data-testid="rsvp-filter"
+              >
+                {FILTER_OPTIONS.map((o) => (
+                  <option key={o.value} value={o.value}>{o.label}</option>
+                ))}
+              </select>
+            </label>
+            <label className="inline-flex items-center gap-2 min-h-[44px] pl-3.5 pr-2 rounded-xl border border-black/[0.1] bg-white">
+              <span className="text-sm text-gray-500">Sort:</span>
+              <select
+                value={sort}
+                onChange={(e) => {
+                  setSort(e.target.value as RsvpSort);
+                  setPage(1);
+                }}
+                className="bg-transparent py-2 text-sm font-semibold text-[#0d1a14] outline-none"
+                aria-label="Sort signups"
+                data-testid="rsvp-sort"
+              >
+                {SORT_OPTIONS.map((o) => (
+                  <option key={o.value} value={o.value}>{o.label}</option>
+                ))}
+              </select>
+            </label>
+          </div>
         </div>
 
         {loading ? (
@@ -1223,36 +1550,42 @@ const CookoutRsvpsPage: React.FC = () => {
               <Link to={publicPath} className="text-[#0d1a14] font-semibold underline underline-offset-2">
                 signup page
               </Link>{' '}
-              or tap Add guest to sign someone up.
+              or tap Add Guest to sign someone up.
             </p>
           </div>
         ) : filteredRows.length === 0 ? (
           <div className="px-8 py-16 text-center">
-            <p className="text-gray-600 font-medium">No signups match “{search.trim()}”.</p>
-            <button
-              type="button"
-              onClick={() => {
-                setSearch('');
-                setPage(1);
-              }}
-              className="mt-3 text-sm font-semibold text-[#0d1a14] underline underline-offset-2"
-            >
-              Clear search
-            </button>
+            <p className="text-gray-600 font-medium">
+              {query ? `No signups match “${search.trim()}”.` : TAB_EMPTY[tab] || 'No signups match this filter.'}
+            </p>
+            {(query || filter !== 'all') && (
+              <button
+                type="button"
+                onClick={() => {
+                  setSearch('');
+                  setFilter('all');
+                  setPage(1);
+                }}
+                className="mt-3 text-sm font-semibold text-[#0d1a14] underline underline-offset-2"
+              >
+                Clear search and filter
+              </button>
+            )}
           </div>
         ) : (
           <>
             {/* Column headings (wide screens) */}
-            <div className="hidden lg:grid grid-cols-[minmax(0,2.2fr)_minmax(0,1.3fr)_minmax(0,1.5fr)_minmax(0,1.2fr)_auto] gap-4 px-5 py-2.5 bg-[#FAFAF8] text-[11px] font-semibold uppercase tracking-[0.12em] text-gray-400 border-b border-black/[0.05]">
+            <div className={`hidden lg:grid ${gridCols} gap-4 px-5 py-3 bg-[#f6f1e6]/70 text-[12px] font-bold uppercase tracking-[0.12em] text-[#0d1a14]/70 border-b border-black/[0.05]`}>
               <span>Guest</span>
               <span>Party</span>
               <span>Gift</span>
-              <span>Allergies</span>
-              <span className="w-[200px] text-right">Actions</span>
+              <span>{tab === 'notes' ? 'Notes' : 'Allergies / Dietary'}</span>
+              <span>Registered</span>
+              <span className="w-[176px] text-right">Actions</span>
             </div>
 
             <ul className="divide-y divide-black/[0.05]">
-              {pageRows.map((r) => {
+              {pageRows.map((r, i) => {
                 const adults = Math.max(0, (Number(r.household_size) || 1) - (Number(r.children_count) || 0));
                 const kids = Number(r.children_count) || 0;
                 const guests = Number(r.guests_invited) || 0;
@@ -1264,12 +1597,14 @@ const CookoutRsvpsPage: React.FC = () => {
                 const choice = giftChoiceLabel(r);
                 const blocked = deleteBlockedReason(r);
                 const busyPaid = togglingPaidId === r.id;
+                const hasAmount = Number(r.food_contribution_amount) > 0;
                 const showPayLink =
-                  canMarkGiftPaid && !r.food_contribution_paid && Number(r.food_contribution_amount) > 0 && r.food_contribution_intent;
+                  canMarkGiftPaid && !r.food_contribution_paid && hasAmount && r.food_contribution_intent;
+                const notes = rowNotes(r);
 
-                const giftInner = (
+                const giftInner = hasAmount ? (
                   <div className="text-left">
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
                       <span className="text-[15px] font-semibold tabular-nums text-[#0d1a14]">
                         {busyPaid ? <Loader2 size={14} className="inline animate-spin" /> : formatFunds(r.food_contribution_amount)}
                       </span>
@@ -1281,52 +1616,52 @@ const CookoutRsvpsPage: React.FC = () => {
                       <p className="mt-1 text-xs text-gray-500 leading-snug">{[gift.note, choice].filter(Boolean).join(' · ')}</p>
                     ) : null}
                   </div>
+                ) : (
+                  <div className="flex items-center gap-2">
+                    <span className="text-gray-400">—</span>
+                    <span className={`inline-flex px-2 py-0.5 rounded-full text-[11px] font-semibold ring-1 ring-inset ${toneClass.none}`}>No gift</span>
+                  </div>
                 );
 
                 return (
                   <li
                     key={r.id}
-                    className="grid grid-cols-1 lg:grid-cols-[minmax(0,2.2fr)_minmax(0,1.3fr)_minmax(0,1.5fr)_minmax(0,1.2fr)_auto] gap-x-4 gap-y-3 px-4 sm:px-5 py-4 hover:bg-[#FAFAF8]/70 transition-colors"
+                    className={`grid grid-cols-2 ${gridCols} gap-x-4 gap-y-3 px-4 sm:px-5 py-4 items-center hover:bg-[#FAFAF8] transition-colors`}
                   >
                     {/* Guest */}
-                    <div className="min-w-0">
-                      <p className="text-[15px] font-semibold text-[#0d1a14] leading-snug break-words">{r.name}</p>
-                      <p className="text-[13px] text-gray-500 mt-0.5 tabular-nums">
-                        {formatPhone(r.phone)}
-                        {r.email ? <span className="text-gray-400"> · <span className="break-all">{r.email}</span></span> : null}
-                      </p>
-                      <p className="text-xs text-gray-400 mt-1">Signed up {formatSignedUp(r.created_at)}</p>
-                      {consent && (
-                        <span
-                          className={`mt-2 inline-flex px-2 py-0.5 rounded-full text-[11px] font-semibold ring-1 ring-inset ${
-                            consentOk ? 'bg-emerald-50 text-emerald-700 ring-emerald-600/15' : 'bg-amber-50 text-amber-800 ring-amber-600/20'
-                          }`}
-                          title={r.food_allergy_signed_name || r.injury_signed_name || undefined}
-                        >
-                          {consent}
-                        </span>
-                      )}
+                    <div className="col-span-2 lg:col-span-1 min-w-0 flex items-start gap-3">
+                      <span
+                        className={`shrink-0 w-11 h-11 rounded-full flex items-center justify-center text-sm font-bold ring-1 ring-inset ${AVATAR_TONES[(pageStart + i) % AVATAR_TONES.length]}`}
+                        aria-hidden
+                      >
+                        {initials(r.name)}
+                      </span>
+                      <div className="min-w-0">
+                        <p className="text-[15px] font-semibold text-[#0d1a14] leading-snug break-words">{r.name}</p>
+                        <p className="text-[13px] text-gray-500 mt-0.5 tabular-nums break-words">
+                          {formatPhone(r.phone)}
+                          {r.email ? <span> · <span className="break-all">{r.email}</span></span> : null}
+                        </p>
+                        {consent && (
+                          <span
+                            className={`mt-1.5 inline-flex px-2 py-0.5 rounded-full text-[11px] font-semibold ring-1 ring-inset ${
+                              consentOk ? 'bg-emerald-50 text-emerald-700 ring-emerald-600/15' : 'bg-amber-50 text-amber-800 ring-amber-600/20'
+                            }`}
+                            title={r.food_allergy_signed_name || r.injury_signed_name || undefined}
+                          >
+                            {consent}
+                          </span>
+                        )}
+                      </div>
                     </div>
 
                     {/* Party */}
-                    <div className="min-w-0 lg:pt-0.5">
+                    <div className="min-w-0">
                       <p className="lg:hidden text-[11px] font-semibold uppercase tracking-[0.12em] text-gray-400 mb-1">Party</p>
-                      <p className="text-sm text-gray-700">
-                        <span className="font-semibold text-[#0d1a14] tabular-nums">{adults}</span> {adults === 1 ? 'adult' : 'adults'}
-                        {kids > 0 ? (
-                          <>
-                            {' · '}
-                            <span className="font-semibold text-[#0d1a14] tabular-nums">{kids}</span> {kids === 1 ? 'child' : 'children'}
-                          </>
-                        ) : null}
-                        {guests > 0 ? (
-                          <>
-                            {' · '}
-                            <span className="font-semibold text-[#0d1a14] tabular-nums">{guests}</span> {guests === 1 ? 'guest' : 'guests'}
-                          </>
-                        ) : null}
+                      <p className="text-sm text-[#0d1a14]">
+                        {partyText(adults, kids, guests)}
                       </p>
-                      {shirts.length > 0 && (
+                      {shirts.length > 0 && tab !== 'notes' && (
                         <div className="mt-1.5 flex flex-wrap gap-1">
                           {shirts.map((chip) => (
                             <span key={chip} className="px-1.5 py-0.5 rounded-md bg-[#FAFAF8] ring-1 ring-black/[0.06] text-[11px] text-[#0d1a14] whitespace-nowrap">
@@ -1340,7 +1675,7 @@ const CookoutRsvpsPage: React.FC = () => {
                     {/* Gift */}
                     <div className="min-w-0">
                       <p className="lg:hidden text-[11px] font-semibold uppercase tracking-[0.12em] text-gray-400 mb-1">Gift</p>
-                      {canMarkGiftPaid && Number(r.food_contribution_amount) > 0 ? (
+                      {canMarkGiftPaid && hasAmount ? (
                         <button
                           type="button"
                           onClick={() => toggleGiftPaid(r)}
@@ -1356,28 +1691,50 @@ const CookoutRsvpsPage: React.FC = () => {
                       )}
                     </div>
 
-                    {/* Allergies */}
-                    <div className="min-w-0 lg:pt-0.5">
-                      <p className="lg:hidden text-[11px] font-semibold uppercase tracking-[0.12em] text-gray-400 mb-1">Allergies</p>
-                      <p className={`text-sm break-words ${/^none$/i.test(allergies) ? 'text-gray-400' : 'text-gray-700 font-medium'}`}>{allergies}</p>
+                    {/* Allergies / Notes */}
+                    <div className="min-w-0">
+                      <p className="lg:hidden text-[11px] font-semibold uppercase tracking-[0.12em] text-gray-400 mb-1">
+                        {tab === 'notes' ? 'Notes' : 'Allergies / Dietary'}
+                      </p>
+                      {tab === 'notes' ? (
+                        notes.length ? (
+                          <ul className="space-y-0.5 text-sm text-[#0d1a14]">
+                            {notes.map((n) => (
+                              <li key={n} className="break-words">{n}</li>
+                            ))}
+                          </ul>
+                        ) : (
+                          <p className="text-sm text-gray-400">—</p>
+                        )
+                      ) : (
+                        <p className={`text-sm break-words ${/^none$/i.test(allergies) ? 'text-[#0d1a14]/70' : 'text-[#0d1a14] font-semibold'}`}>{allergies}</p>
+                      )}
+                    </div>
+
+                    {/* Registered */}
+                    <div className="min-w-0">
+                      <p className="lg:hidden text-[11px] font-semibold uppercase tracking-[0.12em] text-gray-400 mb-1">Registered</p>
+                      <p className="text-sm text-[#0d1a14]/80 tabular-nums">{formatSignedUp(r.created_at)}</p>
                     </div>
 
                     {/* Actions */}
-                    <div className="flex flex-wrap items-start gap-2 lg:w-[200px] lg:justify-end">
-                      {canManage && <button
-                        type="button"
-                        onClick={() => openEdit(r)}
-                        className="inline-flex items-center gap-1.5 min-h-[38px] px-3.5 rounded-lg bg-[#0d1a14] text-amber-50 text-xs font-semibold hover:bg-[#14251d] transition-colors"
-                        aria-label={`Edit signup for ${r.name}`}
-                      >
-                        <PenLine size={14} />
-                        Edit
-                      </button>}
+                    <div className="col-span-2 lg:col-span-1 flex flex-wrap items-center gap-2 lg:w-[176px] lg:justify-end">
+                      {canManage && (
+                        <button
+                          type="button"
+                          onClick={() => openEdit(r)}
+                          className="inline-flex items-center gap-1.5 min-h-[40px] px-4 rounded-lg bg-[#1d372c] text-amber-50 text-sm font-semibold hover:bg-[#12231c] transition-colors"
+                          aria-label={`Edit signup for ${r.name}`}
+                        >
+                          <PenLine size={15} />
+                          Edit
+                        </button>
+                      )}
                       {showPayLink && (canManage || canMarkGiftPaid) && (
                         <button
                           type="button"
                           onClick={() => void sharePayLink(r)}
-                          className="inline-flex items-center gap-1.5 min-h-[38px] px-3 rounded-lg border border-black/[0.08] bg-white text-[#0d1a14] text-xs font-semibold hover:bg-[#F7F2F3] transition-colors"
+                          className="inline-flex items-center gap-1.5 min-h-[40px] px-3 rounded-lg border border-black/[0.08] bg-white text-[#0d1a14] text-xs font-semibold hover:bg-[#F7F2F3] transition-colors"
                           title="Share this guest's Firstfruits pay link"
                           aria-label={`Share Firstfruits pay link for ${r.name}`}
                         >
@@ -1385,28 +1742,31 @@ const CookoutRsvpsPage: React.FC = () => {
                           {sharedLinkId === r.id ? 'Ready' : 'Pay link'}
                         </button>
                       )}
-                      {canManage && <button
-                        type="button"
-                        onClick={() => deleteRsvp(r)}
-                        disabled={deletingId === r.id || Boolean(blocked)}
-                        className="inline-flex items-center justify-center min-h-[38px] w-[38px] rounded-lg border border-black/[0.08] bg-white text-gray-400 hover:border-red-200 hover:text-red-700 hover:bg-red-50 transition-colors disabled:opacity-40 disabled:hover:bg-white disabled:hover:text-gray-400 disabled:hover:border-black/[0.08] disabled:cursor-not-allowed"
-                        title={blocked || 'Delete this signup'}
-                        aria-label={blocked ? `Can't delete ${r.name}: ${blocked}` : `Delete signup for ${r.name}`}
-                      >
-                        {deletingId === r.id ? <Loader2 size={14} className="animate-spin" /> : <Trash2 size={15} />}
-                      </button>}
+                      {canManage && (
+                        <button
+                          type="button"
+                          onClick={() => deleteRsvp(r)}
+                          disabled={deletingId === r.id || Boolean(blocked)}
+                          className="inline-flex items-center justify-center min-h-[40px] w-[40px] rounded-lg border border-black/[0.1] bg-white text-gray-500 hover:border-red-200 hover:text-red-700 hover:bg-red-50 transition-colors disabled:opacity-40 disabled:hover:bg-white disabled:hover:text-gray-500 disabled:hover:border-black/[0.1] disabled:cursor-not-allowed"
+                          title={blocked || 'Delete this signup'}
+                          aria-label={blocked ? `Can't delete ${r.name}: ${blocked}` : `Delete signup for ${r.name}`}
+                        >
+                          {deletingId === r.id ? <Loader2 size={14} className="animate-spin" /> : <Trash2 size={16} />}
+                        </button>
+                      )}
                     </div>
                   </li>
                 );
               })}
             </ul>
 
-            {filteredRows.length > PAGE_SIZE && (
-              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 px-4 sm:px-5 py-3.5 border-t border-black/[0.05]">
-                <p className="text-sm text-gray-500">
-                  Showing <span className="font-semibold text-[#0d1a14]">{rangeFrom}–{rangeTo}</span> of{' '}
-                  <span className="font-semibold text-[#0d1a14]">{filteredRows.length}</span>
-                </p>
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 px-4 sm:px-5 py-3.5 border-t border-black/[0.05]">
+              <p className="text-sm text-gray-500">
+                Showing <span className="font-semibold text-[#0d1a14]">{rangeFrom}–{rangeTo}</span> of{' '}
+                <span className="font-semibold text-[#0d1a14]">{filteredRows.length}</span>
+                {filteredRows.length !== rows.length ? <span> ({rows.length} in all)</span> : null}
+              </p>
+              {filteredRows.length > PAGE_SIZE && (
                 <div className="flex items-center gap-2">
                   <button
                     type="button"
@@ -1430,12 +1790,22 @@ const CookoutRsvpsPage: React.FC = () => {
                     <ChevronRight size={16} />
                   </button>
                 </div>
-              </div>
-            )}
+              )}
+            </div>
           </>
         )}
       </section>
+      )}
 
+
+      {accessOpen && eventId && (
+        <RsvpAccessDialog
+          eventId={eventId}
+          eventName={eventCfg.name}
+          listUrl={`${canaanOrigin()}/#/events/cookout-rsvps?eventId=${encodeURIComponent(eventId)}`}
+          onClose={() => setAccessOpen(false)}
+        />
+      )}
 
       {editing && editForm && (
         <div className="fixed inset-0 z-[160] flex items-end sm:items-center justify-center p-0 sm:p-6">

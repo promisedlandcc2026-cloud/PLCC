@@ -267,8 +267,13 @@ const ProtectedRoute: React.FC<{ children: React.ReactNode }> = ({ children }) =
     );
   }
 
+  // Event RSVPs: the menu link stays for leaders, but a member given access to one event's list
+  // (Manage Access) may open it from a link; the server decides what they can see.
+  const serverGatedPath =
+    location.pathname === '/events/cookout-rsvps' && !isKioskRole(userRole) && !isAccountantRole(userRole);
+
   // Path-level ACL (deep links cannot bypass Sidebar hiding)
-  if (!hasPermission(userRole as Role, undefined, location.pathname)) {
+  if (!serverGatedPath && !hasPermission(userRole as Role, undefined, location.pathname)) {
     // Shared tablet: bounce denied routes to Kids Kiosk instead of a dead Access Denied page
     if (isKioskRole(userRole)) {
       return <Navigate to={kioskHomePath} replace />;

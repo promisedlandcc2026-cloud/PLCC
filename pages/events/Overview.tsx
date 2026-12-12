@@ -409,6 +409,20 @@ const EventsOverview: React.FC = () => {
     setSearchParams(next, { replace: true });
   }, [searchParams, setSearchParams]);
 
+  // Deep-link from Event RSVPs → "Create Event": /events/overview?new=1 opens the add form for today.
+  const openedNewFromLinkRef = useRef(false);
+  useEffect(() => {
+    if (searchParams.get('new') !== '1' || openedNewFromLinkRef.current) return;
+    if (!(canApproveEvents || canSubmitEvents)) return;
+    openedNewFromLinkRef.current = true;
+    const next = new URLSearchParams(searchParams);
+    next.delete('new');
+    setSearchParams(next, { replace: true });
+    goToday();
+    openAddModal(new Date().getDate());
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchParams, canApproveEvents, canSubmitEvents]);
+
   useEffect(() => {
     if (!holidayMenuOpen) return;
     const onDoc = (e: MouseEvent) => {

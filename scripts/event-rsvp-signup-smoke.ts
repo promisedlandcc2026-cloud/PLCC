@@ -152,7 +152,7 @@ assert(/RSVP_HAS_GIFTS/.test(core), 'D: delete refused when anyone paid or pledg
 assert(/subResource === 'rsvp-archive'/.test(core), 'A: archive endpoint');
 assert(/RSVP_ARCHIVE_VIEW_ROLES = RSVP_LEADER_VIEW_ROLES/.test(core) && /RSVP_LEADER_VIEW_ROLES = new Set\(\['SUPER_ADMIN'[^)]*'MINISTRY_LEADER'/.test(core), 'A: archive view roles (all leaders)');
 assert(/canRestore: r === 'SUPER_ADMIN'/.test(core), 'A: only Super Admin restores');
-assert(/const canManage = String\(userRole\) === Role\.SUPER_ADMIN/.test(staff), 'A: RSVP list edit buttons are Super Admin only');
+assert(/const isSuperAdmin = String\(userRole\) === Role\.SUPER_ADMIN/.test(staff) && /const canManage = isSuperAdmin \|\| grantedManage/.test(staff), 'A: RSVP list edit buttons are Super Admin (or Manage access for that event) only');
 assert(/Only Super Admin can archive or restore/.test(core), 'A: only Super Admin archives/restores');
 assert(/This RSVP is archived\. Restore it before making changes/.test(core), 'A: archived RSVPs are read-only');
 assert(/'\/events\/rsvp-archive': EVENT_LEADER_ROLES/.test(perms), 'A: archive page roles (all leaders view)');

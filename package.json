@@ -18,7 +18,8 @@
     "test:ka-link-departments": "tsx scripts/ka-link-department-rooms-smoke.mjs",
     "test:popups": "tsx scripts/popup-announcements-smoke.mjs",
     "test:announcement-links": "tsx scripts/announcement-links-smoke.mjs",
-    "test:event-appearance": "tsx scripts/event-appearance-smoke.ts"
+    "test:event-appearance": "tsx scripts/event-appearance-smoke.ts",
+    "test:rsvp-access": "tsx scripts/rsvp-access-smoke.ts"
   },
   "dependencies": {
     "@daily-co/daily-js": "^0.93.0",

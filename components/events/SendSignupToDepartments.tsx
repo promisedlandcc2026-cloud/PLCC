@@ -10,7 +10,7 @@ import { EVENT_BUTTON_LABELS } from '../common/AnnouncementLinks';
 
 export const SEND_TO_ALL_DEPARTMENTS_ROLES = new Set(['SUPER_ADMIN', 'ADMIN', 'PASTOR', 'APOSTLE', 'ADMIN_STAFF', 'SECRETARY', 'ASST_SECRETARY', 'FIRST_LADY']);
 
-export default function SendSignupToDepartments({ eventId, eventName, eventDate }: { eventId: string; eventName: string; eventDate?: string }) {
+export default function SendSignupToDepartments({ eventId, eventName, eventDate, compact }: { eventId: string; eventName: string; eventDate?: string; /** Icon-only button (Event RSVPs card). */ compact?: boolean }) {
   const [open, setOpen] = useState(false);
   const [title, setTitle] = useState('');
   const [message, setMessage] = useState('');
@@ -55,9 +55,15 @@ export default function SendSignupToDepartments({ eventId, eventName, eventDate 
   const input = 'mt-1 block min-h-[46px] w-full rounded-xl border border-gray-200 bg-white px-3 text-base';
   return (
     <>
-      <button type="button" onClick={start} className="inline-flex min-h-[42px] items-center justify-center gap-2 rounded-xl border border-[#1d372c]/20 bg-white px-4 text-sm font-semibold text-[#1d372c] hover:bg-[#1d372c]/5">
-        <Building2 size={16} /> Send to every department
-      </button>
+      {compact ? (
+        <button type="button" onClick={start} title="Send to every department" aria-label="Send sign-up to every department" className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border border-black/[0.1] bg-white text-[#1d372c] hover:bg-[#1d372c]/5">
+          <Building2 size={18} />
+        </button>
+      ) : (
+        <button type="button" onClick={start} className="inline-flex min-h-[42px] items-center justify-center gap-2 rounded-xl border border-[#1d372c]/20 bg-white px-4 text-sm font-semibold text-[#1d372c] hover:bg-[#1d372c]/5">
+          <Building2 size={16} /> Send to every department
+        </button>
+      )}
       {open && (
         <div className="fixed inset-0 z-[500] flex items-end justify-center bg-black/40 lg:items-center" onClick={() => !busy && setOpen(false)}>
           <div role="dialog" aria-modal="true" aria-label="Send sign-up to every department" className="max-h-[92dvh] w-full max-w-lg overflow-y-auto rounded-t-3xl bg-white p-5 lg:rounded-3xl" onClick={(e) => e.stopPropagation()}>

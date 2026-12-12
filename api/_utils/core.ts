@@ -95,6 +95,13 @@ import {
 } from './eventRsvpConfig.js';
 import { appearanceForStorage, cleanAppearance } from './eventAppearance.js';
 import {
+    isRsvpAccessLevel,
+    listGrantedRsvpEventIds,
+    loadRsvpGrant,
+    loadRsvpGrantForRegistration,
+    rsvpViewerRights,
+} from './rsvpAccess.js';
+import {
     buildTitheRsvpPayUrl,
     isGiftPaymentMethod,
     parseGiftPaymentChoice,
@@ -1395,18 +1402,121 @@ const handleEvents = async (req: any, res: any) => {
         }
     }
 
+    /**
+     * Event RSVPs → Manage Access (Super Admin only).
+     * GET ?eventId= → who has access; GET ?people=1&q= → people to add;
+     * POST { eventId, userId, level: 'view' | 'manage' }; DELETE { eventId, userId }.
+     */
+    if (subResource === 'rsvp-access') {
+        try {
+            const { user, role } = await verifyAuth(req, supabaseAdmin);
+            if (!user) return res.status(401).json({ ok: false, error: 'Unauthorized' });
+            if (String(role || '').toUpperCase() !== 'SUPER_ADMIN') {
+                return res.status(403).json({ ok: false, error: 'Only Super Admin can manage RSVP access.' });
+            }
+            const needsMigration = (err: any) =>
+                /event_rsvp_access/.test(String(err?.message || '')) || err?.code === '42P01';
+            const migrationMsg = 'Manage Access needs a one-time database update (supabase/migrations/event_rsvp_access.sql).';
+
+            if (req.method === 'GET' && String(req.query?.people || '') === '1') {
+                const q = typeof req.query?.q === 'string' ? req.query.q : '';
+                const people = await listMemberPickerCandidates(supabaseAdmin, { query: q, limit: 30 });
+                return res.status(200).json({ ok: true, people });
+            }
+
+            const eventId = String(req.query?.eventId || req.body?.eventId || '').trim();
+            if (!eventId) return res.status(400).json({ ok: false, error: 'eventId is required' });
+
+            if (req.method === 'GET') {
+                const { data, error } = await supabaseAdmin
+                    .from('event_rsvp_access')
+                    .select('user_id, level, created_at')
+                    .eq('event_id', eventId)
+                    .order('created_at', { ascending: true });
+                if (error) {
+                    if (needsMigration(error)) return res.status(200).json({ ok: true, grants: [], needsMigration: true, warning: migrationMsg });
+                    throw error;
+                }
+                const ids = (data || []).map((g: any) => g.user_id);
+                const { data: people } = ids.length
+                    ? await supabaseAdmin.from('users').select('id, name, email, role, avatar_url').in('id', ids)
+                    : { data: [] as any[] };
+                const byId = new Map((people || []).map((p: any) => [String(p.id), p]));
+                return res.status(200).json({
+                    ok: true,
+                    grants: (data || []).map((g: any) => {
+                        const p: any = byId.get(String(g.user_id)) || {};
+                        return { userId: g.user_id, level: g.level, name: p.name || 'Member', email: p.email || null, role: p.role || null, avatarUrl: p.avatar_url || null };
+                    }),
+                });
+            }
+
+            const userId = String(req.body?.userId || '').trim();
+            if (!userId) return res.status(400).json({ ok: false, error: 'userId is required' });
+
+            if (req.method === 'POST') {
+                const level = req.body?.level;
+                if (!isRsvpAccessLevel(level)) return res.status(400).json({ ok: false, error: 'Choose View or Manage' });
+                const { data: ev } = await supabaseAdmin.from('events').select('id, name').eq('id', eventId).maybeSingle();
+                if (!ev) return res.status(404).json({ ok: false, error: 'Event not found' });
+                const { error } = await supabaseAdmin
+                    .from('event_rsvp_access')
+                    .upsert([{ event_id: eventId, user_id: userId, level, granted_by: user.id, updated_at: new Date().toISOString() }], { onConflict: 'event_id,user_id' });
+                if (error) {
+                    if (needsMigration(error)) return res.status(409).json({ ok: false, error: migrationMsg });
+                    throw error;
+                }
+                await (await getAudit())({
+                    action: 'RSVP Access Granted',
+                    details: { event: ev.name, userId, level },
+                    resourceType: 'event',
+                    resourceId: eventId,
+                    severity: 'info',
+                    req,
+                });
+                return res.status(200).json({ ok: true });
+            }
+
+            if (req.method === 'DELETE') {
+                const { error } = await supabaseAdmin.from('event_rsvp_access').delete().eq('event_id', eventId).eq('user_id', userId);
+                if (error) {
+                    if (needsMigration(error)) return res.status(409).json({ ok: false, error: migrationMsg });
+                    throw error;
+                }
+                await (await getAudit())({
+                    action: 'RSVP Access Removed',
+                    details: { userId },
+                    resourceType: 'event',
+                    resourceId: eventId,
+                    severity: 'info',
+                    req,
+                });
+                return res.status(200).json({ ok: true });
+            }
+            return res.status(405).json({ ok: false, error: 'Method not allowed' });
+        } catch (err: any) {
+            console.error('[RSVP access] error:', err);
+            return res.status(500).json({ ok: false, error: err.message || 'Could not update RSVP access' });
+        }
+    }
+
     if (subResource === 'rsvp-enabled-events') {
         try {
             const { user, role } = await verifyAuth(req, supabaseAdmin);
             if (!user) return res.status(401).json({ ok: false, error: 'Unauthorized' });
-            if (!RSVP_LEADER_VIEW_ROLES.has(String(role || '').toUpperCase())) {
+            const isLeader = RSVP_LEADER_VIEW_ROLES.has(String(role || '').toUpperCase());
+            // People given access to one event's list (Manage Access) see just those events.
+            const grantedIds = isLeader ? [] : await listGrantedRsvpEventIds(supabaseAdmin, user.id);
+            if (!isLeader && !grantedIds.length) {
                 return res.status(403).json({ ok: false, error: 'Event RSVPs are for church leaders.' });
             }
-            const { data, error } = await supabaseAdmin
+            let evQuery = supabaseAdmin
                 .from('events')
                 .select('id, name, date, rsvp_enabled, rsvp_template, rsvp_close_at')
                 .eq('rsvp_enabled', true)
                 .order('date', { ascending: true });
+            if (!isLeader) evQuery = evQuery.in('id', grantedIds);
+            const { data, error } = await evQuery;
             if (error) throw error;
             return res.status(200).json({ ok: true, events: data || [] });
         } catch (err: any) {
@@ -1822,8 +1932,11 @@ const handleEvents = async (req: any, res: any) => {
                 if (staffAdd) {
                     const { user: staffUser, role: staffRole } = await verifyAuth(req, supabaseAdmin);
                     if (!staffUser) return res.status(401).json({ ok: false, error: 'Unauthorized' });
-                    if (String(staffRole || '').toUpperCase() !== 'SUPER_ADMIN') {
-                        return res.status(403).json({ ok: false, error: 'Only Super Admin can add RSVPs' });
+                    if (
+                        String(staffRole || '').toUpperCase() !== 'SUPER_ADMIN' &&
+                        (await loadRsvpGrant(supabaseAdmin, requestedEventId, staffUser.id)) !== 'manage'
+                    ) {
+                        return res.status(403).json({ ok: false, error: 'Only Super Admin or people with Manage access can add RSVPs' });
                     }
                     staffAddedBy = String(staffUser.name || staffUser.email || 'staff').trim();
                 }
@@ -2223,7 +2336,13 @@ const handleEvents = async (req: any, res: any) => {
                 const viewerRole = String(role || '').toUpperCase();
                 // Every church leader can view RSVP lists (read-only); only Super Admin changes them.
                 const archivedAt = await rsvpArchivedAt(String(requestedEventId || '').trim());
-                if (!RSVP_LEADER_VIEW_ROLES.has(viewerRole)) {
+                const viewerGrant = await loadRsvpGrant(supabaseAdmin, requestedEventId, user.id);
+                const viewerRights = rsvpViewerRights({
+                    role: viewerRole,
+                    isLeader: RSVP_LEADER_VIEW_ROLES.has(viewerRole),
+                    grant: viewerGrant,
+                });
+                if (!viewerRights.canView) {
                     return res.status(403).json({
                         ok: false,
                         error: `RSVPs for ${fellowshipCfg.shortName || fellowshipCfg.name} are for church leaders.`,
@@ -2305,6 +2424,7 @@ const handleEvents = async (req: any, res: any) => {
                     eventId,
                     closed: cfg.closed,
                     archived: Boolean(archivedAt),
+                    viewerAccess: viewerRights,
                     event: {
                         id: cfg.eventId,
                         name: cfg.name,
@@ -2326,7 +2446,10 @@ const handleEvents = async (req: any, res: any) => {
             try {
                 const { user, role } = await verifyAuth(req, supabaseAdmin);
                 if (!user) return res.status(401).json({ ok: false, error: 'Unauthorized' });
-                if (String(role || '').toUpperCase() !== 'SUPER_ADMIN') {
+                if (
+                    String(role || '').toUpperCase() !== 'SUPER_ADMIN' &&
+                    (await loadRsvpGrantForRegistration(supabaseAdmin, req.body?.id, user.id)) !== 'manage'
+                ) {
                     return res.status(403).json({
                         ok: false,
                         error: `Only Super Admin can update RSVPs for ${fellowshipCfg.shortName || fellowshipCfg.name}`,
@@ -2669,7 +2792,10 @@ const handleEvents = async (req: any, res: any) => {
             try {
                 const { user, role } = await verifyAuth(req, supabaseAdmin);
                 if (!user) return res.status(401).json({ ok: false, error: 'Unauthorized' });
-                if (String(role || '').toUpperCase() !== 'SUPER_ADMIN') {
+                if (
+                    String(role || '').toUpperCase() !== 'SUPER_ADMIN' &&
+                    (await loadRsvpGrantForRegistration(supabaseAdmin, req.body?.id || req.query?.id, user.id)) !== 'manage'
+                ) {
                     return res.status(403).json({
                         ok: false,
                         error: `Only Super Admin can delete RSVPs for ${fellowshipCfg.shortName || fellowshipCfg.name}`,
