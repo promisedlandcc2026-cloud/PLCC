@@ -75,12 +75,16 @@ export function WorkspaceHero({ data, theme, accent, actions, onBack, compact }:
   const gold = theme.banner.kind === 'preset' && theme.banner.preset === 'gold';
   const base = gold ? 'linear-gradient(135deg, #7a5c1e, #b8862f 60%, #d8b35a)' : `linear-gradient(135deg, ${accent}, ${accent}d9)`;
   return (
-    <header className="relative overflow-hidden rounded-[26px] text-white shadow-[0_18px_40px_-24px_rgba(13,26,20,0.7)]" style={{ background: base }}>
-      {img && imgOk ? (
-        <img src={img} alt="" aria-hidden onError={() => setImgOk(false)} className="absolute inset-0 h-full w-full object-cover" style={{ objectPosition: POSITION[theme.bannerPosition] }} />
-      ) : null}
-      {/* Keeps white text readable on any picture. */}
-      <div aria-hidden className="absolute inset-0" style={{ background: img && imgOk ? 'linear-gradient(90deg, rgba(9,23,16,.86) 0%, rgba(9,23,16,.62) 45%, rgba(9,23,16,.12) 100%)' : 'radial-gradient(120% 120% at 100% 0%, rgba(241,217,138,.22), transparent 55%)' }} />
+    // The picture is clipped to the rounded banner, but the banner itself is not, so the
+    // department switcher's list can open past its bottom edge.
+    <header className="relative z-20 rounded-[26px] text-white shadow-[0_18px_40px_-24px_rgba(13,26,20,0.7)]" style={{ background: base }}>
+      <div aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden rounded-[26px]">
+        {img && imgOk ? (
+          <img src={img} alt="" onError={() => setImgOk(false)} className="absolute inset-0 h-full w-full object-cover" style={{ objectPosition: POSITION[theme.bannerPosition] }} />
+        ) : null}
+        {/* Keeps white text readable on any picture. */}
+        <div className="absolute inset-0" style={{ background: img && imgOk ? 'linear-gradient(90deg, rgba(9,23,16,.86) 0%, rgba(9,23,16,.62) 45%, rgba(9,23,16,.12) 100%)' : 'radial-gradient(120% 120% at 100% 0%, rgba(241,217,138,.22), transparent 55%)' }} />
+      </div>
       <div className={`relative px-5 sm:px-8 ${compact ? 'py-5' : 'py-6 sm:py-8'}`}>
         <div className="flex items-start justify-between gap-3">
           {onBack ? (
@@ -143,7 +147,7 @@ export function DepartmentSwitcher({ current }: { current: { id: string; name: s
         <span className="truncate">{current.name}</span> <ChevronDown size={15} className="shrink-0" aria-hidden />
       </button>
       {open ? (
-        <div role="listbox" aria-label="Departments" className="absolute right-0 z-30 mt-2 max-h-[60vh] w-72 overflow-y-auto rounded-2xl border border-gray-100 bg-white p-2 text-[#0d1a14] shadow-2xl">
+        <div role="listbox" aria-label="Departments" className="absolute right-0 z-50 mt-2 max-h-[min(70vh,520px)] w-[min(18rem,calc(100vw-2rem))] overflow-y-auto rounded-2xl border border-gray-100 bg-white p-2 text-[#0d1a14] shadow-2xl">
           {err ? <p className="p-3 text-sm text-red-700">{err}</p> : null}
           {!list && !err ? <p className="p-3 text-sm text-gray-400">Loading…</p> : null}
           {[['Your departments', mine], ['All departments', rest]].map(([label, items]) => (items as DepartmentSummary[]).length ? (
