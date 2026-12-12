@@ -930,9 +930,9 @@ const CookoutRsvpsPage: React.FC = () => {
     downloadCookoutRsvpCsv(rows, exportMeta);
   };
 
-  const downloadPdf = () => {
+  const downloadPdf = async () => {
     try {
-      downloadCookoutRsvpPdf(rows, totals, exportMeta);
+      await downloadCookoutRsvpPdf(rows, totals, exportMeta);
     } catch (err: any) {
       setError(err?.message || 'Could not create the PDF report');
     }
@@ -1293,7 +1293,7 @@ const CookoutRsvpsPage: React.FC = () => {
                     role="menuitem"
                     className="w-full flex items-center gap-3 px-4 py-3 text-sm font-medium text-[#0d1a14] hover:bg-[#0d1a14]/5 min-h-[44px]"
                     onClick={() => {
-                      downloadPdf();
+                      void downloadPdf();
                       setExportOpen(false);
                     }}
                   >

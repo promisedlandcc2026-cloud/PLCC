@@ -3,15 +3,47 @@ import autoTable from 'jspdf-autotable';
 
 import { formatCurrency } from '../utils/formatters';
 import { formatPhoneForDisplay } from '../api/_utils/ugPhone.js';
-const BURGUNDY: [number, number, number] = [64, 0, 16];
+// PLCC colours: forest green, gold, ivory (the name BURGUNDY is kept for the main ink colour).
+const BURGUNDY: [number, number, number] = [29, 55, 44]; // #1d372c
+const GOLD: [number, number, number] = [201, 163, 90]; // #C9A35A
 const AMBER_TEXT: [number, number, number] = [255, 248, 231];
-const ROW_ALT: [number, number, number] = [250, 247, 246];
-const MUTED: [number, number, number] = [120, 110, 114];
-const RULE: [number, number, number] = [230, 220, 222];
+const ROW_ALT: [number, number, number] = [248, 245, 238];
+const MUTED: [number, number, number] = [104, 112, 108];
+const RULE: [number, number, number] = [226, 221, 208];
 const PAID: [number, number, number] = [4, 120, 87];
-const DUE: [number, number, number] = [128, 0, 32];
+const DUE: [number, number, number] = [166, 52, 40];
 
 const CHURCH = 'Promised Land Christian Center';
+const CHURCH_SUB = 'PLCC Canaan  ·  Events & Check-in';
+/** PLCC mark (yellow sun, black ground, white road) served from the app. */
+const LOGO_PATH = '/images/plcc-mark.png';
+
+/** Header band, then title + event line, then the totals. */
+const BAND_H = 58;
+const SUMMARY_Y = 116;
+const TABLE_START_Y = 166;
+const NEXT_PAGE_TOP = 120;
+
+let logoCache: string | null | undefined;
+
+/** The PLCC logo as a data URL for jsPDF (null when it can't be loaded — the PDF still works). */
+async function loadLogo(): Promise<string | null> {
+  if (logoCache !== undefined) return logoCache;
+  try {
+    const res = await fetch(LOGO_PATH);
+    if (!res.ok) throw new Error(String(res.status));
+    const blob = await res.blob();
+    logoCache = await new Promise<string>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result));
+      reader.onerror = () => reject(reader.error);
+      reader.readAsDataURL(blob);
+    });
+  } catch {
+    logoCache = null;
+  }
+  return logoCache;
+}
 
 export type CookoutRsvpExportMeta = {
   title?: string;
@@ -75,6 +107,8 @@ export type CookoutRsvpExportTotals = {
   guests: number;
   funds: number;
   fundsPaid: number;
+  /** Number of signups (shown as the first total). */
+  registrations?: number;
 };
 
 function csvEscape(value: unknown): string {
@@ -180,39 +214,63 @@ export function downloadCookoutRsvpCsv(
   triggerDownload(blob, `${exportMeta.fileSlug}-${exportStamp()}.csv`);
 }
 
-function drawHeader(doc: jsPDF, meta: Required<CookoutRsvpExportMeta>) {
+function drawHeader(doc: jsPDF, meta: Required<CookoutRsvpExportMeta>, logo: string | null, firstPage: boolean) {
   const pageWidth = doc.internal.pageSize.getWidth();
+
+  // Church header band: green with a gold rule, logo and church name.
   doc.setFillColor(...BURGUNDY);
-  doc.rect(0, 0, pageWidth, 7, 'F');
+  doc.rect(0, 0, pageWidth, BAND_H, 'F');
+  doc.setFillColor(...GOLD);
+  doc.rect(0, BAND_H, pageWidth, 2.5, 'F');
 
-  doc.setTextColor(...BURGUNDY);
+  let textX = 36;
+  if (logo) {
+    const size = 38;
+    const y = (BAND_H - size) / 2;
+    // Soft ivory ring so the black half of the mark reads on green.
+    doc.setFillColor(...AMBER_TEXT);
+    doc.circle(36 + size / 2, y + size / 2, size / 2 + 2, 'F');
+    try {
+      doc.addImage(logo, 'PNG', 36, y, size, size);
+      textX = 36 + size + 12;
+    } catch {
+      /* draw without the logo */
+    }
+  }
   doc.setFont('helvetica', 'bold');
-  doc.setFontSize(10);
-  doc.text(CHURCH, 36, 24);
-
+  doc.setFontSize(14);
+  doc.setTextColor(...AMBER_TEXT);
+  doc.text(CHURCH.toUpperCase(), textX, 27);
   doc.setFont('helvetica', 'normal');
+  doc.setFontSize(8.5);
+  doc.setTextColor(...GOLD);
+  doc.text(CHURCH_SUB, textX, 41);
+
   doc.setFontSize(8);
-  doc.setTextColor(...MUTED);
-  doc.text('Internal use', pageWidth - 36, 24, { align: 'right' });
+  doc.setTextColor(...AMBER_TEXT);
+  doc.text('Internal use', pageWidth - 36, 27, { align: 'right' });
+  doc.setTextColor(...GOLD);
+  doc.text(`Generated ${generatedLabel()}`, pageWidth - 36, 41, { align: 'right' });
 
+  // Report title and event line.
   doc.setFont('helvetica', 'bold');
-  doc.setFontSize(15);
+  doc.setFontSize(firstPage ? 16 : 12);
   doc.setTextColor(...BURGUNDY);
-  doc.text(meta.title, 36, 44);
-
+  doc.text(meta.title, 36, BAND_H + 28);
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(9);
   doc.setTextColor(...MUTED);
-  doc.text(`${meta.eventLine}  |  Generated ${generatedLabel()}`, 36, 58);
+  doc.text(meta.eventLine, 36, BAND_H + 42);
 
-  doc.setDrawColor(...BURGUNDY);
+  doc.setDrawColor(...RULE);
   doc.setLineWidth(0.6);
-  doc.line(36, 64, pageWidth - 36, 64);
+  doc.line(36, BAND_H + 50, pageWidth - 36, BAND_H + 50);
 }
 
 function drawSummary(doc: jsPDF, totals: CookoutRsvpExportTotals) {
   const pageWidth = doc.internal.pageSize.getWidth();
   const items = [
+    ...(typeof totals.registrations === 'number' ? [{ label: 'REGISTRATIONS', value: String(totals.registrations) }] : []),
     { label: 'ADULTS', value: String(totals.adults) },
     { label: 'CHILDREN', value: String(totals.children) },
     { label: 'GUESTS', value: String(totals.guests) },
@@ -223,7 +281,7 @@ function drawSummary(doc: jsPDF, totals: CookoutRsvpExportTotals) {
   const left = 36;
   const usable = pageWidth - 72;
   const width = (usable - gap * (items.length - 1)) / items.length;
-  const y = 72;
+  const y = SUMMARY_Y;
   const h = 38;
 
   items.forEach((item, i) => {
@@ -246,17 +304,19 @@ function drawSummary(doc: jsPDF, totals: CookoutRsvpExportTotals) {
   });
 }
 
-export function downloadCookoutRsvpPdf(
+export async function downloadCookoutRsvpPdf(
   rows: CookoutRsvpExportRow[],
   totals: CookoutRsvpExportTotals,
   meta?: CookoutRsvpExportMeta
-): void {
+): Promise<void> {
   const exportMeta = resolveExportMeta(meta);
+  const logo = await loadLogo();
   const doc = new jsPDF({ orientation: 'landscape', unit: 'pt', format: 'letter' });
+  const summary = { registrations: rows.length, ...totals };
 
   autoTable(doc, {
-    startY: 122,
-    margin: { top: 72, left: 36, right: 36, bottom: 40 },
+    startY: TABLE_START_Y,
+    margin: { top: NEXT_PAGE_TOP, left: 36, right: 36, bottom: 40 },
     head: [['Name', 'Phone', 'Adults', 'Kids', 'Guests', 'Gift', 'Intent', 'Method', 'Paid', 'Allergies']],
     body: rows.map((r) => [
       r.name || '',
@@ -291,12 +351,12 @@ export function downloadCookoutRsvpPdf(
       fillColor: ROW_ALT,
     },
     columnStyles: {
-      0: { cellWidth: 100, fontStyle: 'bold' },
+      0: { cellWidth: 122, fontStyle: 'bold' },
       1: { cellWidth: 72 },
       2: { cellWidth: 40, halign: 'center' },
       3: { cellWidth: 34, halign: 'center' },
       4: { cellWidth: 42, halign: 'center' },
-      5: { cellWidth: 50, halign: 'right' },
+      5: { cellWidth: 66, halign: 'right' },
       6: { cellWidth: 52, halign: 'center' },
       7: { cellWidth: 54, halign: 'center' },
       8: { cellWidth: 40, halign: 'center', fontStyle: 'bold' },
@@ -308,8 +368,8 @@ export function downloadCookoutRsvpPdf(
       data.cell.styles.textColor = raw === 'Paid' ? PAID : DUE;
     },
     didDrawPage: (data) => {
-      drawHeader(doc, exportMeta);
-      if (data.pageNumber === 1) drawSummary(doc, totals);
+      drawHeader(doc, exportMeta, logo, data.pageNumber === 1);
+      if (data.pageNumber === 1) drawSummary(doc, summary);
     },
   });
 

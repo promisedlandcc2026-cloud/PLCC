@@ -248,13 +248,13 @@ const RsvpArchivePage: React.FC = () => {
                       type="button"
                       role="menuitem"
                       className="w-full flex items-center gap-3 px-4 py-3 text-sm font-medium text-[#0d1a14] hover:bg-[#0d1a14]/5"
-                      onClick={() => {
+                      onClick={async () => {
+                        setExportOpen(false);
                         try {
-                          downloadCookoutRsvpPdf(rows as any, totals, meta);
+                          await downloadCookoutRsvpPdf(rows as any, totals, meta);
                         } catch (err: any) {
                           setError(err?.message || 'Could not create the PDF');
                         }
-                        setExportOpen(false);
                       }}
                     >
                       <FileText size={16} /> PDF report
