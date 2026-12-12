@@ -38,6 +38,7 @@ import { DEPT_ROLE_LABELS, fmtDay, fmtTime, type DepartmentDetail, type DeptRole
 import { BANNER_INFO, bannerImage, embedSrc, type WorkspaceTheme } from '../../../lib/workspace';
 import { SECTION_DEFAULT_TITLES, departmentImageUrl, sectionHasContent, type DiscoveryConfig, type DiscoverySection } from '../../../lib/discovery';
 import { DeptIcon } from '../DeptIcon';
+import { useTrimmedAvatar } from '../../../lib/useTrimmedAvatar';
 
 export const BENEFIT_ICONS: Record<string, LucideIcon> = {
   Heart, Sparkles, Users, HandHeart, BookOpen, Flame, Star, Sun, Shield, Crown, Music, Megaphone, Target, Lightbulb, Globe, Baby, Mic, Camera,
@@ -324,9 +325,7 @@ function Leaders({ leaders }: { leaders: NonNullable<DepartmentDetail['discovery
           {/* Gold ring, then the photo filling the circle (faces sit in the upper part of most photos). */}
           <span className="block h-[104px] w-[104px] shrink-0 rounded-full bg-[#f1e3bd] p-1">
             {l.avatarUrl ? (
-              <span className="block h-full w-full overflow-hidden rounded-full bg-[#efe9db]">
-                <img src={l.avatarUrl} alt="" loading="lazy" className="h-full w-full scale-[1.08] object-cover" style={{ objectPosition: '50% 28%' }} />
-              </span>
+              <LeaderPhoto url={l.avatarUrl} />
             ) : (
               <span className="flex h-full w-full items-center justify-center rounded-full text-2xl font-black text-white" style={{ background: `linear-gradient(150deg, #2a6b49, ${GREEN})` }}>{initials(l.name)}</span>
             )}
@@ -337,6 +336,17 @@ function Leaders({ leaders }: { leaders: NonNullable<DepartmentDetail['discovery
         </div>
       ))}
     </div>
+  );
+}
+
+/** A leader's photo, with any white border baked into the picture trimmed so the face is centred. */
+function LeaderPhoto({ url }: { url: string }) {
+  const src = useTrimmedAvatar(url);
+  const trimmed = Boolean(src && src.startsWith('data:'));
+  return (
+    <span className="block h-full w-full overflow-hidden rounded-full bg-[#efe9db]">
+      {src ? <img src={src} alt="" loading="lazy" className={`h-full w-full object-cover ${trimmed ? '' : 'scale-[1.08]'}`} style={{ objectPosition: trimmed ? '50% 50%' : '50% 28%' }} /> : null}
+    </span>
   );
 }
 
