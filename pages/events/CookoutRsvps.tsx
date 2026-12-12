@@ -1334,6 +1334,20 @@ const CookoutRsvpsPage: React.FC = () => {
                     <RefreshCw size={16} className={loading ? 'animate-spin' : ''} />
                     Refresh list
                   </button>
+                  {canCreateEvents && eventId && (
+                    <Link
+                      role="menuitem"
+                      to={`/events/overview?${new URLSearchParams({
+                        ...(/^\d{4}-\d{2}-\d{2}/.test(String(eventCfg.date || '')) ? { date: String(eventCfg.date).slice(0, 10) } : {}),
+                        edit: eventId,
+                      }).toString()}`}
+                      className="w-full flex items-center gap-3 px-4 py-3 text-sm font-medium text-[#0d1a14] hover:bg-[#0d1a14]/5 min-h-[44px]"
+                      data-testid="rsvp-edit-event"
+                    >
+                      <PenLine size={16} />
+                      Edit event &amp; artwork
+                    </Link>
+                  )}
                   <Link
                     role="menuitem"
                     to="/events/rsvp-archive"

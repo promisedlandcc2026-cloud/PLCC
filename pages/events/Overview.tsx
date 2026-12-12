@@ -423,6 +423,23 @@ const EventsOverview: React.FC = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [searchParams, canApproveEvents, canSubmitEvents]);
 
+  // Deep-link from Event RSVPs → "Edit event & artwork": ?date=YYYY-MM-DD&edit=<event id>
+  // opens that event's Edit form once the month's events have loaded (registrations are untouched).
+  useEffect(() => {
+    const editId = searchParams.get('edit');
+    if (!editId || searchParams.get('date')) return;
+    for (const [day, list] of Object.entries(events)) {
+      const index = list.findIndex((ev) => ev.id === editId);
+      if (index < 0) continue;
+      const next = new URLSearchParams(searchParams);
+      next.delete('edit');
+      setSearchParams(next, { replace: true });
+      openEditModal(Number(day), list[index], index);
+      return;
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [events, searchParams]);
+
   useEffect(() => {
     if (!holidayMenuOpen) return;
     const onDoc = (e: MouseEvent) => {
