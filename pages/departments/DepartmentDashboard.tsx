@@ -39,7 +39,10 @@ import { DeptIcon } from './DeptIcon';
 import { DeptNavContext, NoteCard, StatTile, TabLayout, type DeptIntent, type DeptNav, type DeptTabKey } from './TabKit';
 import TeamSchedule from './TeamSchedule';
 import WorkspaceEditor from './workspace/WorkspaceEditor';
-import { CustomizeButton, DepartmentSwitcher, WorkspaceGrid, WorkspaceHero, WorkspaceTabs, orderTabs, pageBackground } from './workspace/WorkspaceView';
+import DiscoveryPage from './discovery/DiscoveryPage';
+import DiscoveryEditor from './discovery/DiscoveryEditor';
+import { defaultDiscovery } from '../../lib/discovery';
+import { CustomizeMenu, DepartmentSwitcher, WorkspaceGrid, WorkspaceHero, WorkspaceTabs, orderTabs, pageBackground } from './workspace/WorkspaceView';
 import { accentColor, defaultWorkspace, type WorkspaceViewer } from '../../lib/workspace';
 import { RolesRights } from './RolesRights';
 
@@ -67,7 +70,7 @@ export default function DepartmentDashboard() {
   const [intent, setIntent] = useState<DeptIntent | null>(null);
   const [toast, setToast] = useState('');
   // Dec 12 2026: Customize Workspace (only for people with the "Customize workspace" right).
-  const [customizing, setCustomizing] = useState(false);
+  const [customizing, setCustomizing] = useState<false | 'workspace' | 'discovery'>(false);
 
   const load = useCallback(async () => {
     try {
@@ -152,7 +155,64 @@ export default function DepartmentDashboard() {
     canOpen: (t: string) => navValue.visible.has(t),
   };
 
-  if (customizing && workspace.canCustomize) {
+  // Dec 12 2026: two experiences. People outside the department get the Ministry Discovery page;
+  // members, the department's customizers and church leadership get the internal workspace (and can
+  // look at the Discovery page with ?view=discovery).
+  const insider = data.amIMember || workspace.canCustomize || me.isOversight || me.isStructureAdmin || Boolean(me.isFullRights);
+  const discovery = data.discovery || { ready: false, isDefault: true, canCustomize: false, config: defaultDiscovery(), version: 0, leaders: [] };
+  const viewingDiscovery = !insider || params.get('view') === 'discovery';
+  const customizeMenu = workspace.canCustomize ? (
+    <CustomizeMenu
+      onWorkspace={() => { setParams({}, { replace: true }); setCustomizing('workspace'); }}
+      onDiscovery={() => setCustomizing('discovery')}
+      onPreview={() => { setParams({ view: 'discovery' }, { replace: true }); try { window.scrollTo({ top: 0 }); } catch { /* old browsers */ } }}
+    />
+  ) : null;
+
+  if (customizing === 'discovery' && workspace.canCustomize && data.discovery) {
+    return (
+      <DiscoveryEditor
+        key={`${id}-d-${discovery.version}-${discovery.draftVersion || 0}`}
+        data={data}
+        onReload={load}
+        onExit={(reload, message) => {
+          setCustomizing(false);
+          if (reload) void load();
+          if (message) flash(message);
+          try { window.scrollTo({ top: 0 }); } catch { /* old browsers */ }
+        }}
+      />
+    );
+  }
+
+  if (viewingDiscovery && customizing !== 'workspace') {
+    return (
+      <div className="min-h-full bg-[#f7f6f2]">
+        {insider ? (
+          <div className="sticky top-0 z-30 flex flex-wrap items-center gap-2 border-b border-amber-200 bg-amber-50 px-4 py-2.5 text-sm text-amber-900">
+            <span className="min-w-0 flex-1">You’re seeing the Discovery page as people who haven’t joined {d.name} see it.</span>
+            {workspace.canCustomize ? <button type="button" onClick={() => setCustomizing('discovery')} className="min-h-[36px] rounded-lg border border-amber-300 bg-white px-3 font-bold">Customize this page</button> : null}
+            <button type="button" onClick={() => setParams({}, { replace: true })} className="min-h-[36px] rounded-lg bg-[#0f3d2c] px-3 font-bold text-white">Back to workspace</button>
+          </div>
+        ) : null}
+        <DiscoveryPage
+          data={data}
+          config={discovery.config}
+          onBack={() => navigate('/departments')}
+          onJoin={() => save({ action: 'join_request' }, 'Request sent — the department’s leaders will be in touch')}
+          onOpenWorkspace={() => setParams({}, { replace: true })}
+          actions={<div className="flex flex-wrap items-center justify-end gap-2"><DepartmentSwitcher current={{ id: d.id, name: d.name }} />{customizeMenu}</div>}
+        />
+        {toast ? (
+          <div role="status" className="fixed bottom-6 left-1/2 z-50 flex -translate-x-1/2 items-center gap-2 rounded-full bg-[#0d1a14] px-5 py-3 text-sm font-bold text-white shadow-lg">
+            <Check size={16} aria-hidden /> {toast}
+          </div>
+        ) : null}
+      </div>
+    );
+  }
+
+  if (customizing === 'workspace' && workspace.canCustomize) {
     return (
       <WorkspaceEditor
         key={`${id}-${workspace.version}-${workspace.draftVersion || 0}`}
@@ -182,13 +242,13 @@ export default function DepartmentDashboard() {
           actions={(
             <div className="flex flex-wrap items-center justify-end gap-2">
               <DepartmentSwitcher current={{ id: d.id, name: d.name }} />
-              {workspace.canCustomize ? <CustomizeButton onClick={() => { setTab('overview'); setCustomizing(true); }} /> : null}
+              {customizeMenu}
             </div>
           )}
         />
         <div className="mt-4"><WorkspaceTabs tabs={visible} active={tab} onSelect={(k) => setTab(k as Tab)} /></div>
         {workspace.canCustomize && workspace.draft && tab === 'overview' ? (
-          <button type="button" onClick={() => setCustomizing(true)} className="mt-3 flex w-full items-center gap-2 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-left text-sm text-amber-900">
+          <button type="button" onClick={() => setCustomizing('workspace')} className="mt-3 flex w-full items-center gap-2 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-left text-sm text-amber-900">
             <SlidersHorizontal size={16} className="shrink-0" aria-hidden /> <span className="min-w-0 flex-1">There is an unpublished draft of this workspace{workspace.draft.updatedByName ? ` (saved by ${workspace.draft.updatedByName})` : ''}. Only people who customize can see it.</span> <b className="shrink-0">Open →</b>
           </button>
         ) : null}
@@ -198,7 +258,6 @@ export default function DepartmentDashboard() {
       <div className="max-w-6xl mx-auto px-3 pt-6 sm:px-4">
         {tab === 'overview' ? (
           <>
-            {!data.amIMember && data.joins && <JoinButton key={id} requested={data.joins.requested} onSave={save} />}
             <WorkspaceGrid config={workspace.config} env={{ ...env, accent, editing: false }} />
             {!data.can['finance.view'] && data.amIMember ? (
               <p className="mt-6 flex items-start gap-2 rounded-2xl border border-gray-100 bg-white p-4 text-xs text-gray-500">
@@ -245,24 +304,6 @@ function Card({ title, icon, action, children }: { title: string; icon: React.Re
       </div>
       <div className="mt-3">{children}</div>
     </section>
-  );
-}
-
-function JoinButton({ requested, onSave }: { requested: boolean; onSave: (body: Record<string, unknown>, message?: string) => Promise<void> }) {
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
-  return (
-    <div className="mb-5">
-      <button type="button" className="min-h-[44px] rounded-xl bg-[#0f3d2c] px-4 font-bold text-white disabled:opacity-60"
-        disabled={requested || busy} onClick={async () => {
-          setBusy(true);
-          setError('');
-          try { await onSave({ action: 'join_request' }, 'Join request sent'); }
-          catch (err) { setError((err as Error).message); }
-          finally { setBusy(false); }
-        }}>{requested ? 'Join request pending' : 'Request to join'}</button>
-      {error && <p role="alert" className="mt-2 text-sm text-red-800">{error}</p>}
-    </div>
   );
 }
 

@@ -96,6 +96,7 @@ import { handleJoinAction, loadJoinRequests } from './joinRequests.js';
 import { handleRolesAction } from './roles.js';
 import { cleanSidebar, sidebarForViewer } from './sidebar.js';
 import { handleWorkspaceAction, loadWorkspace } from './workspaceStore.js';
+import { handleDiscoveryAction, loadDiscovery } from './discoveryStore.js';
 import type { WorkspaceViewer } from './workspace.js';
 import { handlePhase3Action, isFinanceOfficer, loadPerformanceOverview, loadPhase3, loadQueues } from './phase3.js';
 import { ACT_COLS, PHASE2_MSG, UUID, audit, deptMemberIds, isMissingTable, loadCustomRoles, loadDeptOverrides, loadMatrix, loadMemberRows, namesFor, notifyMany, oversightIds, shapeActivity } from './common.js';
@@ -418,13 +419,21 @@ async function handleGet(req: any, res: any, admin: any, me: string, church: Ret
     isMember: Boolean(myRole),
     isLeader: (myRole !== null && LEADER_ROLES.has(myRole)) || church.isOversight || church.isStructureAdmin || Boolean(church.isFullRights),
   });
-  const workspace = await loadWorkspace(admin, id, workspaceViewer(church, myRole, perms, d.is_active !== false), sidebar.raw);
+  const wsViewer = workspaceViewer(church, myRole, perms, d.is_active !== false);
+  const workspace = await loadWorkspace(admin, id, wsViewer, sidebar.raw);
+  // People outside the department get the Discovery page instead; they are not sent workspace cards.
+  const insider = Boolean(myRole) || wsViewer.canCustomize || church.isOversight || church.isStructureAdmin || Boolean(church.isFullRights);
+  if (!insider) workspace.config = { ...workspace.config, sections: [] };
+  // Dec 12 2026: the Ministry Discovery page (what members who have not joined see).
+  const discovery = await loadDiscovery(admin, id, wsViewer.canCustomize,
+    shaped.filter((m: any) => m.deptRole !== 'MEMBER').map((m: any) => ({ userId: m.userId, name: m.name, deptRole: m.deptRole, title: m.title ?? null })));
   const { raw: _sidebarRaw, ...sidebarOut } = sidebar as typeof sidebar & { raw?: unknown };
   return res.status(200).json({
     ok: true,
     ...phase3,
     sidebar: sidebarOut,
     workspace,
+    discovery,
     canInviteToKaLink,
     canCreateKaLinkRoom,
     // Dec 11: events with an RSVP page, for the "RSVP now" button on announcements.
@@ -623,6 +632,12 @@ async function handlePost(req: any, res: any, admin: any, me: string, church: Re
 
   const rolesResult = await handleRolesAction(action, { admin, me, id, church, myRole, body, roles: postRoles, members: postMembers });
   if (rolesResult) return res.status(rolesResult[0]).json(rolesResult[1]);
+
+  // Dec 12 2026: the Ministry Discovery page (same "Customize workspace" right).
+  if (action.startsWith('discovery_')) {
+    const r = await handleDiscoveryAction(action, { admin, me, id, body, canCustomize: workspaceViewer(church, myRole, perms, dept.is_active !== false).canCustomize });
+    if (r) return res.status(r[0]).json(r[1]);
+  }
 
   // Dec 12 2026: the department's workspace (layout, design, drafts, history, templates).
   if (action.startsWith('workspace_')) {

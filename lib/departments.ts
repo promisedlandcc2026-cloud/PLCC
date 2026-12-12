@@ -116,6 +116,8 @@ export type TeamShift = {
 export type DepartmentDetail = {
   /** Dec 12 2026: the department's workspace (published, plus the draft for customizers). */
   workspace?: import('./workspace').WorkspacePayload;
+  /** Dec 12 2026: the Ministry Discovery page (members who have not joined see this). */
+  discovery?: import('./discovery').DiscoveryPayload;
   /** Dec 10 2026: this department's Overview sidebar. widgets null = not customised yet. */
   sidebar?: { ready: boolean; widgets: SidebarWidget[] | null };
   /** Team rota (Dec 2026). null = not set up yet; undefined = an older server. */

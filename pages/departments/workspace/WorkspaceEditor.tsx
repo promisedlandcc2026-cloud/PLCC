@@ -86,6 +86,7 @@ import {
   type WorkspaceTheme,
   type WorkspaceWidget,
 } from '../../../lib/workspace';
+import { shrinkImage as shrink } from '../../../lib/imageShrink';
 import { WorkspaceGrid, WorkspaceHero, WorkspaceTabs, orderTabs, pageBackground } from './WorkspaceView';
 import type { SaveFn, WidgetEnv } from './Widgets';
 
@@ -988,25 +989,6 @@ function DesignPanel({ config, commit, data }: PanelProps) {
       </div>
     </div>
   );
-}
-
-/** Shrink a picture in the browser before upload (keeps the request small on phones). */
-function shrink(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const url = URL.createObjectURL(file);
-    const img = new Image();
-    img.onload = () => {
-      const scale = Math.min(1, 2000 / img.width);
-      const c = document.createElement('canvas');
-      c.width = Math.round(img.width * scale);
-      c.height = Math.round(img.height * scale);
-      c.getContext('2d')!.drawImage(img, 0, 0, c.width, c.height);
-      URL.revokeObjectURL(url);
-      resolve(c.toDataURL('image/jpeg', 0.86));
-    };
-    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('That picture could not be opened.')); };
-    img.src = url;
-  });
 }
 
 /* ---- Access */
