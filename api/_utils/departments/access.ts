@@ -35,6 +35,7 @@ export const DEPT_PERMISSIONS = [
   'requisitions.create',
   'finance.view',
   'audit.view',
+  'workspace.customize',
 ] as const;
 export type DeptPermission = (typeof DEPT_PERMISSIONS)[number];
 
@@ -49,11 +50,12 @@ export const DEPT_PERMISSION_LABELS: Record<DeptPermission, { label: string; hin
   'requisitions.create': { label: 'Raise requisitions', hint: 'Money requests, Head → Finance → Pastor', financial: true },
   'finance.view': { label: 'See money', hint: 'Requisitions, budgets and amounts', financial: true },
   'audit.view': { label: 'See the audit trail', hint: 'Every change made in the department' },
+  'workspace.customize': { label: 'Customize the workspace', hint: 'Banner, tabs, widgets, layout and who sees each card' },
 };
 
 export const DEFAULT_MATRIX: Record<DeptRole, readonly DeptPermission[]> = {
   HEAD: DEPT_PERMISSIONS,
-  ASSISTANT_HEAD: ['profile.edit', 'members.view', 'members.manage', 'activities.plan', 'attendance.record', 'reports.submit', 'communication.post', 'audit.view'],
+  ASSISTANT_HEAD: ['profile.edit', 'members.view', 'members.manage', 'activities.plan', 'attendance.record', 'reports.submit', 'communication.post', 'audit.view', 'workspace.customize'],
   SECRETARY: ['members.view', 'activities.plan', 'attendance.record', 'reports.submit', 'communication.post'],
   TREASURER: ['members.view', 'reports.submit', 'requisitions.create', 'finance.view'],
   MEMBER: [],
@@ -153,6 +155,7 @@ export function departmentPermissions(
     out['members.view'] = true;
     out['members.manage'] = true;
     out['audit.view'] = true;
+    out['workspace.customize'] = true;
   }
   return out;
 }

@@ -95,6 +95,8 @@ import { handleShiftAction, loadShifts } from './shifts.js';
 import { handleJoinAction, loadJoinRequests } from './joinRequests.js';
 import { handleRolesAction } from './roles.js';
 import { cleanSidebar, sidebarForViewer } from './sidebar.js';
+import { handleWorkspaceAction, loadWorkspace } from './workspaceStore.js';
+import type { WorkspaceViewer } from './workspace.js';
 import { handlePhase3Action, isFinanceOfficer, loadPerformanceOverview, loadPhase3, loadQueues } from './phase3.js';
 import { ACT_COLS, PHASE2_MSG, UUID, audit, deptMemberIds, isMissingTable, loadCustomRoles, loadDeptOverrides, loadMatrix, loadMemberRows, namesFor, notifyMany, oversightIds, shapeActivity } from './common.js';
 
@@ -118,7 +120,21 @@ async function loadSidebar(admin: any, id: string, viewer: { canEdit: boolean; i
     throw error;
   }
   const saved = data?.sidebar == null ? null : cleanSidebar(data.sidebar, false);
-  return { ready: true, widgets: sidebarForViewer(saved, viewer) };
+  return { ready: true, widgets: sidebarForViewer(saved, viewer), raw: data?.sidebar ?? null };
+}
+
+/**
+ * Dec 12 2026: who this person is in a department's workspace. "Customize workspace" is a normal
+ * department right (Roles & rights); archived departments are customized by church admins only.
+ */
+function workspaceViewer(church: ReturnType<typeof churchAccess>, myRole: DeptRole | null, perms: Record<string, boolean>, active: boolean): WorkspaceViewer {
+  const leadership = church.isOversight || church.isStructureAdmin || Boolean(church.isFullRights);
+  return {
+    canCustomize: Boolean(perms['workspace.customize']) && (active || church.isStructureAdmin || Boolean(church.isFullRights)),
+    isMember: Boolean(myRole),
+    isLeader: (myRole !== null && LEADER_ROLES.has(myRole)) || leadership,
+    isHead: myRole === 'HEAD' || myRole === 'ASSISTANT_HEAD' || leadership,
+  };
 }
 
 function isActivityVisibilityMissing(error: any): boolean {
@@ -402,10 +418,13 @@ async function handleGet(req: any, res: any, admin: any, me: string, church: Ret
     isMember: Boolean(myRole),
     isLeader: (myRole !== null && LEADER_ROLES.has(myRole)) || church.isOversight || church.isStructureAdmin || Boolean(church.isFullRights),
   });
+  const workspace = await loadWorkspace(admin, id, workspaceViewer(church, myRole, perms, d.is_active !== false), sidebar.raw);
+  const { raw: _sidebarRaw, ...sidebarOut } = sidebar as typeof sidebar & { raw?: unknown };
   return res.status(200).json({
     ok: true,
     ...phase3,
-    sidebar,
+    sidebar: sidebarOut,
+    workspace,
     canInviteToKaLink,
     canCreateKaLinkRoom,
     // Dec 11: events with an RSVP page, for the "RSVP now" button on announcements.
@@ -604,6 +623,19 @@ async function handlePost(req: any, res: any, admin: any, me: string, church: Re
 
   const rolesResult = await handleRolesAction(action, { admin, me, id, church, myRole, body, roles: postRoles, members: postMembers });
   if (rolesResult) return res.status(rolesResult[0]).json(rolesResult[1]);
+
+  // Dec 12 2026: the department's workspace (layout, design, drafts, history, templates).
+  if (action.startsWith('workspace_')) {
+    const { data: sb } = await admin.from('departments').select('sidebar').eq('id', id).maybeSingle();
+    const wsResult = await handleWorkspaceAction(action, {
+      admin, me, id, body,
+      viewer: workspaceViewer(church, myRole, perms, dept.is_active !== false),
+      isStructureAdmin: church.isStructureAdmin || Boolean(church.isFullRights),
+      sidebar: sb?.sidebar ?? null,
+      active: dept.is_active !== false,
+    });
+    if (wsResult) return res.status(wsResult[0]).json(wsResult[1]);
+  }
 
   // Dec 10 2026: the department arranges its own Overview sidebar.
   if (action === 'set_sidebar') {

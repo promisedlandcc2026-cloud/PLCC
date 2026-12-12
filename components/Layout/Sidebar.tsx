@@ -344,7 +344,18 @@ const Sidebar: React.FC = () => {
   };
 
   return (
-    <div className="flex flex-col h-full bg-[#f8f4eb] lg:bg-[#092b1b]">
+    <div className="relative isolate flex flex-col h-full bg-[#f8f4eb] lg:bg-[#092b1b]">
+      {/* Dec 12 2026: decorative mountain sunrise, anchored to the bottom and blended into the green (desktop menu only). */}
+      <div
+        aria-hidden
+        className="pointer-events-none absolute inset-x-0 bottom-0 -z-10 hidden h-[48%] max-h-[440px] lg:block"
+        style={{
+          backgroundImage: 'linear-gradient(180deg, #092b1b 0%, rgba(9,43,27,0.88) 24%, rgba(9,43,27,0.32) 60%, rgba(9,43,27,0.62) 100%), url(/images/canaan-sidebar-sunrise.webp)',
+          backgroundSize: '100% 100%, cover',
+          backgroundPosition: 'center, center bottom',
+          backgroundRepeat: 'no-repeat',
+        }}
+      />
       <div className="flex items-center justify-between px-4 lg:px-4 py-4 lg:py-3 border-b border-gray-50 lg:border-[#375843]">
         <span className="text-xs font-black text-[#0d1a14] lg:text-[#f3e7c9] uppercase tracking-[0.2em]">
           Menu
@@ -410,7 +421,7 @@ const Sidebar: React.FC = () => {
         </nav>
       </div>
 
-      <div className="shrink-0 border-t border-[#e8e6dd] bg-[#faf9f4] lg:border-[#375843] lg:bg-[#092b1b] px-4 py-3">
+      <div className="shrink-0 border-t border-[#e8e6dd] bg-[#faf9f4] lg:border-[#375843]/70 lg:bg-[#092b1b]/40 lg:backdrop-blur-[2px] px-4 py-3">
         <div className="flex items-center gap-2.5">
           <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#1d372c] lg:bg-[#375841] text-xs font-bold text-[#e6c36f]" aria-hidden>
             {userRole.charAt(0)}
