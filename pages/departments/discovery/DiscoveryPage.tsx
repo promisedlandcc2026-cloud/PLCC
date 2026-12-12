@@ -156,7 +156,7 @@ function Hero({ data, config, onBack, actions, join, onLeaders }: { data: Depart
           <div className="mt-7 flex flex-wrap items-center gap-3">
             {join}
             {onLeaders ? (
-              <button type="button" onClick={onLeaders} className="inline-flex min-h-[52px] items-center gap-2 rounded-2xl border border-white/40 bg-white/10 px-5 text-base font-bold text-white backdrop-blur-sm hover:bg-white/20">
+              <button type="button" onClick={onLeaders} className="inline-flex min-h-[52px] items-center gap-2.5 rounded-2xl border border-white/45 bg-black/20 px-6 text-base font-bold text-white backdrop-blur-sm transition-colors hover:bg-white/15">
                 <Users size={18} aria-hidden /> Meet our leaders
               </button>
             ) : null}
@@ -171,16 +171,17 @@ export function JoinButton({ data, onJoin, onOpenWorkspace, preview, size = 'md'
   const state = joinStateOf(data);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
-  const base = `inline-flex items-center justify-center gap-2 rounded-2xl font-black shadow-[0_10px_24px_-12px_rgba(185,134,47,0.9)] transition-transform active:scale-[0.98] disabled:cursor-default ${size === 'lg' ? 'min-h-[52px] px-6 text-base' : 'min-h-[46px] px-5 text-sm'}`;
-  const goldBtn = `${base} bg-gradient-to-b from-[#f0c95e] to-[#d39f2e] text-[#2b1f06] hover:from-[#f4d273]`;
+  const base = `inline-flex items-center justify-center gap-2.5 rounded-2xl font-bold tracking-[0.01em] transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#f1d98a] disabled:cursor-default ${size === 'lg' ? 'min-h-[52px] px-6 text-base' : 'min-h-[46px] px-5 text-sm'}`;
+  // Solid gold, one crisp edge and a soft lift — reads cleanly on the photo and on green.
+  const goldBtn = `${base} border border-[#c9972f] bg-[#e7b94b] text-[#241a05] shadow-[inset_0_1px_0_rgba(255,255,255,0.45),0_6px_16px_-8px_rgba(0,0,0,0.55)] hover:bg-[#efc562] active:bg-[#dcae3f]`;
   if (state === 'member') {
     return <button type="button" disabled={preview} onClick={onOpenWorkspace} className={goldBtn}>Open department workspace <ArrowRight size={18} aria-hidden /></button>;
   }
   if (state === 'pending') {
-    return <span className={`${base} border border-white/40 bg-white/90 text-[#3b2a0a] shadow-none`} role="status"><Clock size={18} aria-hidden /> Request pending</span>;
+    return <span className={`${base} border border-white/50 bg-white/95 text-[#3b2a0a]`} role="status"><Clock size={18} aria-hidden /> Request pending</span>;
   }
   if (state === 'closed') {
-    return <span className={`${base} bg-white/80 text-gray-600 shadow-none`}>Not taking new members</span>;
+    return <span className={`${base} border border-white/40 bg-white/80 text-gray-600`}>Not taking new members</span>;
   }
   return (
     <span className="inline-flex flex-col">
@@ -317,14 +318,19 @@ function initials(name: string) {
 
 function Leaders({ leaders }: { leaders: NonNullable<DepartmentDetail['discovery']>['leaders'] }) {
   return (
-    <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+    <div className="flex flex-wrap justify-center gap-4">
       {leaders.map((l) => (
-        <div key={l.userId} className={`${card} flex flex-col items-center p-6 text-center`}>
-          {l.avatarUrl ? (
-            <img src={l.avatarUrl} alt="" loading="lazy" className="h-24 w-24 rounded-full object-cover ring-4 ring-[#f3e6c2]" />
-          ) : (
-            <span className="flex h-24 w-24 items-center justify-center rounded-full text-2xl font-black text-white ring-4 ring-[#f3e6c2]" style={{ background: `linear-gradient(150deg, #2a6b49, ${GREEN})` }}>{initials(l.name)}</span>
-          )}
+        <div key={l.userId} className={`${card} flex w-full flex-col items-center p-6 text-center sm:w-[calc(50%-0.5rem)] lg:w-[calc(25%-0.75rem)]`}>
+          {/* Gold ring, then the photo filling the circle (faces sit in the upper part of most photos). */}
+          <span className="block h-[104px] w-[104px] shrink-0 rounded-full bg-[#f1e3bd] p-1">
+            {l.avatarUrl ? (
+              <span className="block h-full w-full overflow-hidden rounded-full bg-[#efe9db]">
+                <img src={l.avatarUrl} alt="" loading="lazy" className="h-full w-full scale-[1.08] object-cover" style={{ objectPosition: '50% 28%' }} />
+              </span>
+            ) : (
+              <span className="flex h-full w-full items-center justify-center rounded-full text-2xl font-black text-white" style={{ background: `linear-gradient(150deg, #2a6b49, ${GREEN})` }}>{initials(l.name)}</span>
+            )}
+          </span>
           <p className="mt-4 text-lg font-black text-[#0d1a14]">{l.name}</p>
           <p className="mt-1 rounded-full bg-[#fdf3d9] px-3 py-0.5 text-xs font-black uppercase tracking-wider text-[#7a5c1e]">{DEPT_ROLE_LABELS[l.deptRole as DeptRole] || l.deptRole}</p>
           {l.title ? <p className="mt-2 text-sm text-[#5a655e]">{l.title}</p> : null}
