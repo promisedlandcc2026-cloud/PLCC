@@ -4,7 +4,7 @@
  * the builder's phone and tablet previews show exactly what those screens get.
  */
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { ArrowLeft, ChevronDown, ShieldCheck, SlidersHorizontal } from 'lucide-react';
+import { ArrowLeft, ChevronDown, Eye, LayoutGrid, ShieldCheck, SlidersHorizontal, Sparkles } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { DEPT_ROLE_LABELS, departmentsApi, type DepartmentDetail, type DepartmentSummary } from '../../../lib/departments';
 import { DeptIcon } from '../DeptIcon';
@@ -168,11 +168,43 @@ export function DepartmentSwitcher({ current }: { current: { id: string; name: s
   );
 }
 
-export function CustomizeButton({ onClick }: { onClick: () => void }) {
+/** Customize: the internal workspace or the Discovery page (what visitors see), plus a visitor's-eye view. */
+export function CustomizeMenu({ onWorkspace, onDiscovery, onPreview }: { onWorkspace: () => void; onDiscovery: () => void; onPreview: () => void }) {
+  const [open, setOpen] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return undefined;
+    const close = (e: MouseEvent | KeyboardEvent) => {
+      if (e instanceof KeyboardEvent ? e.key === 'Escape' : !box.current?.contains(e.target as Node)) setOpen(false);
+    };
+    document.addEventListener('mousedown', close);
+    document.addEventListener('keydown', close);
+    return () => { document.removeEventListener('mousedown', close); document.removeEventListener('keydown', close); };
+  }, [open]);
+  const item = 'flex min-h-[48px] w-full items-start gap-3 rounded-xl px-3 py-2 text-left hover:bg-gray-50';
+  const pick = (fn: () => void) => () => { setOpen(false); fn(); };
   return (
-    <button type="button" onClick={onClick} aria-label="Customize workspace" className="inline-flex min-h-[40px] min-w-[40px] items-center justify-center gap-2 rounded-xl bg-white px-3 text-sm font-bold text-[#0d1a14] shadow-sm hover:bg-[#fbf6e9] sm:px-3.5">
-      <SlidersHorizontal size={15} aria-hidden /> <span className="hidden sm:inline">Customize</span>
-    </button>
+    <div ref={box} className="relative">
+      <button type="button" onClick={() => setOpen((o) => !o)} aria-haspopup="menu" aria-expanded={open} aria-label="Customize" className="inline-flex min-h-[40px] min-w-[40px] items-center justify-center gap-2 rounded-xl bg-white px-3 text-sm font-bold text-[#0d1a14] shadow-sm hover:bg-[#fbf6e9] sm:px-3.5">
+        <SlidersHorizontal size={15} aria-hidden /> <span className="hidden sm:inline">Customize</span> <ChevronDown size={14} className="hidden sm:block" aria-hidden />
+      </button>
+      {open ? (
+        <div role="menu" className="absolute right-0 z-50 mt-2 w-[min(19rem,calc(100vw-2rem))] rounded-2xl border border-gray-100 bg-white p-1.5 text-[#0d1a14] shadow-2xl">
+          <button type="button" role="menuitem" onClick={pick(onWorkspace)} className={item}>
+            <LayoutGrid size={18} className="mt-0.5 shrink-0 text-[#b8862f]" aria-hidden />
+            <span><span className="block text-sm font-bold">Internal workspace</span><span className="block text-xs text-gray-500">What members and leaders work in</span></span>
+          </button>
+          <button type="button" role="menuitem" onClick={pick(onDiscovery)} className={item}>
+            <Sparkles size={18} className="mt-0.5 shrink-0 text-[#b8862f]" aria-hidden />
+            <span><span className="block text-sm font-bold">Discovery page</span><span className="block text-xs text-gray-500">What people who haven’t joined see</span></span>
+          </button>
+          <button type="button" role="menuitem" onClick={pick(onPreview)} className={item}>
+            <Eye size={18} className="mt-0.5 shrink-0 text-[#b8862f]" aria-hidden />
+            <span><span className="block text-sm font-bold">View as a visitor</span><span className="block text-xs text-gray-500">See the published Discovery page</span></span>
+          </button>
+        </div>
+      ) : null}
+    </div>
   );
 }
 

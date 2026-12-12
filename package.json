@@ -14,6 +14,7 @@
     "test:bible-trivia": "tsx scripts/bible-trivia-smoke.ts",
     "test:department-sidebar": "tsx scripts/department-sidebar-smoke.ts",
     "test:department-workspaces": "tsx scripts/department-workspaces-smoke.ts",
+    "test:department-discovery": "tsx scripts/department-discovery-smoke.ts",
     "test:ka-link-departments": "tsx scripts/ka-link-department-rooms-smoke.mjs",
     "test:popups": "tsx scripts/popup-announcements-smoke.mjs",
     "test:announcement-links": "tsx scripts/announcement-links-smoke.mjs"

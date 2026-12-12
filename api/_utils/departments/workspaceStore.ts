@@ -358,30 +358,45 @@ export async function handleWorkspaceAction(action: string, ctx: WorkspaceCtx): 
     }
 
     if (action === 'workspace_banner_upload') {
-      const m = typeof body.dataUrl === 'string' ? body.dataUrl.match(/^data:image\/(png|jpeg|jpg|webp);base64,([A-Za-z0-9+/=]+)$/) : null;
-      if (!m) return [400, { ok: false, error: 'Choose a PNG, JPG or WebP picture.' }];
-      const input = Buffer.from(m[2], 'base64');
-      if (input.length > 4 * 1024 * 1024) return [400, { ok: false, error: 'That picture is too large (4 MB max).' }];
-      let webp: Buffer;
-      try {
-        // Re-encode: strips metadata and anything that is not a picture.
-        const sharp = (await import('sharp')).default;
-        webp = await sharp(input, { limitInputPixels: 40_000_000 }).rotate().resize(1800, 600, { fit: 'cover', position: 'attention' }).webp({ quality: 74 }).toBuffer();
-      } catch {
-        return [400, { ok: false, error: 'That file is not a picture we can use.' }];
-      }
-      const path = `${id}/${randomUUID()}.webp`;
-      const { error } = await admin.storage.from(BANNER_BUCKET).upload(path, webp, { contentType: 'image/webp', upsert: false, cacheControl: '31536000' });
-      if (error) {
-        console.error('[workspace] banner upload failed:', error.message);
-        return /not found|bucket/i.test(error.message) ? setup : [503, { ok: false, error: 'The picture could not be uploaded right now. Please try again.' }];
-      }
+      const r = await uploadDepartmentImage(admin, id, body.dataUrl, 'banner');
+      if ('error' in r) return r.status === 503 && r.setup ? setup : [r.status, { ok: false, error: r.error }];
       await audit(admin, id, me, 'workspace.banner_uploaded', {});
-      return [200, { ok: true, path }];
+      return [200, { ok: true, path: r.path }];
     }
   } catch (e) {
     if (missing(e)) return setup;
     throw e;
   }
   return null;
+}
+
+/**
+ * A department picture (banner or Discovery photo), re-encoded as WebP by the server — strips
+ * metadata and anything that is not a picture — and stored in the department's own folder.
+ */
+export async function uploadDepartmentImage(admin: any, departmentId: string, dataUrl: unknown, kind: 'banner' | 'photo'): Promise<{ path: string } | { status: number; error: string; setup?: boolean }> {
+  const m = typeof dataUrl === 'string' ? dataUrl.match(/^data:image\/(png|jpeg|jpg|webp);base64,([A-Za-z0-9+/=]+)$/) : null;
+  if (!m) return { status: 400, error: 'Choose a PNG, JPG or WebP picture.' };
+  const input = Buffer.from(m[2], 'base64');
+  if (input.length > 4 * 1024 * 1024) return { status: 400, error: 'That picture is too large (4 MB max).' };
+  let webp: Buffer;
+  try {
+    const sharp = (await import('sharp')).default;
+    const img = sharp(input, { limitInputPixels: 40_000_000 }).rotate();
+    webp = await (kind === 'banner'
+      ? img.resize(1800, 600, { fit: 'cover', position: 'attention' })
+      : img.resize(1600, 1600, { fit: 'inside', withoutEnlargement: true })
+    ).webp({ quality: 74 }).toBuffer();
+  } catch {
+    return { status: 400, error: 'That file is not a picture we can use.' };
+  }
+  const path = `${departmentId}/${randomUUID()}.webp`;
+  const { error } = await admin.storage.from(BANNER_BUCKET).upload(path, webp, { contentType: 'image/webp', upsert: false, cacheControl: '31536000' });
+  if (error) {
+    console.error('[departments] image upload failed:', error.message);
+    return /not found|bucket/i.test(error.message)
+      ? { status: 503, error: WORKSPACE_SETUP_MSG, setup: true }
+      : { status: 503, error: 'The picture could not be uploaded right now. Please try again.' };
+  }
+  return { path };
 }
