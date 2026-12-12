@@ -1,7 +1,6 @@
-import { CHAT_ORIGIN } from '../../lib/awcOne';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import Activities, { ActivityMeta, DateBlock } from './Activities';
+import Activities from './Activities';
 import Announcements from './Announcements';
 import Attendance from './Attendance';
 import Reports from './Reports';
@@ -12,18 +11,14 @@ import {
   CalendarCheck,
   CalendarDays,
   Check,
-  ClipboardCheck,
-  Crown,
-  FileText,
   History,
+  LayoutDashboard,
   Loader2,
   Lock,
   Megaphone,
-  Phone,
-  Pencil,
   Search,
   Settings2,
-  ShieldCheck,
+  SlidersHorizontal,
   Trash2,
   UserPlus,
   Users,
@@ -35,17 +30,17 @@ import {
   LEADER_ASSIGNABLE,
   HEAD_ASSIGNABLE,
   departmentsApi,
-  fmtDay,
-  fmtTime,
   describeAudit,
   searchPeople,
   type DepartmentDetail,
   type DeptRole,
 } from '../../lib/departments';
 import { DeptIcon } from './DeptIcon';
-import { DeptNavContext, NoteCard, StatTile, TabLayout, type DeptIntent, type DeptNav } from './TabKit';
+import { DeptNavContext, NoteCard, StatTile, TabLayout, type DeptIntent, type DeptNav, type DeptTabKey } from './TabKit';
 import TeamSchedule from './TeamSchedule';
-import DepartmentSidebar from './DepartmentSidebar';
+import WorkspaceEditor from './workspace/WorkspaceEditor';
+import { CustomizeButton, DepartmentSwitcher, WorkspaceGrid, WorkspaceHero, WorkspaceTabs, orderTabs, pageBackground } from './workspace/WorkspaceView';
+import { accentColor, defaultWorkspace, type WorkspaceViewer } from '../../lib/workspace';
 import { RolesRights } from './RolesRights';
 
 type Tab = 'overview' | 'members' | 'schedule' | 'activities' | 'attendance' | 'reports' | 'requisitions' | 'communication' | 'audit' | 'settings';
@@ -71,6 +66,8 @@ export default function DepartmentDashboard() {
   const setTab = (t: Tab) => setParams(t === 'overview' ? {} : { tab: t }, { replace: true });
   const [intent, setIntent] = useState<DeptIntent | null>(null);
   const [toast, setToast] = useState('');
+  // Dec 12 2026: Customize Workspace (only for people with the "Customize workspace" right).
+  const [customizing, setCustomizing] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -81,6 +78,7 @@ export default function DepartmentDashboard() {
     }
   }, [id]);
   useEffect(() => { void load(); }, [load]);
+  useEffect(() => { setCustomizing(false); }, [id]);
 
   const flash = (msg: string) => {
     setToast(msg);
@@ -104,20 +102,23 @@ export default function DepartmentDashboard() {
   if (!data || data.department.id !== id) return <div className="flex justify-center py-24 text-gray-400"><Loader2 className="animate-spin" aria-label="Loading" /></div>;
 
   const { department: d, can, me } = data;
-  const tabs: { key: Tab; label: string; icon: React.ReactNode; show: boolean; soon?: boolean }[] = [
-    { key: 'overview', label: 'Overview', icon: <FileText size={16} />, show: true },
-    { key: 'members', label: 'Members', icon: <Users size={16} />, show: can['members.view'] },
-    { key: 'schedule', label: 'Schedule', icon: <CalendarDays size={16} />, show: data.department.isActive && (data.amIMember || data.canSchedule) },
-    { key: 'activities', label: 'Activities', icon: <CalendarDays size={16} />, show: Boolean(data.activities) || !data.phase2Ready && (data.amIMember || me.isOversight) },
-    { key: 'attendance', label: 'Attendance', icon: <CalendarCheck size={16} />, show: Boolean(data.attendance || data.myAttendance) || (!data.phase3Ready && (data.amIMember || me.isOversight)) },
-    { key: 'reports', label: 'Reports', icon: <BarChart3 size={16} />, show: Boolean(data.reports) || (!data.phase3Ready && (can['reports.submit'] || me.isOversight)) },
-    { key: 'requisitions', label: 'Requisitions', icon: <Wallet size={16} />, show: Boolean(data.requisitions) || (!data.phase3Ready && can['finance.view']) },
-    { key: 'communication', label: 'Announcements', icon: <Megaphone size={16} />, show: Boolean(data.announcements) || !data.phase2Ready && (data.amIMember || me.isOversight || me.isStructureAdmin) },
-    { key: 'audit', label: 'Audit trail', icon: <History size={16} />, show: can['audit.view'] },
-    { key: 'settings', label: 'Settings', icon: <Settings2 size={16} />, show: me.isStructureAdmin || Boolean(me.isFullRights) || data.myRole === 'HEAD' },
+  const tabs: { key: Tab; icon: React.ReactNode; show: boolean }[] = [
+    { key: 'overview', icon: <LayoutDashboard size={16} />, show: true },
+    { key: 'members', icon: <Users size={16} />, show: can['members.view'] },
+    { key: 'schedule', icon: <CalendarDays size={16} />, show: data.department.isActive && (data.amIMember || data.canSchedule) },
+    { key: 'activities', icon: <CalendarDays size={16} />, show: Boolean(data.activities) || !data.phase2Ready && (data.amIMember || me.isOversight) },
+    { key: 'attendance', icon: <CalendarCheck size={16} />, show: Boolean(data.attendance || data.myAttendance) || (!data.phase3Ready && (data.amIMember || me.isOversight)) },
+    { key: 'reports', icon: <BarChart3 size={16} />, show: Boolean(data.reports) || (!data.phase3Ready && (can['reports.submit'] || me.isOversight)) },
+    { key: 'requisitions', icon: <Wallet size={16} />, show: Boolean(data.requisitions) || (!data.phase3Ready && can['finance.view']) },
+    { key: 'communication', icon: <Megaphone size={16} />, show: Boolean(data.announcements) || !data.phase2Ready && (data.amIMember || me.isOversight || me.isStructureAdmin) },
+    { key: 'audit', icon: <History size={16} />, show: can['audit.view'] },
+    { key: 'settings', icon: <Settings2 size={16} />, show: me.isStructureAdmin || Boolean(me.isFullRights) || data.myRole === 'HEAD' },
   ];
-  const visible = tabs.filter((t) => t.show);
-  const tab = visible.find((item) => item.key === requestedTab)?.key ?? 'overview';
+  const allowed = new Map(tabs.filter((t) => t.show).map((t) => [t.key, t.icon] as const));
+  // Each department names, orders and hides its own tabs; a tab someone can't open never shows.
+  const workspace = data.workspace || { ready: false, isDefault: true, canCustomize: false, config: defaultWorkspace(null), version: 0, publishedAt: null, publishedByName: null };
+  const visible = orderTabs(workspace.config, allowed);
+  const tab = (visible.find((item) => item.key === requestedTab)?.key ?? 'overview') as Tab;
   // Dec 4: links between related things (activity ⇄ attendance ⇄ requisition ⇄ announcement).
   const navValue: DeptNav = {
     visible: new Set(visible.map((t) => t.key)),
@@ -131,78 +132,79 @@ export default function DepartmentDashboard() {
     },
     clearIntent: () => setIntent(null),
   };
-  const head = data.leadership.find((l) => l.deptRole === 'HEAD');
+  const viewer: WorkspaceViewer = {
+    canCustomize: workspace.canCustomize,
+    isMember: data.amIMember,
+    isLeader: (data.myRole !== null && data.myRole !== 'MEMBER') || me.isOversight || me.isStructureAdmin || Boolean(me.isFullRights),
+    isHead: data.myRole === 'HEAD' || data.myRole === 'ASSISTANT_HEAD' || me.isOversight || me.isStructureAdmin || Boolean(me.isFullRights),
+  };
+  const accent = accentColor(workspace.config.theme, d.color);
+  const openTab = (t: string) => navValue.open(t as DeptTabKey);
+  const env = {
+    data,
+    viewer,
+    onSave: save,
+    onContent: async (widgetId: string, patch: Record<string, unknown>) => {
+      await departmentsApi.post({ id, action: 'workspace_widget_update', widgetId, patch, baseVersion: workspace.version });
+      await load();
+    },
+    onOpen: openTab,
+    canOpen: (t: string) => navValue.visible.has(t),
+  };
+
+  if (customizing && workspace.canCustomize) {
+    return (
+      <WorkspaceEditor
+        key={`${id}-${workspace.version}-${workspace.draftVersion || 0}`}
+        data={data}
+        tabIcons={allowed}
+        env={env}
+        onSave={save}
+        onReload={load}
+        onExit={(reload, message) => {
+          setCustomizing(false);
+          if (reload) void load();
+          if (message) flash(message);
+          try { window.scrollTo({ top: 0 }); } catch { /* old browsers */ }
+        }}
+      />
+    );
+  }
 
   return (
-    <div className="pb-24">
-      {/* Hero */}
-      <div className="text-white" style={{ background: `linear-gradient(135deg, ${d.color}, ${d.color}cc)` }}>
-        <div className="max-w-6xl mx-auto px-4 pt-5 pb-6">
-          <BackLink onClick={() => navigate('/departments')} light />
-          <div className="mt-4 flex items-start gap-4">
-            <span className="h-14 w-14 shrink-0 rounded-2xl bg-white/15 flex items-center justify-center"><DeptIcon name={d.icon} size={28} /></span>
-            <div className="min-w-0 flex-1">
-              <div className="flex flex-wrap items-center gap-2">
-                <h1 className="text-2xl sm:text-3xl font-black">{d.name}</h1>
-                {!d.isActive ? <span className="rounded-full bg-white/20 px-2.5 py-0.5 text-xs font-bold">Archived</span> : null}
-              </div>
-              <p className="mt-1 text-white/85 max-w-2xl text-sm sm:text-base">{d.mission || 'No mission written yet.'}</p>
-              <div className="mt-3 flex flex-wrap gap-2 text-xs font-bold">
-                {data.myRole ? <span className="rounded-full bg-white px-3 py-1" style={{ color: d.color }}>You: {DEPT_ROLE_LABELS[data.myRole]}{data.myCustomRole ? ` · ${data.myCustomRole.label}` : ''}</span> : null}
-                {me.isOversight ? <span className="inline-flex items-center gap-1 rounded-full bg-white/15 px-3 py-1"><ShieldCheck size={13} /> Oversight</span> : null}
-                <span className="rounded-full bg-white/15 px-3 py-1">{head ? `Head: ${head.name}` : 'No head yet'}</span>
-                <span className="rounded-full bg-white/15 px-3 py-1">{data.memberCount} {data.memberCount === 1 ? 'person' : 'people'}</span>
-              </div>
+    <div className="pb-24 min-h-full" style={{ background: pageBackground(workspace.config.theme, accent) }}>
+      <div className="mx-auto max-w-6xl px-3 pt-4 sm:px-4 sm:pt-5">
+        <WorkspaceHero
+          data={data}
+          theme={workspace.config.theme}
+          accent={accent}
+          onBack={() => navigate('/departments')}
+          actions={(
+            <div className="flex flex-wrap items-center justify-end gap-2">
+              <DepartmentSwitcher current={{ id: d.id, name: d.name }} />
+              {workspace.canCustomize ? <CustomizeButton onClick={() => { setTab('overview'); setCustomizing(true); }} /> : null}
             </div>
-          </div>
-        </div>
-        {/* Tabs */}
-        <div className="max-w-6xl mx-auto px-2 overflow-x-auto no-scrollbar">
-          <nav className="flex gap-1 min-w-max" aria-label="Department sections">
-            {visible.map((t) => (
-              <button
-                key={t.key}
-                type="button"
-                onClick={() => setTab(t.key)}
-                className={`flex items-center gap-1.5 px-3.5 min-h-[44px] rounded-t-xl text-sm font-bold transition-colors ${tab === t.key ? 'bg-[#f7f6f2] text-[#0d1a14]' : 'text-white/80 hover:text-white'}`}
-                aria-current={tab === t.key ? 'page' : undefined}
-              >
-                {t.icon} {t.label}
-                {t.soon ? <span className={`ml-0.5 rounded px-1 text-[9px] uppercase ${tab === t.key ? 'bg-gray-200 text-gray-500' : 'bg-white/15'}`}>Soon</span> : null}
-              </button>
-            ))}
-          </nav>
-        </div>
+          )}
+        />
+        <div className="mt-4"><WorkspaceTabs tabs={visible} active={tab} onSelect={(k) => setTab(k as Tab)} /></div>
+        {workspace.canCustomize && workspace.draft && tab === 'overview' ? (
+          <button type="button" onClick={() => setCustomizing(true)} className="mt-3 flex w-full items-center gap-2 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-left text-sm text-amber-900">
+            <SlidersHorizontal size={16} className="shrink-0" aria-hidden /> <span className="min-w-0 flex-1">There is an unpublished draft of this workspace{workspace.draft.updatedByName ? ` (saved by ${workspace.draft.updatedByName})` : ''}. Only people who customize can see it.</span> <b className="shrink-0">Open →</b>
+          </button>
+        ) : null}
       </div>
 
       <DeptNavContext.Provider value={navValue}>
-      <div className="max-w-6xl mx-auto px-4 pt-6">
+      <div className="max-w-6xl mx-auto px-3 pt-6 sm:px-4">
         {tab === 'overview' ? (
           <>
-            {Boolean(data.publishedActivities?.length) && (
-              <div className="mb-5">
-                <Card title="Upcoming church activities" icon={<CalendarDays size={18} className="text-[#b8862f]" />}>
-                  <ul className="space-y-4">
-                    {data.publishedActivities.map((activity) => (
-                      <li key={activity.id}>
-                        <h3 className="font-bold">{activity.title}</h3>
-                        <p className="text-sm text-gray-600">{fmtDay(activity.startsAt)} · {fmtTime(activity.startsAt)} EAT{activity.location ? ` · ${activity.location}` : ''}</p>
-                        {activity.description && <p className="whitespace-pre-wrap text-sm">{activity.description}</p>}
-                      </li>
-                    ))}
-                  </ul>
-                </Card>
-              </div>
-            )}
             {!data.amIMember && data.joins && <JoinButton key={id} requested={data.joins.requested} onSave={save} />}
-            <KaLinkRoomCard key={`ka-${id}`} data={data} onSave={save} />
-            {(data.canInviteToKaLink || data.canCreateKaLinkRoom) && (
-              <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-3xl border border-gray-100 bg-white p-4">
-                <p className="text-sm text-gray-600"><b className="text-[#0d1a14]">Pop-up announcement</b> · send a message that pops up for every member of {d.name} when they open PLCC ONE, Ka Link or Tribes.</p>
-                <a href="#/departments/pop-ups" className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-[#0f3d2c] px-4 text-sm font-bold text-white"><Megaphone size={16} /> Send announcement</a>
-              </div>
-            )}
-            <Overview data={data} onSave={save} onOpen={setTab} canOpen={(t) => navValue.visible.has(t as Tab)} />
+            <WorkspaceGrid config={workspace.config} env={{ ...env, accent, editing: false }} />
+            {!data.can['finance.view'] && data.amIMember ? (
+              <p className="mt-6 flex items-start gap-2 rounded-2xl border border-gray-100 bg-white p-4 text-xs text-gray-500">
+                <Lock size={14} className="mt-0.5 shrink-0" aria-hidden /> Money matters (requisitions and budgets) are visible to the Head, Treasurer, Finance and Pastors only.
+              </p>
+            ) : null}
           </>
         ) : null}
         {tab === 'schedule' ? <TeamSchedule key={id} data={data} onSave={save} /> : null}
@@ -243,185 +245,6 @@ function Card({ title, icon, action, children }: { title: string; icon: React.Re
       </div>
       <div className="mt-3">{children}</div>
     </section>
-  );
-}
-
-function EditButton({ onClick }: { onClick: () => void }) {
-  return (
-    <button type="button" onClick={onClick} className="min-h-[36px] px-3 rounded-lg bg-gray-50 text-xs font-bold text-gray-600 flex items-center gap-1.5">
-      <Pencil size={13} aria-hidden /> Edit
-    </button>
-  );
-}
-
-/** Edit a list as one item per line. */
-function ListEditor({ initial, placeholder, onCancel, onSave }: { initial: string[]; placeholder: string; onCancel: () => void; onSave: (v: string[]) => Promise<void> }) {
-  const [text, setText] = useState(initial.join('\n'));
-  const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState('');
-  return (
-    <div>
-      <textarea value={text} onChange={(e) => setText(e.target.value)} rows={Math.max(4, initial.length + 1)} placeholder={placeholder} className="w-full rounded-xl border border-gray-200 p-3 text-base" />
-      <p className="text-xs text-gray-400 mt-1">One per line · up to 15</p>
-      {err ? <p className="text-sm text-red-600 mt-1">{err}</p> : null}
-      <div className="mt-3 flex gap-2 justify-end">
-        <button type="button" onClick={onCancel} className="min-h-[40px] px-4 rounded-xl bg-gray-100 text-sm font-bold text-gray-700">Cancel</button>
-        <button
-          type="button"
-          disabled={busy}
-          onClick={async () => {
-            setBusy(true);
-            setErr('');
-            try { await onSave(text.split('\n').map((s) => s.trim()).filter(Boolean)); } catch (e) { setErr((e as Error).message); setBusy(false); }
-          }}
-          className="min-h-[40px] px-4 rounded-xl bg-[#0f3d2c] text-sm font-bold text-white disabled:opacity-50"
-        >
-          {busy ? 'Saving…' : 'Save'}
-        </button>
-      </div>
-    </div>
-  );
-}
-
-function Overview({ data, onSave, onOpen, canOpen }: { data: DepartmentDetail; onSave: (b: Record<string, unknown>, done?: string) => Promise<void>; onOpen: (t: Tab) => void; canOpen: (t: string) => boolean }) {
-  const { department: d, can } = data;
-  const [editing, setEditing] = useState<'' | 'mission' | 'coreValues' | 'responsibilities' | 'accountability'>('');
-  const [mission, setMission] = useState(d.mission);
-  const [busy, setBusy] = useState(false);
-  const edit = (k: typeof editing) => (can['profile.edit'] ? <EditButton onClick={() => setEditing(k)} /> : null);
-  const empty = (t: string) => <p className="text-sm text-gray-400">{t}</p>;
-
-  return (
-    <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_340px]">
-      <div className="space-y-5 min-w-0">
-        <Card title="Mission" icon={<FileText size={18} className="text-[#b8862f]" />} action={editing !== 'mission' ? edit('mission') : null}>
-          {editing === 'mission' ? (
-            <div>
-              <textarea value={mission} onChange={(e) => setMission(e.target.value)} maxLength={600} rows={3} className="w-full rounded-xl border border-gray-200 p-3 text-base" />
-              <div className="mt-3 flex gap-2 justify-end">
-                <button type="button" onClick={() => { setMission(d.mission); setEditing(''); }} className="min-h-[40px] px-4 rounded-xl bg-gray-100 text-sm font-bold text-gray-700">Cancel</button>
-                <button type="button" disabled={busy} onClick={async () => { setBusy(true); try { await onSave({ action: 'update', mission }); setEditing(''); } finally { setBusy(false); } }} className="min-h-[40px] px-4 rounded-xl bg-[#0f3d2c] text-sm font-bold text-white disabled:opacity-50">Save</button>
-              </div>
-            </div>
-          ) : d.mission ? <p className="text-gray-700 leading-relaxed">{d.mission}</p> : empty('No mission written yet.')}
-        </Card>
-
-        <Card title="Responsibilities" icon={<ClipboardCheck size={18} className="text-[#b8862f]" />} action={editing !== 'responsibilities' ? edit('responsibilities') : null}>
-          {editing === 'responsibilities' ? (
-            <ListEditor initial={d.responsibilities} placeholder="What this department is responsible for" onCancel={() => setEditing('')} onSave={async (v) => { await onSave({ action: 'update', responsibilities: v }); setEditing(''); }} />
-          ) : d.responsibilities.length ? (
-            <ol className="space-y-2.5">
-              {d.responsibilities.map((r, i) => (
-                <li key={i} className="flex gap-3 text-gray-700">
-                  <span className="h-6 w-6 shrink-0 rounded-full text-xs font-black flex items-center justify-center text-white" style={{ background: d.color }}>{i + 1}</span>
-                  <span className="pt-0.5">{r}</span>
-                </li>
-              ))}
-            </ol>
-          ) : empty('No responsibilities listed yet.')}
-        </Card>
-
-        <Card title="Accountability" icon={<ShieldCheck size={18} className="text-[#b8862f]" />} action={editing !== 'accountability' ? edit('accountability') : null}>
-          {editing === 'accountability' ? (
-            <ListEditor initial={d.accountability} placeholder="What this department must report or keep" onCancel={() => setEditing('')} onSave={async (v) => { await onSave({ action: 'update', accountability: v }); setEditing(''); }} />
-          ) : d.accountability.length ? (
-            <ul className="space-y-2.5">
-              {d.accountability.map((r, i) => (
-                <li key={i} className="flex gap-3 text-gray-700">
-                  <Check size={18} className="shrink-0 mt-0.5 text-emerald-600" aria-hidden />
-                  <span>{r}</span>
-                </li>
-              ))}
-            </ul>
-          ) : empty('No accountability requirements yet.')}
-          <p className="mt-4 rounded-xl bg-[#f7f6f2] px-3 py-2 text-xs text-gray-500">Reports to: the Pastors and the Apostle.</p>
-        </Card>
-      </div>
-
-      <div className="space-y-5 min-w-0">
-        {/* Dec 10 2026: each department arranges this sidebar itself (Customize). */}
-        <DepartmentSidebar
-          data={data}
-          onSave={onSave}
-          onOpen={(t) => onOpen(t as Tab)}
-          canOpen={canOpen}
-          builtIn={(type, title) => {
-            if (type === 'coming_up') return <ComingUp data={data} onOpen={onOpen} title={title} />;
-            if (type === 'core_values') return (
-              <Card title={title} icon={<Crown size={18} className="text-[#b8862f]" />} action={editing !== 'coreValues' ? edit('coreValues') : null}>
-                {editing === 'coreValues' ? (
-                  <ListEditor initial={d.coreValues} placeholder="e.g. Faithfulness" onCancel={() => setEditing('')} onSave={async (v) => { await onSave({ action: 'update', coreValues: v }); setEditing(''); }} />
-                ) : d.coreValues.length ? (
-                  <div className="flex flex-wrap gap-2">
-                    {d.coreValues.map((v, i) => (
-                      <span key={i} className="rounded-full px-3 py-1.5 text-sm font-bold" style={{ background: `${d.color}14`, color: d.color }}>{v}</span>
-                    ))}
-                  </div>
-                ) : empty('No core values yet.')}
-              </Card>
-            );
-            return (
-              <Card title={title} icon={<Users size={18} className="text-[#b8862f]" />}>
-                {data.leadership.length ? (
-                  <ul className="divide-y divide-gray-50">
-                    {data.leadership.map((l) => (
-                      <li key={l.userId} className="flex items-center gap-3 py-2.5">
-                        <Avatar name={l.name} color={d.color} />
-                        <span className="flex-1 min-w-0">
-                          <span className="block font-bold text-sm text-[#0d1a14] truncate">{l.name}</span>
-                          {l.title ? <span className="block text-xs text-gray-400 truncate">{l.title}</span> : null}
-                        </span>
-                        <span className={`shrink-0 rounded-full px-2.5 py-1 text-[11px] font-bold ${ROLE_STYLE[l.deptRole]}`}>{DEPT_ROLE_LABELS[l.deptRole]}</span>
-                      </li>
-                    ))}
-                  </ul>
-                ) : empty(data.me.isStructureAdmin ? 'No leaders yet. Add a Head in the Members tab.' : 'No leaders assigned yet.')}
-              </Card>
-            );
-          }}
-        />
-
-        {!data.can['finance.view'] && data.amIMember ? (
-          <p className="flex items-start gap-2 rounded-2xl bg-white border border-gray-100 p-4 text-xs text-gray-500">
-            <Lock size={14} className="shrink-0 mt-0.5" aria-hidden /> Money matters (requisitions and budgets) are visible to the Head, Treasurer, Finance and Pastors only.
-          </p>
-        ) : null}
-      </div>
-    </div>
-  );
-}
-
-/** Next approved activity and the latest announcement, on the Overview. */
-function ComingUp({ data, onOpen, title = 'Coming up' }: { data: DepartmentDetail; onOpen: (t: Tab) => void; title?: string }) {
-  const d = data.department;
-  const next = (data.activities || [])
-    .filter((a) => a.status === 'APPROVED' && +new Date(a.endsAt || a.startsAt) >= Date.now())
-    .sort((a, b) => +new Date(a.startsAt) - +new Date(b.startsAt))[0];
-  const pending = (data.activities || []).filter((a) => a.status === 'PENDING' || a.status === 'REJECTED').length;
-  const latest = [...(data.announcements || [])].sort((a, b) => Number(b.pinned) - Number(a.pinned) || +new Date(b.createdAt) - +new Date(a.createdAt))[0];
-  if (!data.activities && !data.announcements) return null;
-  return (
-    <Card title={title} icon={<CalendarDays size={18} className="text-[#b8862f]" />}>
-      {next ? (
-        <button type="button" onClick={() => onOpen('activities')} className="w-full text-left flex gap-3">
-          <DateBlock iso={next.startsAt} color={d.color} />
-          <span className="min-w-0">
-            <span className="block font-black text-[#0d1a14] truncate">{next.title}</span>
-            <ActivityMeta a={next} />
-          </span>
-        </button>
-      ) : <p className="text-sm text-gray-400">No approved activities coming up.</p>}
-      {pending && (data.can['activities.plan'] || data.me.isOversight) ? (
-        <button type="button" onClick={() => onOpen('activities')} className="mt-3 w-full rounded-xl bg-amber-50 px-3 py-2 text-left text-xs font-bold text-amber-800">{pending} waiting for approval or changes →</button>
-      ) : null}
-      {latest ? (
-        <button type="button" onClick={() => onOpen('communication')} className="mt-4 w-full text-left border-t border-gray-50 pt-3">
-          <span className="flex items-center gap-1.5 text-[11px] font-black uppercase tracking-wider text-gray-400"><Megaphone size={12} aria-hidden /> Latest announcement</span>
-          <span className="mt-1 block font-bold text-sm text-[#0d1a14] truncate">{latest.title}</span>
-          {latest.body ? <span className="block text-xs text-gray-500 line-clamp-2">{latest.body}</span> : null}
-        </button>
-      ) : null}
-    </Card>
   );
 }
 
@@ -682,105 +505,6 @@ function Audit({ data }: { data: DepartmentDetail }) {
 }
 
 /** Dec 11 2026: the department's own Ka Link room — members join, Head / Assistant Head start and invite. */
-function KaLinkRoomCard({ data, onSave }: { data: DepartmentDetail; onSave: (b: Record<string, unknown>, done?: string) => Promise<void> }) {
-  const d = data.department;
-  const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState('');
-  const [inviteLink, setInviteLink] = useState('');
-  const [copied, setCopied] = useState(false);
-  const room = data.kaLinkRoom;
-  const leads = Boolean(data.canInviteToKaLink || data.canCreateKaLinkRoom);
-  if (!d.isActive || (!room && !data.canCreateKaLinkRoom)) return null;
-
-  const createRoom = async () => {
-    setBusy(true);
-    setErr('');
-    try {
-      await onSave({ action: 'create_ka_link_room', id: d.id }, 'Ka Link room created');
-    } catch (error) {
-      setErr((error as Error).message);
-    } finally {
-      setBusy(false);
-    }
-  };
-  const createInvite = async (scope: 'room' | 'call') => {
-    setBusy(true);
-    setErr('');
-    setInviteLink('');
-    setCopied(false);
-    try {
-      const result = await departmentsApi.createKaLinkInvite(d.id, scope);
-      setInviteLink(`${CHAT_ORIGIN}/ministry-invite?k=${encodeURIComponent(result.invite)}`);
-    } catch (error) {
-      setErr((error as Error).message);
-    } finally {
-      setBusy(false);
-    }
-  };
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(inviteLink);
-      setCopied(true);
-    } catch {
-      /* the field is selectable */
-    }
-  };
-  const roomUrl = room ? `${CHAT_ORIGIN}/#/community/chat?channel=${encodeURIComponent(room.channelId)}` : '';
-
-  return (
-    <div className="mb-5">
-      <Card title="Ka Link" icon={<Phone size={18} className="text-[#b8862f]" />}>
-        {room ? (
-          <div className="space-y-3">
-            <p className="text-sm text-gray-600">
-              <b className="text-[#0d1a14]">{room.name}</b> is {d.name}’s private Ka Link room. Every member of this department gets in
-              automatically; anyone removed from the department loses access. Other members of the church can’t see or join it.
-            </p>
-            <p className="text-sm text-gray-600">
-              {leads
-                ? 'You can start calls in this room. Members can join as soon as a call is live, and they get a notification when it starts.'
-                : 'The Head or Assistant Head starts calls. You’ll get a notification when a call starts and can join from Ka Link → Ministries.'}
-            </p>
-            <div className="flex flex-wrap gap-2">
-              <a href={roomUrl} target="_blank" rel="noreferrer" className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-[#0f3d2c] px-5 text-sm font-bold text-white">
-                <Phone size={16} /> Open in Ka Link
-              </a>
-              {data.canInviteToKaLink && (
-                <>
-                  <button type="button" disabled={busy} onClick={() => void createInvite('call')} className="min-h-[44px] rounded-xl border border-gray-200 px-4 text-sm font-bold disabled:opacity-40">Invite to live call</button>
-                  <button type="button" disabled={busy} onClick={() => void createInvite('room')} className="min-h-[44px] rounded-xl border border-gray-200 px-4 text-sm font-bold disabled:opacity-40">Invite link to room</button>
-                </>
-              )}
-            </div>
-            {data.canInviteToKaLink && (
-              <p className="text-xs text-gray-500">
-                Invitation links only work for members of {d.name}. A live-call link lasts 15 minutes; a room link lasts 24 hours.
-                {data.me.isStructureAdmin ? ' Links you create as an admin can also let in someone outside the department.' : ' To bring in someone from outside, add them to the department or ask church leadership.'}
-              </p>
-            )}
-            {inviteLink && (
-              <div className="flex flex-col gap-2 sm:flex-row">
-                <input readOnly aria-label="Invitation link" value={inviteLink} onFocus={(e) => e.currentTarget.select()} className="min-h-[44px] w-full rounded-xl border border-gray-200 px-3 text-base" />
-                <button type="button" onClick={() => void copy()} className="min-h-[44px] shrink-0 rounded-xl border border-gray-200 px-4 text-sm font-bold">{copied ? 'Copied' : 'Copy link'}</button>
-              </div>
-            )}
-          </div>
-        ) : (
-          <div className="space-y-3">
-            <p className="text-sm text-gray-600">
-              {d.name} doesn’t have a Ka Link room yet. Create one and every member of the department gets in automatically. Only you, the Assistant Head and church leadership can start calls there.
-            </p>
-            <button type="button" disabled={busy} onClick={() => void createRoom()} className="inline-flex min-h-[44px] items-center gap-2 rounded-xl bg-[#0f3d2c] px-5 text-sm font-bold text-white disabled:opacity-40">
-              {busy ? <Loader2 size={16} className="animate-spin" /> : <Phone size={16} />} Create Ka Link room
-            </button>
-          </div>
-        )}
-        {err && <p role="alert" className="mt-3 text-sm text-red-600">{err}</p>}
-      </Card>
-    </div>
-  );
-}
-
 function SettingsTab({ data, onSave }: { data: DepartmentDetail; onSave: (b: Record<string, unknown>, done?: string) => Promise<void> }) {
   const d = data.department;
   const [name, setName] = useState(d.name);

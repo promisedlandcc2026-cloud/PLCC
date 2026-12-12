@@ -20,7 +20,7 @@ type Save = (b: Record<string, unknown>, done?: string) => Promise<void>;
 
 /** Rights grouped the way people think about them. */
 const GROUPS: { title: string; rights: DeptPermission[] }[] = [
-  { title: 'Department', rights: ['profile.edit', 'communication.post', 'audit.view'] },
+  { title: 'Department', rights: ['profile.edit', 'workspace.customize', 'communication.post', 'audit.view'] },
   { title: 'People & activities', rights: ['members.view', 'members.manage', 'activities.plan', 'attendance.record', 'reports.submit'] },
   { title: 'Money', rights: ['requisitions.create', 'finance.view'] },
 ];
