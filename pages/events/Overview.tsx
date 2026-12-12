@@ -57,6 +57,13 @@ import { weeklyEventDates } from '../../api/_utils/eventApprovalLogic';
 import { formatCurrency } from '../../utils/formatters';
 import { canaanOrigin } from '../../api/_utils/plccOrigins';
 import { churchTimeToIso, isoToChurchTime } from '../../lib/popupAnnouncements';
+import EventAppearanceEditor from '../../components/events/EventAppearanceEditor';
+import {
+  EMPTY_APPEARANCE,
+  appearanceForStorage,
+  cleanAppearance,
+  type EventAppearance,
+} from '../../api/_utils/eventAppearance';
 
 /** Food allergies question: what the leader chose, else meals ask and simple sign-ups don't. */
 function askAllergiesFor(f: { rsvpAskAllergies?: boolean | null; rsvpTemplate?: string | null }): boolean {
@@ -84,7 +91,12 @@ interface ChurchEvent {
   rsvpGiftMin?: number | null;
   rsvpGiftOptions?: number[] | null;
   rsvpAllowPledge?: boolean | null;
+  /** Event Appearance: this event's own Hero Banner / Featured Event Image (null = PLCC defaults). */
+  appearance?: EventAppearance | null;
 }
+
+/** Stable text form of an event's artwork, to tell whether the form changed it. */
+const appearanceKey = (a?: EventAppearance | null) => JSON.stringify(appearanceForStorage(a ?? null));
 
 const typeStyle = (type: string) => {
   const key = (type || '').toLowerCase();
@@ -117,6 +129,7 @@ const emptyForm: Partial<ChurchEvent> = {
   rsvpEnabled: false,
   rsvpTemplate: 'simple',
   rsvpCloseAt: null,
+  appearance: null,
 };
 
 /** In-app HashRouter path (opens signup in Vault). */
@@ -243,6 +256,7 @@ const EventsOverview: React.FC = () => {
   const [signupLinkBanner, setSignupLinkBanner] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const [isUploadingImage, setIsUploadingImage] = useState(false);
+  const [appearanceBusy, setAppearanceBusy] = useState(false);
   const [imagePickerOpen, setImagePickerOpen] = useState(false);
   const [imagePreviewUrl, setImagePreviewUrl] = useState<string | null>(null);
   const [events, setEvents] = useState<Record<number, ChurchEvent[]>>({});
@@ -304,6 +318,7 @@ const EventsOverview: React.FC = () => {
     rsvpGiftMin: ev.rsvp_gift_min != null ? Number(ev.rsvp_gift_min) : null,
     rsvpGiftOptions: Array.isArray(ev.rsvp_gift_options) ? ev.rsvp_gift_options.map(Number) : null,
     rsvpAllowPledge: typeof ev.rsvp_allow_pledge === 'boolean' ? ev.rsvp_allow_pledge : null,
+    appearance: appearanceForStorage(cleanAppearance(ev.appearance)),
   });
 
   const fetchEvents = useCallback(async () => {
@@ -685,6 +700,10 @@ const EventsOverview: React.FC = () => {
         rsvp_template: formData.rsvpEnabled ? formData.rsvpTemplate || 'simple' : null,
         rsvp_close_at: formData.rsvpEnabled && formData.rsvpCloseAt ? formData.rsvpCloseAt : null,
         rsvp_ask_allergies: formData.rsvpEnabled ? askAllergiesFor(formData) : null,
+        // Only sent when the artwork changed, so other edits never touch it.
+        ...(appearanceKey(formData.appearance) !== appearanceKey(editingEvent?.event.appearance)
+          ? { appearance: appearanceForStorage(formData.appearance ?? null) }
+          : {}),
         ...(formData.rsvpEnabled && formData.rsvpTemplate === 'fellowship'
           ? {
               rsvp_payments_enabled: payments.enabled,
@@ -748,6 +767,10 @@ const EventsOverview: React.FC = () => {
           rsvpGiftMin: payments.min,
           rsvpGiftOptions: payments.options,
           rsvpAllowPledge: payments.allowPledge,
+          appearance:
+            data.event && 'appearance' in data.event
+              ? appearanceForStorage(cleanAppearance(data.event.appearance))
+              : appearanceForStorage(formData.appearance ?? null),
         };
 
         setEvents((prev) => {
@@ -1675,7 +1698,7 @@ const EventsOverview: React.FC = () => {
 
       {isModalOpen && (
         <div className="fixed inset-0 z-[120] flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/45 backdrop-blur-sm animate-in fade-in duration-200">
-          <div className="bg-white rounded-t-3xl sm:rounded-3xl w-full max-w-3xl shadow-2xl border border-gray-100 max-h-[92vh] overflow-hidden flex flex-col">
+          <div className="bg-white rounded-t-3xl sm:rounded-3xl w-full max-w-4xl shadow-2xl border border-gray-100 max-h-[92vh] overflow-hidden flex flex-col">
             <div className="sticky top-0 z-10 bg-white/95 backdrop-blur border-b border-gray-50 px-5 sm:px-6 py-4 flex items-center justify-between shrink-0">
               <div>
                 <h3 className="text-xl font-black text-[#0d1a14]">
@@ -1869,6 +1892,25 @@ const EventsOverview: React.FC = () => {
                     className="mt-1.5 w-full px-4 py-3.5 rounded-xl bg-gray-50 border border-transparent focus:bg-white focus:border-burgundy/20 outline-none font-medium text-[#0d1a14] resize-none"
                   />
                 </div>
+
+                <EventAppearanceEditor
+                  value={formData.appearance || EMPTY_APPEARANCE}
+                  onChange={(next) => setFormData((prev) => ({ ...prev, appearance: next }))}
+                  onBusyChange={setAppearanceBusy}
+                  notify={showToast}
+                  previewInfo={{
+                    title: formData.title?.trim() || 'Event title',
+                    dateLabel: new Date(
+                      currentDate.getFullYear(),
+                      currentDate.getMonth(),
+                      editingEvent ? editingEvent.day : selectedDate
+                    ).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' }),
+                    timeLabel: [formData.time, formData.endTime].filter(Boolean).join(' – '),
+                    location: formData.loc || '',
+                    description: formData.description?.trim() || '',
+                    signupOpen: Boolean(formData.rsvpEnabled),
+                  }}
+                />
 
                 <div className="rounded-2xl border border-burgundy/15 bg-burgundy/[0.03] p-4 space-y-3">
                   <label className="flex items-start gap-3 cursor-pointer">
@@ -2114,7 +2156,7 @@ const EventsOverview: React.FC = () => {
                     </button>
                     <button
                       type="button"
-                      disabled={isSaving || isUploadingImage}
+                      disabled={isSaving || isUploadingImage || appearanceBusy}
                       onClick={() => handleSaveEvent()}
                       className="flex-1 py-3.5 bg-burgundy text-gold font-bold text-sm rounded-xl disabled:opacity-50 min-h-[44px]"
                     >

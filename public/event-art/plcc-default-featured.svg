@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 600" width="1200" height="600" preserveAspectRatio="xMidYMid slice">
+  <title>Promised Land Christian Center</title>
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#12231c"/>
+      <stop offset="0.5" stop-color="#2b4a3c"/>
+      <stop offset="0.82" stop-color="#b58d45"/>
+      <stop offset="1" stop-color="#f1d38c"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.5" cy="0.62" r="0.55">
+      <stop offset="0" stop-color="#fff3cf" stop-opacity="0.9"/>
+      <stop offset="0.2" stop-color="#f4cf7a" stop-opacity="0.55"/>
+      <stop offset="1" stop-color="#C9A35A" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="road" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fff4d2"/>
+      <stop offset="1" stop-color="#f6e2a8"/>
+    </linearGradient>
+  </defs>
+  <rect width="1200" height="600" fill="url(#sky)"/>
+  <rect width="1200" height="600" fill="url(#glow)"/>
+  <g stroke="#f6e2a8" stroke-opacity="0.16" stroke-width="4">
+    <line x1="600" y1="372" x2="120" y2="-20"/><line x1="600" y1="372" x2="330" y2="-20"/>
+    <line x1="600" y1="372" x2="600" y2="-20"/><line x1="600" y1="372" x2="870" y2="-20"/>
+    <line x1="600" y1="372" x2="1080" y2="-20"/><line x1="600" y1="372" x2="1240" y2="140"/>
+    <line x1="600" y1="372" x2="-40" y2="140"/>
+  </g>
+  <circle cx="600" cy="372" r="112" fill="#fbe3a0"/>
+  <circle cx="600" cy="372" r="90" fill="#fff4d2"/>
+  <path d="M0 392 C 160 360 300 396 450 378 C 560 366 640 368 760 378 C 920 392 1060 356 1200 372 L1200 600 L0 600 Z" fill="#163024"/>
+  <path d="M0 450 C 220 420 420 470 600 446 C 800 420 1000 466 1200 440 L1200 600 L0 600 Z" fill="#0f241a"/>
+  <path d="M592 382 C 604 392 616 398 606 412 C 588 436 548 452 560 482 C 574 516 680 540 700 600 L500 600 C 470 548 438 520 470 482 C 500 446 560 432 580 412 C 590 402 586 392 592 382 Z" fill="url(#road)"/>
+  <path d="M0 560 C 300 528 640 586 1200 540 L1200 552 C 640 598 300 540 0 574 Z" fill="#C9A35A"/>
+  <text x="600" y="120" text-anchor="middle" font-family="Georgia, 'Times New Roman', serif" font-size="30" letter-spacing="9" fill="#f6e2a8" fill-opacity="0.9">PROMISED LAND CHRISTIAN CENTER</text>
+</svg>

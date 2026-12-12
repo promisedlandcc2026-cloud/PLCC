@@ -93,6 +93,7 @@ import {
     runtimeConfigFromKit,
     type EventRsvpRuntimeConfig,
 } from './eventRsvpConfig.js';
+import { appearanceForStorage, cleanAppearance } from './eventAppearance.js';
 import {
     buildTitheRsvpPayUrl,
     isGiftPaymentMethod,
@@ -1250,6 +1251,36 @@ const handleUsers = async (req: any, res: any) => {
 };
 
 // --- EVENTS ---
+/**
+ * Event Appearance (Dec 12 2026): the event's own Hero Banner / Featured Event Image.
+ * Null (defaults) before supabase/migrations/event_appearance.sql runs or when none is set.
+ */
+async function loadEventArtworkInfo(
+    supabaseAdmin: any,
+    eventId: string | null | undefined
+): Promise<{ appearance: ReturnType<typeof appearanceForStorage>; description: string | null }> {
+    const id = String(eventId || '').trim();
+    const none = { appearance: null, description: null };
+    if (!id) return none;
+    try {
+        const both = await supabaseAdmin.from('events').select('appearance, description').eq('id', id).maybeSingle();
+        if (!both.error) {
+            return {
+                appearance: appearanceForStorage(cleanAppearance(both.data?.appearance)),
+                description: both.data?.description ? String(both.data.description) : null,
+            };
+        }
+        const descOnly = await supabaseAdmin.from('events').select('description').eq('id', id).maybeSingle();
+        return { appearance: null, description: descOnly.data?.description ? String(descOnly.data.description) : null };
+    } catch {
+        return none;
+    }
+}
+
+async function loadEventAppearance(supabaseAdmin: any, eventId: string | null | undefined) {
+    return (await loadEventArtworkInfo(supabaseAdmin, eventId)).appearance;
+}
+
 const handleEvents = async (req: any, res: any) => {
     const { subResource, query, type, id, limit, offset = '0', all } = req.query;
     const supabaseAdmin = getSupabaseAdmin();
@@ -1341,7 +1372,12 @@ const handleEvents = async (req: any, res: any) => {
                         error: 'Signup is not enabled for this event',
                     });
                 }
-                return res.status(200).json(publicRsvpConfigPayload(cfg));
+                const artwork = await loadEventArtworkInfo(supabaseAdmin, row.id);
+                return res.status(200).json({
+                    ...publicRsvpConfigPayload(cfg),
+                    appearance: artwork.appearance,
+                    description: artwork.description,
+                });
             }
 
             const kitCfg = runtimeConfigFromKit(id);
@@ -2277,6 +2313,7 @@ const handleEvents = async (req: any, res: any) => {
                         timeLabel: cfg.timeLabel,
                         template: cfg.template,
                         tshirtsEnabled: cfg.tshirtsEnabled,
+                        appearance: await loadEventAppearance(supabaseAdmin, cfg.eventId || eventId),
                     },
                 });
             } catch (err: any) {
@@ -3375,7 +3412,12 @@ const handleEvents = async (req: any, res: any) => {
         if (buffer.length > 6 * 1024 * 1024) return res.status(400).json({ error: 'Image too large' });
 
         const ext = contentType.includes('png') ? 'png' : contentType.includes('webp') ? 'webp' : 'jpg';
-        const path = `events/${Date.now()}-${Math.random().toString(36).slice(2)}.${ext}`;
+        // Event Appearance artwork goes in its own folder so the media library can list it.
+        const artworkKind = ['hero', 'featured', 'general'].includes(String(req.body?.kind || ''))
+            ? String(req.body.kind)
+            : null;
+        const folder = artworkKind ? 'events/appearance' : 'events';
+        const path = `${folder}/${Date.now()}-${Math.random().toString(36).slice(2)}.${ext}`;
 
         let publicUrl: string | null = null;
         for (const bucket of ['event-images', 'avatars']) {
@@ -3393,7 +3435,63 @@ const handleEvents = async (req: any, res: any) => {
         if (!publicUrl) {
             return res.status(500).json({ error: 'Upload failed. Check storage bucket permissions.' });
         }
-        return res.status(200).json({ ok: true, url: publicUrl });
+        let libraryItem: any = null;
+        if (artworkKind && req.body?.library !== false) {
+            const dim = (v: unknown) => {
+                const n = Math.round(Number(v));
+                return Number.isFinite(n) && n > 0 && n < 100_000 ? n : null;
+            };
+            // Best effort: before event_appearance.sql runs the library table is missing; the upload still works.
+            const { data: item, error: libError } = await supabaseAdmin
+                .from('event_media_library')
+                .insert([{
+                    url: publicUrl,
+                    kind: artworkKind,
+                    width: dim(req.body?.width),
+                    height: dim(req.body?.height),
+                    file_name: String(req.body?.fileName || '').slice(0, 200) || null,
+                    uploaded_by: authUpload.user?.id || null,
+                }])
+                .select()
+                .single();
+            if (libError) console.warn('Event media library insert skipped:', libError.message || libError);
+            else libraryItem = item;
+        }
+        return res.status(200).json({ ok: true, url: publicUrl, item: libraryItem });
+    }
+
+    /** Reusable artwork for Event Appearance (newest first). Same people who may add events. */
+    if (subResource === 'media-library' && req.method === 'GET') {
+        const authLib = await requireAuth(req, res, supabaseAdmin);
+        if (!authLib) return;
+        const approversLib = await loadEventApproverUserIds(supabaseAdmin);
+        if (!canSubmitEvents({ role: authLib.role, userId: authLib.user?.id, configuredApproverIds: approversLib })) {
+            return res.status(403).json({ ok: false, error: 'Not allowed to browse event artwork' });
+        }
+        const { data, error } = await supabaseAdmin
+            .from('event_media_library')
+            .select('id, url, kind, width, height, file_name, created_at')
+            .order('created_at', { ascending: false })
+            .limit(120);
+        if (!error) return res.status(200).json({ ok: true, items: data || [] });
+
+        // Before the migration: list what's already in storage.
+        const items: any[] = [];
+        for (const bucket of ['event-images', 'avatars']) {
+            const { data: files, error: listError } = await supabaseAdmin.storage
+                .from(bucket)
+                .list('events/appearance', { limit: 120, sortBy: { column: 'created_at', order: 'desc' } });
+            if (listError || !files?.length) continue;
+            for (const f of files) {
+                if (!f?.name || f.name.startsWith('.')) continue;
+                const { data: pub } = supabaseAdmin.storage.from(bucket).getPublicUrl(`events/appearance/${f.name}`);
+                if (pub?.publicUrl) {
+                    items.push({ id: `${bucket}/${f.name}`, url: pub.publicUrl, kind: 'general', created_at: f.created_at || null });
+                }
+            }
+            if (items.length) break;
+        }
+        return res.status(200).json({ ok: true, items, needsMigration: true });
     }
 
     const pickEventFields = (body: any) => {
@@ -3417,6 +3515,7 @@ const handleEvents = async (req: any, res: any) => {
             'rsvp_gift_options',
             'rsvp_allow_pledge',
             'rsvp_ask_allergies',
+            'appearance',
         ];
         const out: Record<string, any> = {};
         for (const key of allowed) {
@@ -3451,6 +3550,13 @@ const handleEvents = async (req: any, res: any) => {
         }
         if (out.rsvp_ask_allergies !== undefined) {
             out.rsvp_ask_allergies = out.rsvp_ask_allergies == null ? null : Boolean(out.rsvp_ask_allergies);
+        }
+        if (out.appearance !== undefined) {
+            const cleaned = cleanAppearance(out.appearance, true);
+            if (!cleaned) {
+                throw Object.assign(new Error('Event artwork is not valid. Upload the image again.'), { statusCode: 400 });
+            }
+            out.appearance = appearanceForStorage(cleaned);
         }
         if (out.rsvp_enabled === false) {
             out.rsvp_template = null;
@@ -3523,6 +3629,7 @@ const handleEvents = async (req: any, res: any) => {
             'rsvp_gift_options',
             'rsvp_allow_pledge',
             'rsvp_ask_allergies',
+            'appearance',
         ];
         const core: Record<string, any> = {};
         const extra: Record<string, any> = {};
@@ -3571,7 +3678,10 @@ const handleEvents = async (req: any, res: any) => {
         if (warnings.includes('rsvp_ask_allergies')) {
             bits.push('The food-allergy setting needs a one-time database update (supabase/migrations/event_rsvp_allergies.sql).');
         }
-        const other = warnings.filter((w) => !/^rsvp_(payments_enabled|gift_min|gift_options|allow_pledge|ask_allergies)$/.test(w));
+        if (warnings.includes('appearance')) {
+            bits.push('Event artwork needs a one-time database update (supabase/migrations/event_appearance.sql). Default artwork shows until then.');
+        }
+        const other = warnings.filter((w) => !/^(rsvp_(payments_enabled|gift_min|gift_options|allow_pledge|ask_allergies)|appearance)$/.test(w));
         if (other.length) bits.push(`Saved, but some fields could not be stored (${other.join(', ')}).`);
         if (titheWarning) bits.push(titheWarning);
         return bits.length ? bits.join(' ') : undefined;
@@ -3773,9 +3883,15 @@ const handleEvents = async (req: any, res: any) => {
                     status, submitted_by: viewerId,
                     approved_by: insertPayload.approved_by,
                     approved_at: insertPayload.approved_at,
+                    // Every occurrence shares the event's artwork (Event Appearance).
+                    ...(payload.appearance ? { appearance: payload.appearance } : {}),
                 };
             });
-            const { error } = await supabaseAdmin.from('events').insert(rows);
+            let { error } = await supabaseAdmin.from('events').insert(rows);
+            if (error && payload.appearance && /appearance/i.test(String(error.message || ''))) {
+                // Column missing until event_appearance.sql runs: publish without the artwork.
+                ({ error } = await supabaseAdmin.from('events').insert(rows.map(({ appearance: _a, ...rest }: any) => rest)));
+            }
             if (error?.code === '23505') {
                 return res.status(409).json({ ok: false, error: 'An occurrence already exists. Refresh the calendar before trying again.' });
             }

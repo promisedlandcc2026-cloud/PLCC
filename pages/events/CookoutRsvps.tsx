@@ -35,6 +35,8 @@ import { formatCurrency } from '../../utils/formatters';
 import { formatPhoneForDisplay } from '../../api/_utils/ugPhone.js';
 import { canaanOrigin } from '../../api/_utils/plccOrigins';
 import SendSignupToDepartments, { SEND_TO_ALL_DEPARTMENTS_ROLES } from '../../components/events/SendSignupToDepartments';
+import { ArtworkImg } from '../../components/events/EventArtwork';
+import { appearanceForStorage, cleanAppearance, type EventAppearance } from '../../api/_utils/eventAppearance';
 type StaffRsvpEventOption = {
   id: string;
   name: string;
@@ -252,6 +254,8 @@ const CookoutRsvpsPage: React.FC = () => {
     timeLabel?: string;
     template?: string;
     tshirtsEnabled?: boolean;
+    /** Event Appearance artwork (null = PLCC default artwork). */
+    appearance?: EventAppearance | null;
   } | null>(null);
   const [signupClosedFlag, setSignupClosedFlag] = useState<boolean | null>(null);
   const eventCfg = useMemo(() => {
@@ -338,6 +342,7 @@ const CookoutRsvpsPage: React.FC = () => {
           timeLabel: data.event.timeLabel,
           template: data.event.template,
           tshirtsEnabled: data.event.tshirtsEnabled,
+          appearance: appearanceForStorage(cleanAppearance(data.event.appearance)),
         });
       } else {
         setLiveEvent(null);
@@ -967,9 +972,24 @@ const CookoutRsvpsPage: React.FC = () => {
 
   return (
     <div className="w-full max-w-[1200px] mx-auto pt-4 md:pt-10 pb-24 px-4 md:px-10 animate-in fade-in duration-500">
+      {/* ---------- Event Appearance: this event's banner (PLCC artwork when none is set) ---------- */}
+      <ArtworkImg
+        appearance={liveEvent?.appearance}
+        slot="hero"
+        eager
+        className="w-full h-24 sm:h-32 md:h-40 rounded-2xl mb-5 shadow-sm"
+      />
+
       {/* ---------- Header ---------- */}
       <header className="mb-6">
         <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-5">
+          <div className="min-w-0 flex items-start gap-4">
+          <ArtworkImg
+            appearance={liveEvent?.appearance}
+            slot="featured"
+            alt={eventCfg.name}
+            className="hidden sm:block w-40 md:w-52 shrink-0 aspect-[2/1] rounded-xl ring-1 ring-black/[0.06]"
+          />
           <div className="min-w-0">
             <p className="text-[11px] font-semibold uppercase tracking-[0.22em] text-[#0d1a14]/50 mb-2">Event RSVPs</p>
             <div className="flex flex-wrap items-center gap-2.5">
@@ -990,6 +1010,7 @@ const CookoutRsvpsPage: React.FC = () => {
                 {rsvpClosed ? 'Online signup closed' : 'Online signup open'}
               </span>
             </div>
+          </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-2 lg:justify-end shrink-0">

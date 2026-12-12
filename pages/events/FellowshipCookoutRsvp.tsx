@@ -44,6 +44,8 @@ import {
 import { formatCurrency } from '../../utils/formatters';
 import PhoneInput from '../../components/common/PhoneInput';
 import { PARTY_MAX, cleanParty, type PartyPerson } from '../../lib/rsvpParty';
+import { EventSignupHeader, prettyEventDate } from '../../components/events/EventArtwork';
+import { appearanceForStorage, cleanAppearance, type EventAppearance } from '../../api/_utils/eventAppearance';
 /** Display serif (Fraunces, loaded in index.html) — matches Firstfruits's amounts. */
 const SERIF: React.CSSProperties = { fontFamily: "'Fraunces', Georgia, serif" };
 
@@ -71,6 +73,9 @@ type PublicRsvpConfig = {
   fundName: string | null;
   /** Ask the Food allergies question (set per event in Events → Edit). */
   askAllergies?: boolean;
+  /** Event Appearance artwork (null = PLCC default artwork). */
+  appearance?: EventAppearance | null;
+  description?: string | null;
 };
 
 const FOOD_ALLERGY_CONSENT_TEXT = `FOOD ALLERGY & MEAL SAFETY NOTICE
@@ -325,6 +330,8 @@ const FellowshipCookoutRsvp: React.FC = () => {
           allowPledge: data.allowPledge !== false,
           fundName: typeof data.fundName === 'string' ? data.fundName : null,
           askAllergies: data.askAllergies !== false,
+          appearance: appearanceForStorage(cleanAppearance(data.appearance)),
+          description: typeof data.description === 'string' ? data.description : null,
         });
         setSignupsClosed(Boolean(data.closed));
         setConfigLoading(false);
@@ -618,6 +625,24 @@ const FellowshipCookoutRsvp: React.FC = () => {
 
   return (
     <div className="min-h-screen bg-[#F7F5F2] text-[#0d1a14] font-sans selection:bg-gold/30">
+      {/* Event Appearance: this event's own artwork, or PLCC's when none is set. */}
+      <EventSignupHeader
+        appearance={eventCfg.appearance}
+        name={eventCfg.name}
+        dateLabel={prettyEventDate(eventCfg.date)}
+        timeLabel={eventCfg.timeLabel}
+        location={eventCfg.location}
+        description={eventCfg.description || ''}
+        signupOpen={!signupsClosed}
+        note={signupsClosed
+                ? `Online RSVPs are closed. See event details below — ${eventCfg.name} is still ${eventCfg.date}, ${eventCfg.timeLabel}.`
+                : !askAllergies
+                  ? 'Sign up so we know how many people to plan for.'
+                  : eventCfg.eventId === THANKSGIVING_2026_EVENT_ID
+                  ? 'Sign up so we know how many people to plan for and also care for any allergies.'
+                  : 'Sign up so we know how many plates to prepare and how to care for children and allergies.'}
+        onRegister={() => document.getElementById('rsvp-form')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+      />
       <div className="relative overflow-hidden">
         <div
           className="absolute inset-0 opacity-[0.07] pointer-events-none"
@@ -626,36 +651,10 @@ const FellowshipCookoutRsvp: React.FC = () => {
               'radial-gradient(circle at 20% 20%, #1d372c 0%, transparent 45%), radial-gradient(circle at 80% 0%, #C9A35A 0%, transparent 40%)',
           }}
         />
-        <div className="relative w-full max-w-xl sm:max-w-2xl lg:max-w-3xl xl:max-w-4xl mx-auto px-4 sm:px-6 pt-10 pb-16 sm:pt-14 sm:pb-24">
-          <header className="text-center mb-8 sm:mb-10">
-            <div className="flex items-center justify-center mb-6">
-              <img
-                src="/images/awc-logo.png"
-                alt="Promised Land Christian Center"
-                className="w-16 h-16 sm:w-[4.5rem] sm:h-[4.5rem] rounded-full object-contain bg-white shadow-sm ring-1 ring-[#1d372c]/10"
-              />
-            </div>
-            <p className="text-xs font-bold uppercase tracking-[0.22em] text-[#1d372c]/80 mb-2">
-              Promised Land Christian Center
-            </p>
-            <h1 className="text-3xl sm:text-4xl font-black tracking-tight leading-tight mb-3">
-              {eventCfg.name}
-            </h1>
-            <p className="text-base sm:text-lg text-gray-600 font-medium leading-relaxed max-w-2xl mx-auto">
-              {eventCfg.date} · {eventCfg.timeLabel}
-            </p>
-            <p className="text-sm text-gray-500 mt-2 max-w-2xl mx-auto leading-relaxed">
-              {signupsClosed
-                ? `Online RSVPs are closed. See event details below — ${eventCfg.name} is still ${eventCfg.date}, ${eventCfg.timeLabel}.`
-                : !askAllergies
-                  ? 'Sign up so we know how many people to plan for.'
-                  : eventCfg.eventId === THANKSGIVING_2026_EVENT_ID
-                  ? 'Sign up so we know how many people to plan for and also care for any allergies.'
-                  : 'Sign up so we know how many plates to prepare and how to care for children and allergies.'}
-            </p>
-          </header>
+        <div className="relative w-full max-w-xl sm:max-w-2xl lg:max-w-3xl xl:max-w-4xl mx-auto px-4 sm:px-6 pt-6 pb-16 sm:pt-8 sm:pb-24">
 
-          <div className="bg-white rounded-[1.75rem] sm:rounded-[2rem] border border-[#0d1a14]/8 shadow-[0_24px_60px_rgba(13, 26, 20,0.08)] overflow-hidden">
+
+          <div id="rsvp-form" className="scroll-mt-4 bg-white rounded-[1.75rem] sm:rounded-[2rem] border border-[#0d1a14]/8 shadow-[0_24px_60px_rgba(13, 26, 20,0.08)] overflow-hidden">
             {returnRegistrationId ? (
               <RsvpStatusPanel registrationId={returnRegistrationId} />
             ) : redirectingToTithe ? (

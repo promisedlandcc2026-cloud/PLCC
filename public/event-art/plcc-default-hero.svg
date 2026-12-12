@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2400 400" width="2400" height="400" preserveAspectRatio="xMidYMid slice">
+  <title>Promised Land Christian Center</title>
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="1" y2="0.6">
+      <stop offset="0" stop-color="#0d1a14"/>
+      <stop offset="0.45" stop-color="#1d372c"/>
+      <stop offset="0.78" stop-color="#7a6331"/>
+      <stop offset="1" stop-color="#e3b862"/>
+    </linearGradient>
+    <radialGradient id="sun" cx="0.82" cy="0.78" r="0.5">
+      <stop offset="0" stop-color="#fff3cf" stop-opacity="0.95"/>
+      <stop offset="0.12" stop-color="#f4cf7a" stop-opacity="0.85"/>
+      <stop offset="0.45" stop-color="#C9A35A" stop-opacity="0.25"/>
+      <stop offset="1" stop-color="#C9A35A" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="gold" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#8a6a2a"/>
+      <stop offset="0.35" stop-color="#f1d38c"/>
+      <stop offset="0.7" stop-color="#C9A35A"/>
+      <stop offset="1" stop-color="#f6e2a8"/>
+    </linearGradient>
+  </defs>
+  <rect width="2400" height="400" fill="url(#sky)"/>
+  <rect width="2400" height="400" fill="url(#sun)"/>
+  <g stroke="#f6e2a8" stroke-opacity="0.13" stroke-width="3">
+    <line x1="1970" y1="312" x2="1500" y2="-40"/><line x1="1970" y1="312" x2="1700" y2="-40"/>
+    <line x1="1970" y1="312" x2="1900" y2="-40"/><line x1="1970" y1="312" x2="2100" y2="-40"/>
+    <line x1="1970" y1="312" x2="2300" y2="-40"/><line x1="1970" y1="312" x2="2460" y2="60"/>
+    <line x1="1970" y1="312" x2="1320" y2="60"/>
+  </g>
+  <circle cx="1970" cy="312" r="74" fill="#fbe3a0"/>
+  <circle cx="1970" cy="312" r="58" fill="#fff4d2"/>
+  <path d="M0 300 C 260 250 460 290 700 270 C 980 246 1180 300 1460 276 C 1700 256 1880 280 2100 262 C 2240 252 2330 262 2400 258 L2400 400 L0 400 Z" fill="#163024" opacity="0.92"/>
+  <path d="M0 336 C 300 300 640 352 980 322 C 1260 298 1560 342 1860 318 C 2080 300 2260 316 2400 306 L2400 400 L0 400 Z" fill="#0f241a"/>
+  <path d="M0 352 C 420 300 900 392 1400 360 C 1820 334 2140 300 2400 330 L2400 346 C 2140 318 1820 352 1400 378 C 900 410 420 318 0 372 Z" fill="url(#gold)"/>
+  <path d="M0 372 C 420 318 900 410 1400 378 C 1820 352 2140 318 2400 346 L2400 400 L0 400 Z" fill="#1d372c"/>
+</svg>
