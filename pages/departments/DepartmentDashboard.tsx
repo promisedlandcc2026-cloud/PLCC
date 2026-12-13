@@ -274,7 +274,7 @@ export default function DepartmentDashboard() {
         {tab === 'settings' ? <SettingsTab key={id} data={data} onSave={save} /> : null}
         {tab === 'attendance' ? <Attendance data={data} onSave={save} /> : null}
         {tab === 'reports' ? <Reports data={data} onSave={save} onReload={load} /> : null}
-        {tab === 'requisitions' ? <Requisitions data={data} onSave={save} /> : null}
+        {tab === 'requisitions' ? <Requisitions data={data} onSave={save} onReload={load} /> : null}
       </div>
       </DeptNavContext.Provider>
 

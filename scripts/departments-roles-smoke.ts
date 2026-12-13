@@ -62,7 +62,9 @@ const base = { admin: {} as any, me: 'u1', id: '00000000-0000-0000-0000-00000000
   const p3 = readFileSync(new URL('../api/_utils/departments/phase3.ts', import.meta.url), 'utf8');
   assert.match(p3, /action === 'req_receipt' \|\| action === 'req_receipt_remove'/);
   assert.match(p3, /createSignedUrls\(/);
-  assert.match(p3, /req\.status !== 'APPROVED' && req\.status !== 'PAID'/);
+  // Dec 13 2026: receipts allowed from the moment it is raised (up to 5), never on cancelled ones.
+  assert.match(p3, /req\.status === 'CANCELLED'/);
+  assert.match(p3, /REQ_MAX_RECEIPTS = 5/);
   const sql = readFileSync(new URL('../supabase/migrations/plcc_departments_roles_receipts.sql', import.meta.url), 'utf8');
   assert.match(sql, /'department-receipts', 'department-receipts', false/, 'receipt bucket is private');
   console.log('departments roles smoke: ok');

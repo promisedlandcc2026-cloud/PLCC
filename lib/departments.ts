@@ -36,7 +36,7 @@ export type DepartmentMember = { userId: string; name: string; deptRole: DeptRol
 /** Dec 4 2026: a role a department adds itself, with its own rights (rights shown to admins). */
 export type CustomRoleInfo = { id: string; label: string; permissions?: DeptPermission[] };
 export type RolesSetup = { ready: boolean; matrix: Record<DeptRole, DeptPermission[]>; churchMatrix: Record<DeptRole, DeptPermission[]>; overrides: { dept_role: string; permission: string; allowed: boolean }[] };
-export type ReqReceipt = { name: string; uploadedByName: string | null; uploadedAt: string; url: string | null };
+export type ReqReceipt = { id?: string; name: string; mime?: string; uploadedByName: string | null; uploadedAt: string | null; url: string | null };
 export type AuditEntry = { id: number; actor: string; action: string; details: Record<string, any>; at: string };
 
 export type ActivityStatus = 'PENDING' | 'APPROVED' | 'REJECTED' | 'CANCELLED' | 'COMPLETED';
@@ -81,6 +81,8 @@ export type Requisition = {
   financeBy: string | null; financeByName: string | null; financeAt: string | null; financeNote: string | null; pastorByName: string | null; pastorAt: string | null;
   rejectedByName: string | null; rejectedStage: string | null; rejectNote: string | null; paidByName: string | null; paidAt: string | null; paidReference: string | null; createdAt: string;
   receipt?: ReqReceipt | null;
+  /** Dec 13 2026: receipts / quotes, up to 5, from the moment it is raised. */
+  receipts?: ReqReceipt[];
   department?: { id: string; name: string; color: string; icon: string };
 };
 export type Performance = {

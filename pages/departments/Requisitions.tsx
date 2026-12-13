@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Banknote, CalendarDays, Check, CircleDollarSign, FileText, Loader2, Lock, Paperclip, Plus, RotateCcw, Trash2, X, XCircle } from 'lucide-react';
-import { fmtUgx, kampalaParts, type DepartmentDetail, type ReqStatus, type Requisition } from '../../lib/departments';
+import { departmentsApi, fmtUgx, kampalaParts, type DepartmentDetail, type ReqReceipt, type ReqStatus, type Requisition } from '../../lib/departments';
 import { Notice } from './Activities';
 import { EmptyState, NoteCard, PrimaryAction, RelatedLink, SectionHeading, StatTile, StepsCard, TabLayout, useDeptNav, useFocusTarget } from './TabKit';
 
@@ -46,7 +46,7 @@ export function ReqTracker({ r }: { r: Requisition }) {
   );
 }
 
-export default function Requisitions({ data, onSave }: { data: DepartmentDetail; onSave: Save }) {
+export default function Requisitions({ data, onSave, onReload }: { data: DepartmentDetail; onSave: Save; onReload?: () => Promise<void> }) {
   const { can, department: d } = data;
   const [form, setForm] = useState<{ open: boolean; edit?: Requisition; activityId?: string }>({ open: false });
   // Dec 4: "Request money" tapped on an activity opens the form filled in for that activity.
@@ -119,7 +119,7 @@ export default function Requisitions({ data, onSave }: { data: DepartmentDetail;
           action={newButton}
         />
       )}
-      {form.open ? <ReqForm color={d.color} data={data} edit={form.edit} presetActivityId={form.activityId} onClose={() => setForm({ open: false })} onSave={onSave} /> : null}
+      {form.open ? <ReqForm color={d.color} data={data} edit={form.edit} presetActivityId={form.activityId} onClose={() => setForm({ open: false })} onSave={onSave} onReload={onReload} /> : null}
     </TabLayout>
   );
 }
@@ -182,7 +182,7 @@ export function ReqCard({ r, data, onSave, onEdit, departmentId, actor }: {
       {r.financeNote ? <p className="mt-3 rounded-xl bg-[#f7f6f2] px-3 py-2 text-xs text-gray-600"><b>Finance:</b> {r.financeNote}</p> : null}
       {r.status === 'REJECTED' && r.rejectNote ? <p className="mt-3 rounded-xl bg-red-50 px-3 py-2 text-sm text-red-800"><b>{r.rejectedByName}:</b> {r.rejectNote}</p> : null}
       {r.status === 'PAID' ? <p className="mt-3 rounded-xl bg-emerald-50 px-3 py-2 text-xs text-emerald-800">Paid by {r.paidByName} · ref <b>{r.paidReference}</b></p> : null}
-      <ReceiptRow r={r} color={color} mayAttach={Boolean(data && (r.createdBy === data.me_id || data.me.isFinanceOfficer || data.me.isOversight || data.me.isFullRights || data.can['finance.view']))} run={run} busy={busy} />
+      <ReceiptsRow r={r} color={color} mayAttach={Boolean(data && (r.createdBy === data.me_id || data.me.isFinanceOfficer || data.me.isOversight || data.me.isFullRights || data.can['finance.view']))} run={run} busy={busy} />
       {err ? <p className="mt-3 text-sm text-red-600">{err}</p> : null}
 
       {mode ? (
@@ -251,63 +251,82 @@ export async function readReceipt(file: File): Promise<{ mime: string; fileName:
   }
 }
 
-/** Dec 4 2026: the receipt for a requisition — view it, or add / replace / remove it. */
-function ReceiptRow({ r, color, mayAttach, run, busy }: { r: Requisition; color: string; mayAttach: boolean; run: (body: Record<string, unknown>, done: string) => Promise<void>; busy: boolean }) {
+export const REQ_MAX_RECEIPTS = 5;
+type Picked = { key: string; mime: string; fileName: string; dataBase64: string };
+
+const receiptSub = (x: ReqReceipt) =>
+  `Added by ${x.uploadedByName || 'someone'}${x.uploadedAt ? ` · ${new Date(x.uploadedAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}` : ''}`;
+
+/** One receipt line — View, and remove when allowed. */
+function ReceiptLine({ name, sub, url, color, onRemove, busy }: { name: string; sub: string; url?: string | null; color: string; onRemove?: () => void; busy?: boolean }) {
+  return (
+    <li className="flex items-center gap-2 rounded-xl bg-white px-2 py-1.5">
+      <span className="h-8 w-8 shrink-0 rounded-lg flex items-center justify-center" style={{ background: `${color}14`, color }} aria-hidden><FileText size={15} /></span>
+      <span className="min-w-0 flex-1">
+        <span className="block text-sm font-bold text-[#0d1a14] truncate">{name}</span>
+        <span className="block text-[11px] text-gray-500 truncate">{sub}</span>
+      </span>
+      {url ? <a href={url} target="_blank" rel="noopener noreferrer" className="min-h-[36px] px-3 rounded-lg text-xs font-bold flex items-center hover:bg-gray-50" style={{ color }}>View</a> : null}
+      {onRemove ? <button type="button" disabled={busy} onClick={onRemove} className="h-9 w-9 shrink-0 rounded-lg text-gray-400 hover:bg-gray-50 hover:text-red-600 flex items-center justify-center disabled:opacity-40" aria-label={`Remove ${name}`}><Trash2 size={15} /></button> : null}
+    </li>
+  );
+}
+
+/** Dec 13 2026: receipts / quotes on a requisition — up to 5, from the moment it is raised. */
+function ReceiptsRow({ r, color, mayAttach, run, busy }: { r: Requisition; color: string; mayAttach: boolean; run: (body: Record<string, unknown>, done: string) => Promise<void>; busy: boolean }) {
   const input = useRef<HTMLInputElement | null>(null);
-  const [reading, setReading] = useState(false);
+  const [working, setWorking] = useState(false);
   const [localErr, setLocalErr] = useState('');
-  const canAdd = mayAttach && (r.status === 'APPROVED' || r.status === 'PAID');
-  if (!r.receipt && !canAdd) return null;
+  const files = r.receipts || (r.receipt ? [r.receipt] : []);
+  const manage = mayAttach && r.status !== 'CANCELLED';
+  const room = REQ_MAX_RECEIPTS - files.length;
+  if (!files.length && !manage) return null;
 
   const pick = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
+    const list = Array.from(e.target.files || []).slice(0, Math.max(0, room));
     e.target.value = '';
-    if (!file) return;
+    if (!list.length) return;
+    setWorking(true);
     setLocalErr('');
-    setReading(true);
     try {
-      const payload = await readReceipt(file);
-      await run({ action: 'req_receipt', ...payload }, r.receipt ? 'Receipt replaced' : 'Receipt added');
-    } catch (err) {
-      setLocalErr((err as Error).message);
+      for (let i = 0; i < list.length; i += 1) {
+        const payload = await readReceipt(list[i]);
+        await run({ action: 'req_receipt', ...payload }, list.length > 1 ? `${i + 1} of ${list.length} receipts added` : 'Receipt added');
+      }
+    } catch (x) {
+      setLocalErr((x as Error).message);
     } finally {
-      setReading(false);
+      setWorking(false);
     }
   };
-  const working = busy || reading;
+  const remove = (x: ReqReceipt) => {
+    if (!window.confirm(`Remove ${x.name}?`)) return;
+    void run({ action: 'req_receipt_remove', ...(x.id ? { attachmentId: x.id } : {}) }, 'Receipt removed');
+  };
 
   return (
-    <div className="mt-3 rounded-xl border border-dashed px-3 py-2.5" style={{ borderColor: `${color}40`, background: `${color}08` }}>
-      <input ref={input} type="file" accept="image/*,application/pdf" className="hidden" onChange={(e) => void pick(e)} />
-      {r.receipt ? (
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="h-8 w-8 shrink-0 rounded-lg bg-white flex items-center justify-center" style={{ color }} aria-hidden><FileText size={16} /></span>
-          <span className="min-w-0 flex-1">
-            <span className="block text-sm font-bold text-[#0d1a14] truncate">{r.receipt.name}</span>
-            <span className="block text-[11px] text-gray-500">Receipt · added by {r.receipt.uploadedByName || 'someone'} · {new Date(r.receipt.uploadedAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}</span>
-          </span>
-          {r.receipt.url ? (
-            <a href={r.receipt.url} target="_blank" rel="noopener noreferrer" className="min-h-[36px] px-3 rounded-lg bg-white text-xs font-bold flex items-center" style={{ color }}>View</a>
-          ) : null}
-          {canAdd ? (
-            <>
-              <button type="button" disabled={working} onClick={() => input.current?.click()} className="min-h-[36px] px-3 rounded-lg text-xs font-bold text-gray-600 hover:bg-white disabled:opacity-40">Replace</button>
-              <button type="button" disabled={working} onClick={() => { if (window.confirm('Remove this receipt?')) void run({ action: 'req_receipt_remove' }, 'Receipt removed'); }} className="h-9 w-9 rounded-lg text-gray-400 hover:bg-white hover:text-red-600 flex items-center justify-center disabled:opacity-40" aria-label="Remove receipt"><Trash2 size={15} /></button>
-            </>
-          ) : null}
-        </div>
-      ) : (
-        <button type="button" disabled={working} onClick={() => input.current?.click()} className="w-full min-h-[40px] flex items-center justify-center gap-2 text-sm font-bold disabled:opacity-50" style={{ color }}>
-          {working ? <Loader2 size={16} className="animate-spin" aria-hidden /> : <Paperclip size={16} aria-hidden />}
-          {working ? 'Uploading receipt…' : 'Add receipt (photo or PDF)'}
-        </button>
-      )}
+    <div className="mt-3 rounded-2xl border border-dashed p-3" style={{ borderColor: `${color}40`, background: `${color}08` }}>
+      <p className="mb-2 flex items-center gap-1.5 text-[11px] font-black uppercase tracking-wider text-gray-500"><Paperclip size={13} aria-hidden /> Receipts {files.length ? `(${files.length})` : ''}</p>
+      {files.length ? (
+        <ul className="space-y-1.5">
+          {files.map((x, i) => <ReceiptLine key={x.id || i} name={x.name} sub={receiptSub(x)} url={x.url} color={color} busy={busy || working} onRemove={manage ? () => remove(x) : undefined} />)}
+        </ul>
+      ) : null}
+      {manage && room > 0 ? (
+        <>
+          <input ref={input} type="file" multiple accept="image/*,application/pdf" className="hidden" onChange={(e) => void pick(e)} />
+          <button type="button" disabled={busy || working} onClick={() => input.current?.click()} className="mt-1 w-full min-h-[40px] flex items-center justify-center gap-2 text-sm font-bold disabled:opacity-50" style={{ color }}>
+            {working ? <Loader2 size={16} className="animate-spin" aria-hidden /> : <Paperclip size={16} aria-hidden />}
+            {working ? 'Uploading receipt…' : files.length ? 'Add another receipt' : 'Add receipt (photo or PDF)'}
+          </button>
+        </>
+      ) : null}
       {localErr ? <p className="mt-2 text-xs text-red-600">{localErr}</p> : null}
     </div>
   );
 }
 
-function ReqForm({ color, data, edit, presetActivityId, onClose, onSave }: { color: string; data: DepartmentDetail; edit?: Requisition; presetActivityId?: string; onClose: () => void; onSave: Save }) {
+function ReqForm({ color, data, edit, presetActivityId, onClose, onSave, onReload }: { color: string; data: DepartmentDetail; edit?: Requisition; presetActivityId?: string; onClose: () => void; onSave: Save; onReload?: () => Promise<void> }) {
   const preset = !edit && presetActivityId ? (data.activities || []).find((a) => a.id === presetActivityId) : undefined;
   const [title, setTitle] = useState(edit?.title || (preset ? preset.title : ''));
   const [amount, setAmount] = useState(edit ? edit.amountUgx.toLocaleString('en-US') : preset?.budgetUgx ? preset.budgetUgx.toLocaleString('en-US') : '');
@@ -316,6 +335,29 @@ function ReqForm({ color, data, edit, presetActivityId, onClose, onSave }: { col
   const [activityId, setActivityId] = useState(edit?.activityId || preset?.id || '');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
+  const [status, setStatus] = useState('');
+  // Dec 13 2026: receipts / quotes picked here upload right after the requisition is saved.
+  const [picked, setPicked] = useState<Picked[]>([]);
+  const [reading, setReading] = useState(false);
+  const fileInput = useRef<HTMLInputElement | null>(null);
+  const already = edit ? (edit.receipts || (edit.receipt ? [edit.receipt] : [])).length : 0;
+  const room = REQ_MAX_RECEIPTS - already - picked.length;
+  const pickFiles = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const list = Array.from(e.target.files || []).slice(0, Math.max(0, room));
+    e.target.value = '';
+    if (!list.length) return;
+    setReading(true);
+    setErr('');
+    try {
+      const out: Picked[] = [];
+      for (const f of list) out.push({ key: `${Date.now()}-${Math.random()}`, ...(await readReceipt(f)) });
+      setPicked((p) => [...p, ...out]);
+    } catch (x) {
+      setErr((x as Error).message);
+    } finally {
+      setReading(false);
+    }
+  };
   const firstActs = (data.activities || []).filter((a) => a.status === 'APPROVED' || a.status === 'PENDING').slice(0, 15);
   // The activity this request was started from is always in the list.
   const acts = preset && !firstActs.some((a) => a.id === preset.id) ? [preset, ...firstActs] : firstActs;
@@ -326,11 +368,39 @@ function ReqForm({ color, data, edit, presetActivityId, onClose, onSave }: { col
     e.preventDefault();
     setBusy(true);
     setErr('');
+    const body = { action: edit ? 'req_resubmit' : 'req_create', requisitionId: edit?.id, title, amountUgx: amount, purpose, neededBy: neededBy || null, activityId: activityId || null };
     try {
-      await onSave({ action: edit ? 'req_resubmit' : 'req_create', requisitionId: edit?.id, title, amountUgx: amount, purpose, neededBy: neededBy || null, activityId: activityId || null }, edit ? 'Resubmitted' : 'Requisition raised');
+      if (!picked.length) {
+        await onSave(body, edit ? 'Resubmitted' : 'Requisition raised');
+        onClose();
+        return;
+      }
+      // Save the requisition first (to get its id), then upload each receipt to it.
+      setStatus('Saving requisition…');
+      const res = await departmentsApi.post({ id: data.department.id, ...body });
+      const requisitionId = res.id || edit?.id;
+      let failed = 0;
+      for (let i = 0; i < picked.length; i += 1) {
+        setStatus(`Uploading receipt ${i + 1} of ${picked.length}…`);
+        try {
+          const { key: _k, ...payload } = picked[i];
+          await departmentsApi.post({ id: data.department.id, action: 'req_receipt', requisitionId, ...payload });
+        } catch {
+          failed += 1;
+        }
+      }
+      if (onReload) await onReload();
+      if (failed) {
+        setErr(`Requisition saved, but ${failed} receipt${failed === 1 ? '' : 's'} could not be uploaded. Open it and add ${failed === 1 ? 'it' : 'them'} again.`);
+        setPicked([]);
+        setStatus('');
+        setBusy(false);
+        return;
+      }
       onClose();
     } catch (e2) {
       setErr((e2 as Error).message);
+      setStatus('');
       setBusy(false);
     }
   };
@@ -365,8 +435,24 @@ function ReqForm({ color, data, edit, presetActivityId, onClose, onSave }: { col
             </label>
           ) : null}
         </div>
+        <div className="mt-4 rounded-2xl border border-dashed p-3" style={{ borderColor: `${color}40`, background: `${color}08` }}>
+          <p className="text-sm font-bold text-gray-700">Receipts & quotes <span className="font-normal text-gray-400">(optional)</span></p>
+          <p className="text-xs text-gray-500">Photos or PDFs — a quote, invoice or receipt. Up to {REQ_MAX_RECEIPTS}, 3 MB each.</p>
+          {picked.length ? (
+            <ul className="mt-2 space-y-1.5">
+              {picked.map((p) => <ReceiptLine key={p.key} name={p.fileName} sub="Will upload when you send" color={color} busy={busy} onRemove={() => setPicked((x) => x.filter((y) => y.key !== p.key))} />)}
+            </ul>
+          ) : null}
+          <input ref={fileInput} type="file" multiple accept="image/*,application/pdf" className="hidden" onChange={(e) => void pickFiles(e)} />
+          {room > 0 ? (
+            <button type="button" disabled={busy || reading} onClick={() => fileInput.current?.click()} className="mt-2 w-full min-h-[44px] flex items-center justify-center gap-2 rounded-xl bg-white text-sm font-bold disabled:opacity-50" style={{ color }}>
+              {reading ? <Loader2 size={16} className="animate-spin" aria-hidden /> : <Paperclip size={16} aria-hidden />}
+              {reading ? 'Preparing…' : picked.length ? 'Add another receipt' : 'Add receipt (photo or PDF)'}
+            </button>
+          ) : <p className="mt-2 text-center text-xs text-gray-400">That is the most a requisition can have.</p>}
+        </div>
         {err ? <p className="mt-3 text-sm text-red-600">{err}</p> : null}
-        <button type="submit" disabled={busy} className="mt-5 w-full min-h-[48px] rounded-xl text-white font-bold disabled:opacity-50" style={{ background: color }}>{busy ? 'Sending…' : edit ? 'Resubmit' : 'Send for approval'}</button>
+        <button type="submit" disabled={busy || reading} className="mt-5 w-full min-h-[48px] rounded-xl text-white font-bold disabled:opacity-50" style={{ background: color }}>{busy ? status || 'Sending…' : edit ? 'Resubmit' : 'Send for approval'}</button>
         <p className="mt-2 text-center text-xs text-gray-400">{data.myRole === 'HEAD' ? 'Goes to Finance, then a Pastor.' : 'Goes to the Head, then Finance, then a Pastor.'}</p>
       </form>
     </div>
