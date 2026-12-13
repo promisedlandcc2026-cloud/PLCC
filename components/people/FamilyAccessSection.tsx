@@ -5,7 +5,7 @@
  */
 import React, { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { AlertTriangle, Check, ChevronDown, ChevronRight, Home, Link2, Loader2, Shield, Users } from 'lucide-react';
+import { AlertTriangle, Baby, Check, ChevronDown, ChevronRight, Home, Link2, Loader2, Shield, Users } from 'lucide-react';
 import { FamilyHuddleCard } from '../family/FamilyHuddleCard';
 import { FamilyVoiceHuddle } from '../family/FamilyVoiceHuddle';
 import { getAuthHeaders } from '../../lib/api';
@@ -106,6 +106,11 @@ function StepBadge({ done }: { done: boolean }) {
   );
 }
 
+function parentSurname(displayName: string): string {
+  const parts = String(displayName || '').trim().split(/\s+/).filter(Boolean);
+  return parts.length > 1 ? parts[parts.length - 1] : '';
+}
+
 export default function FamilyAccessSection({ memberId }: Props) {
   const [panel, setPanel] = useState<PanelState>({ kind: 'loading' });
   const [busy, setBusy] = useState<string | null>(null);
@@ -131,6 +136,11 @@ export default function FamilyAccessSection({ memberId }: Props) {
   const [childHits, setChildHits] = useState<MemberHit[]>([]);
   const [selectedChild, setSelectedChild] = useState<MemberHit | null>(null);
   const [childRel, setChildRel] = useState<'child' | 'dependent'>('child');
+
+  const [newChildFirst, setNewChildFirst] = useState('');
+  const [newChildLast, setNewChildLast] = useState('');
+  const [newChildBirthday, setNewChildBirthday] = useState('');
+  const [newChildRel, setNewChildRel] = useState<'child' | 'dependent'>('child');
 
   const [suggests, setSuggests] = useState<DirectorySuggest[]>([]);
   const [suggestLoaded, setSuggestLoaded] = useState(false);
@@ -177,6 +187,7 @@ export default function FamilyAccessSection({ memberId }: Props) {
       setPanel({ kind: 'ready', family: dto });
       setViewerCanHuddle(Boolean(data.viewerCanHuddle));
       setNewHhName((prev) => (prev.trim() ? prev : suggestedHouseholdName(dto.member.displayName)));
+      setNewChildLast((prev) => (prev.trim() ? prev : parentSurname(dto.member.displayName)));
     } catch {
       setViewerCanHuddle(false);
       setPanel({ kind: 'error', message: 'Could not load Family & Access.' });
@@ -460,6 +471,56 @@ export default function FamilyAccessSection({ memberId }: Props) {
     return ok;
   };
 
+  const createNewChild = async () => {
+    const first = newChildFirst.trim();
+    if (!first) {
+      setMsg("Enter the child's first name.");
+      return;
+    }
+    const fullName = `${first} ${newChildLast.trim()}`.trim();
+    if (!confirm(`Add ${fullName} as a ${newChildRel} on this family?`)) return;
+    setBusy('create-child');
+    setMsg(null);
+    try {
+      const headers = await getAuthHeaders(
+        { 'Content-Type': 'application/json' },
+        localStorage.getItem('awc_user_id')
+      );
+      const res = await fetch(API, {
+        method: 'PATCH',
+        headers,
+        body: JSON.stringify({
+          action: 'create-child',
+          memberId,
+          firstName: first,
+          lastName: newChildLast.trim(),
+          birthday: newChildBirthday || undefined,
+          relationshipType: newChildRel,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setMsg(familyAdminErrorMessage(data, 'Could not add the child.'));
+        return;
+      }
+      const dto = normalizeFamilyAdminDto(data.family);
+      if (dto) setPanel({ kind: 'ready', family: dto });
+      else await load();
+      const notes = [`${fullName} added to the family.`];
+      if (data.createdHousehold) notes.push('A household was created for this parent.');
+      if (data.cardEnabled) notes.push("The parent's account can now see the child card and check them in/out.");
+      setMsg(notes.join(' '));
+      setNewChildFirst('');
+      setNewChildBirthday('');
+      setNewChildRel('child');
+      setSuggestLoaded(false);
+    } catch {
+      setMsg('Could not add the child.');
+    } finally {
+      setBusy(null);
+    }
+  };
+
   if (panel.kind === 'loading') {
     return (
       <div className="flex justify-center py-10 text-gray-500 gap-2 text-sm">
@@ -614,6 +675,77 @@ export default function FamilyAccessSection({ memberId }: Props) {
             </div>
           </div>
         )}
+      </section>
+
+      {/* Quick add — brand-new child straight onto this parent's family (Dec 12 2026) */}
+      <section
+        className="rounded-2xl border-2 border-gold/40 bg-gold-cream/30 p-4 space-y-3"
+        aria-labelledby="family-new-child-heading"
+      >
+        <div className="flex items-start gap-2">
+          <Baby size={18} className="text-burgundy shrink-0 mt-0.5" aria-hidden />
+          <div>
+            <h3 id="family-new-child-heading" className="text-sm font-black text-[#0d1a14] uppercase tracking-widest">
+              Add a new child
+            </h3>
+            <p className="text-xs text-gray-600 mt-1">
+              For children not in the system yet. Creates the child and puts them on{' '}
+              {family.member.displayName}&apos;s household
+              {hasStructuredHh ? '' : ' (a household is made automatically)'}.
+            </p>
+          </div>
+        </div>
+        <div className="grid grid-cols-2 gap-2">
+          <input
+            value={newChildFirst}
+            onChange={(e) => setNewChildFirst(e.target.value)}
+            placeholder="First name"
+            autoComplete="off"
+            className="w-full min-h-[44px] p-3 border-2 border-gray-100 rounded-xl text-sm outline-none focus:border-gold bg-white"
+          />
+          <input
+            value={newChildLast}
+            onChange={(e) => setNewChildLast(e.target.value)}
+            placeholder="Last name"
+            autoComplete="off"
+            className="w-full min-h-[44px] p-3 border-2 border-gray-100 rounded-xl text-sm outline-none focus:border-gold bg-white"
+          />
+        </div>
+        <div className="grid grid-cols-2 gap-2">
+          <label className="block">
+            <span className="block text-[10px] font-black uppercase tracking-widest text-gray-500 mb-1">
+              Birthday (optional)
+            </span>
+            <input
+              type="date"
+              value={newChildBirthday}
+              max={new Date().toISOString().slice(0, 10)}
+              onChange={(e) => setNewChildBirthday(e.target.value)}
+              className="w-full min-h-[44px] p-3 border-2 border-gray-100 rounded-xl text-sm outline-none focus:border-gold bg-white"
+            />
+          </label>
+          <label className="block">
+            <span className="block text-[10px] font-black uppercase tracking-widest text-gray-500 mb-1">
+              Relationship
+            </span>
+            <select
+              value={newChildRel}
+              onChange={(e) => setNewChildRel(e.target.value as 'child' | 'dependent')}
+              className="w-full min-h-[44px] p-3 border-2 border-gray-100 rounded-xl text-sm font-bold outline-none focus:border-gold bg-white"
+            >
+              <option value="child">Child</option>
+              <option value="dependent">Dependent</option>
+            </select>
+          </label>
+        </div>
+        <button
+          type="button"
+          disabled={!newChildFirst.trim() || actionsLocked}
+          onClick={() => void createNewChild()}
+          className="w-full min-h-[48px] py-3 bg-burgundy text-gold text-xs font-black uppercase tracking-widest rounded-xl disabled:opacity-50"
+        >
+          {busy === 'create-child' ? 'Adding…' : 'Add child to this family'}
+        </button>
       </section>
 
       {msg && (
@@ -1003,6 +1135,9 @@ export default function FamilyAccessSection({ memberId }: Props) {
 
             <div className="space-y-2 border-t border-gray-100 pt-3">
               <p className="text-xs font-black text-gray-600 uppercase tracking-widest">Add child / dependent</p>
+              <p className="text-[11px] text-gray-500">
+                Already in the system? Search below. New child? Use “Add a new child” above.
+              </p>
               <select
                 value={childRel}
                 onChange={(e) => setChildRel(e.target.value as 'child' | 'dependent')}

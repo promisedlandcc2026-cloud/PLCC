@@ -23,6 +23,7 @@ import {
   isSameUuidCandidate,
   parseFamilyMutation,
   sanitizeFamilyAdminDto,
+  type CreateChildInput,
   type FamilyAdminDto,
   type FamilyAdminErrorCode,
 } from './familyAdminLogic.js';
@@ -318,6 +319,8 @@ async function handlePatch(req: any, res: any, supabase: any, auth: any) {
       return await guardianReactivate(req, res, supabase, actorId, parsed.guardianId);
     case 'enable-household-child-cards':
       return await enableHouseholdChildCards(req, res, supabase, actorId, parsed.memberId);
+    case 'create-child':
+      return await createChild(req, res, supabase, actorId, parsed);
     default:
       return fail(res, 'invalid_action', 'Unknown family admin action.');
   }
@@ -1176,3 +1179,159 @@ async function enableHouseholdChildCards(
   });
 }
 
+/**
+ * Dec 12 2026 — "Add a new child" from a parent's Family & Access tab.
+ * One step for kids'-desk helpers: creates the child's Members record, puts the child on the
+ * parent's household (creating "<Surname> Family" with the parent as self if they have none),
+ * and — when the parent has a verified sign-in — gives the parent the child card with
+ * check-in/check-out, the same edge "Enable cards for all household kids" makes.
+ */
+async function createChild(req: any, res: any, supabase: any, actorId: string, parsed: CreateChildInput) {
+  const { data: parent, error: pErr } = await supabase
+    .from('members')
+    .select('id, first_name, last_name')
+    .eq('id', parsed.memberId)
+    .maybeSingle();
+  if (pErr) throw pErr;
+  if (!parent?.id) return fail(res, 'member_not_found', 'Parent member not found.');
+
+  const lastName = parsed.lastName || String(parent.last_name || '').trim();
+
+  // Parent's verified sign-in (used in step 5 for the child card).
+  const { data: parentLogin } = await supabase
+    .from('user_member_links')
+    .select('user_id')
+    .eq('member_id', parent.id)
+    .eq('status', 'verified')
+    .maybeSingle();
+
+  // 1. Parent's household (or a new one).
+  const { data: membership, error: hmErr } = await supabase
+    .from('household_members')
+    .select('household_id')
+    .eq('member_id', parent.id)
+    .eq('status', 'active')
+    .maybeSingle();
+  if (hmErr) throw hmErr;
+
+  let householdId: string | null = membership?.household_id || null;
+  let createdHousehold = false;
+
+  if (!householdId) {
+    const surname = String(parent.last_name || '').trim() || String(parent.first_name || '').trim() || 'New';
+    const householdName = `${surname} Family`;
+    const { data: hh, error: hErr } = await supabase
+      .from('households')
+      .insert([{ name: householdName, user_id: actorId }])
+      .select('id, name')
+      .single();
+    if (hErr || !hh?.id) {
+      console.error('[family-admin] create-child household:', hErr?.message);
+      return fail(res, 'conflict', 'Could not create a household for this parent.');
+    }
+    householdId = String(hh.id);
+    createdHousehold = true;
+    const { error: selfErr } = await supabase.from('household_members').insert({
+      household_id: householdId,
+      member_id: parent.id,
+      relationship_type: 'self',
+      status: 'active',
+      created_by: actorId,
+    });
+    if (selfErr) throw selfErr;
+  }
+
+  // 2. Don't double-add when two helpers register the same child.
+  const { data: currentRoster } = await supabase
+    .from('household_members')
+    .select('member_id')
+    .eq('household_id', householdId)
+    .eq('status', 'active');
+  const rosterIds = (currentRoster || []).map((r: any) => String(r.member_id)).filter(Boolean);
+  const norm = (v: unknown) => String(v || '').trim().toLowerCase();
+  if (rosterIds.length) {
+    const { data: people } = await supabase.from('members').select('first_name, last_name').in('id', rosterIds);
+    const dup = (people || []).some(
+      (m: any) => norm(m.first_name) === norm(parsed.firstName) && norm(m.last_name) === norm(lastName)
+    );
+    if (dup) {
+      return fail(res, 'conflict', `${`${parsed.firstName} ${lastName}`.trim()} is already on this family.`);
+    }
+  }
+
+  // 3. The child's Members record.
+  const memberData: Record<string, unknown> = {
+    first_name: parsed.firstName,
+    last_name: lastName,
+    status: 'Active',
+    role: 'Child',
+    birthday: parsed.birthday,
+    email: null,
+    phone: null,
+  };
+  // Structured household_members is the roster of record; legacy household columns are not written here.
+  const inserted = await supabase.from('members').insert(memberData).select('id').single();
+  if (inserted.error || !inserted.data?.id) {
+    console.error('[family-admin] create-child member:', inserted.error?.message);
+    return fail(res, 'conflict', 'Could not create the child record.');
+  }
+  const childId = String(inserted.data.id);
+
+  // 4. On the household.
+  const { error: addErr } = await supabase.from('household_members').insert({
+    household_id: householdId,
+    member_id: childId,
+    relationship_type: parsed.relationshipType,
+    status: 'active',
+    created_by: actorId,
+  });
+  if (addErr) {
+    console.error('[family-admin] create-child household add:', addErr.message);
+    await supabase.from('members').delete().eq('id', childId);
+    return fail(res, 'conflict', 'Could not add the child to the household.');
+  }
+
+  // 5. Parent's child card — only when the parent's sign-in is already verified.
+  let cardEnabled = false;
+  if (parentLogin?.user_id) {
+    const cardAt = new Date().toISOString();
+    const { error: gErr } = await supabase.from('guardian_relationships').insert({
+      guardian_user_id: parentLogin.user_id,
+      child_member_id: childId,
+      relationship_type: 'parent',
+      can_view_card: true,
+      can_check_in: true,
+      can_check_out: true,
+      status: 'active',
+      verified_by: actorId,
+      verified_at: cardAt,
+    });
+    if (gErr) console.error('[family-admin] create-child guardian:', gErr.message);
+    else cardEnabled = true;
+  }
+
+  const logAudit = await getAudit();
+  await logAudit({
+    userId: actorId,
+    action: 'Family Child Created',
+    details: {
+      parentMemberId: parent.id,
+      childMemberId: childId,
+      householdId,
+      createdHousehold,
+      relationshipType: parsed.relationshipType,
+      cardEnabled,
+    },
+    resourceType: 'members',
+    resourceId: childId,
+    severity: 'info',
+    req,
+  });
+
+  return reloadFamily(res, supabase, parent.id, {
+    action: 'create-child',
+    childMemberId: childId,
+    createdHousehold,
+    cardEnabled,
+  });
+}

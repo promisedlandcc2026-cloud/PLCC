@@ -60,6 +60,7 @@ export const FAMILY_ADMIN_ACTIONS = new Set([
   'guardian-revoke',
   'guardian-reactivate',
   'enable-household-child-cards',
+  'create-child',
   'search-users',
   'search-members',
   'search-households',
@@ -220,6 +221,62 @@ export type EnableHouseholdChildCardsInput = {
   memberId: string;
 };
 
+/** Dec 12 2026: helpers at the kids' desks add a brand-new child straight onto a parent's profile. */
+export type CreateChildInput = {
+  ok: true;
+  action: 'create-child';
+  /** The parent whose profile is open. */
+  memberId: string;
+  firstName: string;
+  lastName: string;
+  /** YYYY-MM-DD, or null when unknown. */
+  birthday: string | null;
+  relationshipType: 'child' | 'dependent';
+};
+
+export const CREATE_CHILD_NAME_MAX = 80;
+
+/** Turns the form's name fields + optional birthday/age into a clean child record. Pure. */
+export function parseCreateChild(b: Record<string, unknown>): CreateChildInput | ParseFail {
+  const memberId = asUuid(b.memberId ?? b.member_id);
+  if (!memberId) {
+    return { ok: false, code: 'invalid_uuid', error: 'memberId must be a valid UUID.' };
+  }
+  const clean = (v: unknown) => String(v ?? '').replace(/\s+/g, ' ').trim();
+  const firstName = clean(b.firstName ?? b.first_name);
+  const lastName = clean(b.lastName ?? b.last_name);
+  if (!firstName) {
+    return { ok: false, code: 'invalid_action', error: "Enter the child's first name." };
+  }
+  if (firstName.length > CREATE_CHILD_NAME_MAX || lastName.length > CREATE_CHILD_NAME_MAX) {
+    return { ok: false, code: 'invalid_action', error: 'Name is too long.' };
+  }
+  const relRaw = String(b.relationshipType ?? b.relationship_type ?? 'child').trim().toLowerCase();
+  if (relRaw !== 'child' && relRaw !== 'dependent') {
+    return { ok: false, code: 'invalid_relationship', error: 'Relationship must be child or dependent.' };
+  }
+
+  let birthday: string | null = null;
+  const bdRaw = String(b.birthday ?? '').slice(0, 10);
+  if (bdRaw) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(bdRaw) || Number.isNaN(new Date(`${bdRaw}T00:00:00Z`).getTime())) {
+      return { ok: false, code: 'invalid_action', error: 'Birthday must be a valid date.' };
+    }
+    if (bdRaw > new Date().toISOString().slice(0, 10)) {
+      return { ok: false, code: 'invalid_action', error: 'Birthday cannot be in the future.' };
+    }
+    birthday = bdRaw;
+  } else if (b.age !== undefined && b.age !== null && String(b.age).trim() !== '') {
+    const age = Number(b.age);
+    if (!Number.isFinite(age) || age < 0 || age > 25) {
+      return { ok: false, code: 'invalid_action', error: 'Age must be between 0 and 25.' };
+    }
+    birthday = `${new Date().getUTCFullYear() - Math.floor(age)}-01-01`;
+  }
+
+  return { ok: true, action: 'create-child', memberId, firstName, lastName, birthday, relationshipType: relRaw };
+}
+
 export type SearchInput = {
   ok: true;
   action: 'search-users' | 'search-members' | 'search-households';
@@ -236,6 +293,7 @@ export type ParsedFamilyMutation =
   | GuardianUpdateInput
   | GuardianStatusInput
   | EnableHouseholdChildCardsInput
+  | CreateChildInput
   | SearchInput
   | SuggestDirectoryHouseholdInput
   | ParseFail;
@@ -307,6 +365,10 @@ export function parseFamilyMutation(body: unknown, actorId: string | null | unde
       relationshipType,
       ...(contextMemberId ? { contextMemberId } : {}),
     };
+  }
+
+  if (action === 'create-child') {
+    return parseCreateChild(b);
   }
 
   if (action === 'suggest-directory-household-members') {

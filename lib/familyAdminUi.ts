@@ -281,7 +281,7 @@ export const STEP_HOUSEHOLD_HELP =
 
 export const STEP_ADD_PEOPLE_TITLE = 'Step 3 — Add people';
 export const STEP_ADD_PEOPLE_HELP =
-  'Search and confirm spouse, then each child. They must already be Members records — one confirm per person.';
+  'Search and confirm spouse, then each child already in Members. For a brand-new child, use “Add a new child” above.';
 
 export const STEP_GUARDIAN_TITLE = 'Step 4 — Guardian access (optional)';
 export const STEP_GUARDIAN_HELP =

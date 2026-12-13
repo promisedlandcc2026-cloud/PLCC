@@ -528,3 +528,43 @@ describe('family admin source contracts K–X', () => {
     assert.equal(/Wallet|spouse QR/i.test(sectionSrc), false);
   });
 });
+
+describe('Dec 12 2026 — create-child (new child straight onto a parent)', () => {
+  it('parses a valid child with birthday', async () => {
+    const { parseFamilyMutation } = await loadLogic();
+    const r = parseFamilyMutation(
+      { action: 'create-child', memberId: MEMBER, firstName: '  Grace ', lastName: 'Mutabazi', birthday: '2019-05-04' },
+      ACTOR
+    );
+    assert.equal(r.ok, true);
+    assert.equal(r.firstName, 'Grace');
+    assert.equal(r.birthday, '2019-05-04');
+    assert.equal(r.relationshipType, 'child');
+  });
+  it('accepts age instead of birthday, and missing both', async () => {
+    const { parseFamilyMutation } = await loadLogic();
+    const a = parseFamilyMutation({ action: 'create-child', memberId: MEMBER, firstName: 'Tim', age: 6 }, ACTOR);
+    assert.equal(a.ok, true);
+    assert.match(a.birthday, /^\d{4}-01-01$/);
+    const n = parseFamilyMutation({ action: 'create-child', memberId: MEMBER, firstName: 'Tim' }, ACTOR);
+    assert.equal(n.ok, true);
+    assert.equal(n.birthday, null);
+  });
+  it('rejects missing name, bad relationship, future birthday, bad uuid', async () => {
+    const { parseFamilyMutation } = await loadLogic();
+    assert.equal(parseFamilyMutation({ action: 'create-child', memberId: MEMBER, firstName: ' ' }, ACTOR).ok, false);
+    assert.equal(
+      parseFamilyMutation({ action: 'create-child', memberId: MEMBER, firstName: 'A', relationshipType: 'spouse' }, ACTOR).ok,
+      false
+    );
+    assert.equal(
+      parseFamilyMutation({ action: 'create-child', memberId: MEMBER, firstName: 'A', birthday: '2999-01-01' }, ACTOR).ok,
+      false
+    );
+    assert.equal(parseFamilyMutation({ action: 'create-child', memberId: 'x', firstName: 'A' }, ACTOR).ok, false);
+  });
+  it('handler and UI are wired', () => {
+    assert.match(read('api/_utils/familyAdminHandler.ts'), /case 'create-child':/);
+    assert.match(read('components/people/FamilyAccessSection.tsx'), /action: 'create-child'/);
+  });
+});
