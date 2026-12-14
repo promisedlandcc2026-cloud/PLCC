@@ -44,7 +44,7 @@ export function PriorityAlert() {
       const res = await authedFetch(inbox, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ id: alert.id }),
+        body: JSON.stringify({ id: alert.id, dismiss_duplicates: true }),
       });
       if (!res.ok) throw new Error('Dismissal failed');
       acknowledged.current = alert.id;

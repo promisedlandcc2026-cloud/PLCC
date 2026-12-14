@@ -112,11 +112,13 @@ export type ChurchAccess = {
   isFullRights?: boolean;
 };
 
+export const DEPARTMENT_OVERSIGHT_ROLES = ['SUPER_ADMIN', 'PASTOR', 'APOSTLE'];
+
 export function churchAccess(role: string | null | undefined): ChurchAccess {
   const r = String(role || '').toUpperCase();
   return {
     isStructureAdmin: r === 'SUPER_ADMIN' || r === 'ADMIN',
-    isOversight: r === 'SUPER_ADMIN' || r === 'PASTOR',
+    isOversight: DEPARTMENT_OVERSIGHT_ROLES.includes(r),
     isFinance: r === 'FINANCE',
     isFullRights: r === 'SUPER_ADMIN',
   };

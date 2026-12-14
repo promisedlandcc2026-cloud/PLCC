@@ -103,7 +103,7 @@ export default function TeamSchedule({ data, onSave }: { data: DepartmentDetail;
         </div>
         {manage && !form && (
           <button type="button" className={primary} onClick={() => setForm({ shift: null })}>
-            <Plus size={16} aria-hidden /> Add a shift
+            <Plus size={16} aria-hidden /> Add a Rota
           </button>
         )}
       </div>
@@ -305,7 +305,7 @@ function ShiftForm({ data, shift, busy, onCancel, onSubmit }: {
       const weeks = Number(f.repeatWeeks || 0);
       void onSubmit({ ...f, shiftId: shift?.id, action: 'shift_save' }, shift ? 'Shift updated' : weeks ? `Added ${weeks + 1} weekly shifts` : 'Shift added');
     }}>
-      <h3 className="text-lg font-black">{shift ? 'Edit shift' : 'Add a shift'}</h3>
+      <h3 className="text-lg font-black">{shift ? 'Edit shift' : 'Add a Rota'}</h3>
       <label className="block text-sm font-bold">What is the duty?
         <input className={input} name="title" required maxLength={120} defaultValue={shift?.title} list="shift-suggestions" placeholder="e.g. Sunday 1st service" />
         <datalist id="shift-suggestions">{SUGGESTED.map((t) => <option key={t} value={t} />)}</datalist>

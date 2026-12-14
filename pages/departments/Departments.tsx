@@ -166,7 +166,7 @@ export default function DepartmentsPage() {
           ) : null}
           {showApprovals ? (
             <button type="button" onClick={() => navigate('/departments/approvals')} className={toolBtn}>
-              <Check size={18} aria-hidden /> Approvals
+              <Check size={18} aria-hidden /> Approval Mailbox
               {pending ? <span className="flex h-[22px] min-w-[22px] items-center justify-center rounded-full bg-[#d99a2b] px-1.5 text-xs font-black text-white" aria-label={`${pending} waiting`}>{pending}</span> : null}
             </button>
           ) : null}
