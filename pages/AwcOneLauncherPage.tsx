@@ -3,6 +3,7 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import { useNav } from '../lib/NavContext';
 import { Section } from '../types';
 import { BIBLE_URL, CHURCH_LEADERSHIP_URL, SANCTUM_URL, returnFromKaLinkWorkspace, firstNameOf, shepherdAssistUrl, signedInAppUrl, takePendingApp, type AwcOneAppId } from '../lib/awcOne';
+import { PriorityAlert } from '../components/awcone/PriorityAlert';
 import { PlccHelpCard } from '../components/awcone/PlccHelpCard';
 import { authedFetch } from '../lib/authedFetch';
 import { BookOpen, CalendarDays, Church, Flag, Globe2, HandHeart, Headphones, Heart, HelpCircle, Home, MessageCircle, PlayCircle, Puzzle, ShieldAlert, UserPlus, Users } from 'lucide-react';
@@ -50,7 +51,7 @@ const MEMBER_ROLES = new Set<string>([
  * place; the others open signed in through the one sign-on handoff.
  */
 const AwcOneLauncherPage: React.FC = () => {
-  const { userName, userEmail, userRole, isAuthenticated, setActiveSection, logout } = useNav();
+  const { userId, userName, userEmail, userRole, isAuthenticated, setActiveSection, logout } = useNav();
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const inPrograms = pathname === INVOLVED_PATH || pathname.startsWith(`${INVOLVED_PATH}/`);
@@ -251,6 +252,7 @@ const AwcOneLauncherPage: React.FC = () => {
       <div className="flex-1 min-w-0 flex flex-col min-h-screen">
         <PlccMobileBar name={displayName} onMenu={() => setMenuOpen(true)} onSignOut={logout} />
         <PlccDesktopBar name={displayName} items={searchItems} onSignOut={logout} />
+        {isAuthenticated && userId && <PriorityAlert key={userId} />}
         {inPrograms ? (
           <PlccPrograms pathname={pathname} name={userName} email={userEmail} canViewCalendar={can('/events/overview')} onCommunity={() => void open('connect')} />
         ) : <>

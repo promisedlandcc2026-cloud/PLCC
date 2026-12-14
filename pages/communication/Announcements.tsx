@@ -1,3 +1,5 @@
+import { useNav } from '../../lib/NavContext';
+import { canSendUrgentAnnouncement } from '../../lib/priorityAlerts';
 import React, { useState, useEffect, useCallback } from 'react';
 import { AnnouncementButtonPicker, AnnouncementLinkButton, LinkifiedText, NO_BUTTON, buttonFields, type ButtonChoice } from '../../components/common/AnnouncementLinks';
 import {
@@ -26,6 +28,7 @@ type AnnouncementRow = Announcement & {
 
 const Announcements: React.FC = () => {
   const navigate = useNavigate();
+  const { userRole } = useNav();
   const [announcements, setAnnouncements] = useState<AnnouncementRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -45,6 +48,7 @@ const Announcements: React.FC = () => {
     type: 'ANNOUNCEMENT' as AnnouncementType,
     image_url: '',
     event_date: '',
+    urgent: false,
   });
 
   const fetchAnnouncements = useCallback(async () => {
@@ -106,6 +110,7 @@ const Announcements: React.FC = () => {
         image_url: formData.image_url,
         event_date: formData.event_date,
         ...buttonFields(button),
+        urgent: formData.urgent,
       };
 
       const res = await fetch(
@@ -132,6 +137,7 @@ const Announcements: React.FC = () => {
         type: 'ANNOUNCEMENT',
         image_url: '',
         event_date: '',
+        urgent: false,
       });
       setIsFormOpen(false);
       await fetchAnnouncements();
@@ -319,6 +325,13 @@ const Announcements: React.FC = () => {
                 />
               </div>
             </div>
+
+            {canSendUrgentAnnouncement(userRole) && (
+              <label className="flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950">
+                <input type="checkbox" checked={formData.urgent} onChange={(e) => setFormData({ ...formData, urgent: e.target.checked })} />
+                <span><strong className="block">Mark as urgent</strong>Show a priority banner in PLCC ONE and label the phone alert urgent.</span>
+              </label>
+            )}
 
             <div className="flex items-center justify-end gap-3 pt-4 border-t border-gray-100">
               <button

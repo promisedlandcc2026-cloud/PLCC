@@ -37,4 +37,32 @@ export async function saveSignupVerification(
     verified_at: new Date().toISOString(),
   }, { onConflict: 'user_id,method' });
   if (error) throw error;
+
+  try {
+    const { data: applicant, error: lookupError } = await admin.from('users')
+      .select('role, email, phone, name').eq('id', userId).maybeSingle();
+    if (lookupError) throw lookupError;
+    if (applicant?.role !== 'PENDING' || /@awc-vault\.local$/i.test(applicant.email || '')
+      || /^TEST\s*[—-]|Phase 2\.\d/i.test(applicant.name || '')) return;
+    const digits = (value: string) => value.replace(/\D/g, '');
+    const matches = method === 'email'
+      ? contact === String(applicant.email || '').trim().toLowerCase()
+      : Boolean(digits(contact)) && digits(contact) === digits(String(applicant.phone || ''));
+    if (!matches) return;
+
+    const { data: recipients, error: recipientsError } = await admin.from('users')
+      .select('id').eq('role', 'SUPER_ADMIN');
+    if (recipientsError) throw recipientsError;
+    const { notifyUser } = await import('./notify.js');
+    await Promise.all((recipients || []).map(({ id }: { id: string }) => notifyUser(admin, id, {
+      type: 'assignment',
+      title: 'New applicant ready to admit',
+      body: 'A PLCC ONE applicant verified their contact. Open Admit Members to review.',
+      link: '/admit-members',
+      sourceId: userId,
+    })));
+  } catch {
+    // A notification failure must not undo a successful verification.
+    console.warn('[admissions] verification alert could not be prepared');
+  }
 }

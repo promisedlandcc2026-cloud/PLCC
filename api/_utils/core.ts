@@ -1,3 +1,4 @@
+import { canSendUrgentAnnouncement, URGENT_ANNOUNCEMENT_LINK } from '../../lib/priorityAlerts.js';
 import { isIntercessorsRoom, isInviteOnlyPrayerChannel, isPrayerInviteHost } from './kaLinkGatherings.js';
 import { signupEmailProblem, saveSignupVerification } from './signupVerification.js';
 import { loadKaLinkProfileAvatars } from './kaLinkProfileAvatars.js';
@@ -4612,7 +4613,10 @@ const handleCommunication = async (req: any, res: any) => {
                 return res.status(200).json({ ok: true, announcements, rsvpEvents });
             }
             if (req.method === 'POST') {
-                const { title, content, type, image_url, event_date } = req.body || {};
+                const { title, content, type, image_url, event_date, urgent } = req.body || {};
+                if (urgent === true && !canSendUrgentAnnouncement(auth.role)) {
+                    return res.status(403).json({ error: 'Only Super Admins, Pastors and Apostles can send urgent announcements.' });
+                }
                 const cleanedTitle = String(title || '').trim();
                 const cleanedContent = String(content || '').trim();
                 const cleanedType = String(type || 'ANNOUNCEMENT').trim().toUpperCase();
@@ -4700,7 +4704,7 @@ const handleCommunication = async (req: any, res: any) => {
                         type: 'announcement',
                         title: cleanedTitle || 'New announcement',
                         body: snippet.length > 160 ? `${snippet.slice(0, 159)}…` : snippet || 'Open announcements to read the full update.',
-                        link: '/communication/announcements',
+                        link: urgent === true ? URGENT_ANNOUNCEMENT_LINK : '/communication/announcements',
                         sourceId: data.id,
                     },
                     auth.user.id

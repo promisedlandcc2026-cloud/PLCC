@@ -1,6 +1,7 @@
 import React, { useEffect } from 'react';
 import Sidebar from './Sidebar';
 import Topbar from './Topbar';
+import { PriorityAlert } from '../awcone/PriorityAlert';
 import MobileBottomNav from './MobileBottomNav';
 import ReportHost from '../common/ReportModal';
 import { useNav } from '../../App';
@@ -56,7 +57,7 @@ const SIDEBAR_EASE = 'cubic-bezier(0.32, 0.72, 0, 1)';
 const SIDEBAR_MS = 380;
 
 const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const { isSidebarOpen, setIsSidebarOpen, setActiveSection } = useNav();
+  const { isSidebarOpen, setIsSidebarOpen, setActiveSection, userId, isAuthenticated } = useNav();
   const location = useLocation();
 
   const isDashboard = location.pathname === '/dashboard' || location.pathname === '/';
@@ -175,6 +176,7 @@ const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) => {
             ${isDashboard ? 'bg-white' : 'bg-[#F9F9F7]'}
           `}
         >
+          {isAuthenticated && userId && <PriorityAlert key={userId} />}
           <div
             className={`w-full flex flex-col min-h-0 ${
               isFullHeightPage ? 'flex-1 h-full overflow-hidden' : ''
