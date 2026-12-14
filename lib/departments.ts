@@ -181,7 +181,7 @@ async function request<T>(url: string, init?: RequestInit): Promise<T> {
 
 export const departmentsApi = {
   list: () => request<{ me: ChurchAccess; departments: DepartmentSummary[]; pendingApprovals: number; showApprovals: boolean }>(URL_BASE),
-  approvals: () => request<{ me: ChurchAccess; roles: { oversight: boolean; finance: boolean; head: boolean }; phase3Ready: boolean; activities: Activity[]; requisitions: Requisition[]; reports: Report[] }>(`${URL_BASE}&view=approvals`),
+  approvals: () => request<{ me: ChurchAccess; roles: { oversight: boolean; finance: boolean; head: boolean }; phase3Ready: boolean; history?: { approved: number; returned: number; recent: { id: string; title: string; outcome: 'approved' | 'returned'; createdAt: string }[] } | null; activities: Activity[]; requisitions: Requisition[]; reports: Report[] }>(`${URL_BASE}&view=approvals`),
   performance: () => request<{ departments: { id: string; name: string; color: string; icon: string; headName: string | null; memberCount: number; performance: Performance }[] }>(`${URL_BASE}&view=performance`),
   get: (id: string) => request<DepartmentDetail>(`${URL_BASE}&id=${encodeURIComponent(id)}`),
   matrix: () => request<{ matrix: Record<DeptRole, DeptPermission[]> }>(`${URL_BASE}&view=matrix`),
