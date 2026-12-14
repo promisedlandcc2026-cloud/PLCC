@@ -84,6 +84,19 @@ export async function handlePastoralRequests(req: any, res: any, injected?: { ad
         const service = typeof brief_message==='string' ? /^\[Service: (Child dedication|Wedding|Other)\](?:\n|$)/.exec(brief_message)?.[1] : null;
         return {...safe,...(service && row.category==='appointment' ? {service_label:service} : {})};
       }) : data || [];
+      if (scope === 'office') {
+        const officeId = String(req.query?.officeId || '');
+        const baseCount = () => admin.from('pastoral_requests')
+          .select('id', { count: 'exact', head: true }).eq('office_id', officeId);
+        const [total, awaitingApproval] = await Promise.all([
+          baseCount(),
+          baseCount().eq('status', 'awaiting_approval'),
+        ]);
+        return res.status(200).json({ ok: true, requests, counts: {
+          total: total.error ? null : total.count,
+          awaitingApproval: awaitingApproval.error ? null : awaitingApproval.count,
+        } });
+      }
       return res.status(200).json({ ok:true, requests });
     }
     if (req.method !== 'POST') return res.status(405).json({ ok:false,error:'Method not allowed.' });

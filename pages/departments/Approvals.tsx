@@ -56,7 +56,7 @@ export default function Approvals() {
         <ArrowLeft size={16} aria-hidden /> All departments
       </button>
       <header className="mt-3">
-        <h1 className="text-3xl font-black text-[#0d1a14]">Approvals</h1>
+        <h1 className="text-3xl font-black text-[#0d1a14]">Approval Mailbox</h1>
         <p className="text-gray-500 mt-1">{data ? (total ? `${total} waiting for you across every department.` : 'Nothing waiting for you.') : 'Everything waiting for you, across every department.'}</p>
       </header>
 
@@ -67,7 +67,7 @@ export default function Approvals() {
         <nav className="mt-5 grid gap-2 rounded-2xl bg-white border border-gray-100 p-1.5" style={{ gridTemplateColumns: `repeat(${visible.length}, minmax(0, 1fr))` }} aria-label="Approval types">
           {visible.map((t) => (
             <button key={t.key} type="button" onClick={() => setParams({ tab: t.key }, { replace: true })} className={`min-h-[44px] rounded-xl text-sm font-bold flex items-center justify-center gap-1.5 ${tab === t.key ? 'bg-[#0f3d2c] text-white' : 'text-gray-600'}`} aria-current={tab === t.key ? 'page' : undefined}>
-              {t.icon} <span className="hidden sm:inline">{t.label}</span>
+              {t.icon} <span className="text-xs sm:text-sm">{t.label}</span>
               {counts[t.key] ? <span className={`min-w-[20px] h-5 px-1.5 rounded-full text-[11px] font-black flex items-center justify-center ${tab === t.key ? 'bg-white text-[#0f3d2c]' : 'bg-[#b8862f] text-white'}`}>{counts[t.key]}</span> : null}
             </button>
           ))}

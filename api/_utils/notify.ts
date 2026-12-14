@@ -341,6 +341,23 @@ export async function handleNotifications(req: any, res: any) {
         return res.status(400).json({ ok: false, error: 'Notification id is required' });
       }
 
+      if (body.dismiss_duplicates === true) {
+        const { data: notice, error: readError } = await supabaseAdmin.from('user_notifications')
+          .select('type, source_id, link, title, body').eq('user_id', userId).eq('id', id).maybeSingle();
+        if (readError) throw readError;
+        if (!notice) return res.status(404).json({ ok: false, error: 'Notification not found' });
+        if (notice.source_id) {
+          let matching = supabaseAdmin.from('user_notifications')
+            .update({ read_at: now }).eq('user_id', userId).is('read_at', null)
+            .eq('type', notice.type).eq('source_id', notice.source_id).eq('title', notice.title);
+          matching = notice.link === null ? matching.is('link', null) : matching.eq('link', notice.link);
+          matching = notice.body === null ? matching.is('body', null) : matching.eq('body', notice.body);
+          const { error } = await matching;
+          if (error) throw error;
+          return res.status(200).json({ ok: true });
+        }
+      }
+
       const { data, error } = await supabaseAdmin
         .from('user_notifications')
         .update({ read_at: now })

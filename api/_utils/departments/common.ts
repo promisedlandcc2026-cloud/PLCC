@@ -1,3 +1,4 @@
+import { DEPARTMENT_OVERSIGHT_ROLES } from './access.js';
 /** Shared server helpers for PLCC Core Departments (Phases 1–3). */
 import { buildMatrix, cleanPermissions, type CustomRole, type Matrix } from './access.js';
 
@@ -93,7 +94,7 @@ export async function notifyMany(admin: any, userIds: string[], actorId: string,
 }
 
 export async function oversightIds(admin: any): Promise<string[]> {
-  const { data } = await admin.from('users').select('id, role').in('role', ['SUPER_ADMIN', 'PASTOR']);
+  const { data } = await admin.from('users').select('id, role').in('role', DEPARTMENT_OVERSIGHT_ROLES);
   return (data || []).map((u: any) => u.id);
 }
 
