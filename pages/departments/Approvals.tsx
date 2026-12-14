@@ -74,8 +74,8 @@ export default function Approvals() {
 
   return (
     <div className="mx-auto w-full max-w-[1500px] px-4 pb-24 pt-4 sm:px-6">
-      <div aria-hidden="true" className="flex min-h-[142px] items-center overflow-hidden rounded-2xl border-b-4 border-[#dbaa45] bg-[#0b3326] bg-cover bg-center px-6 py-4 text-white sm:min-h-[165px] sm:px-10"
-        style={{ backgroundImage: 'linear-gradient(90deg, #082f23 8%, #082f23bf 36%, #082f231a 100%), url(/images/departments/banner-sunrise.webp)' }}>
+      <div aria-hidden="true" className="flex min-h-[142px] items-center overflow-hidden rounded-2xl bg-[#0b3326] bg-cover bg-[position:65%_75%] px-6 py-4 text-white sm:min-h-[clamp(165px,18vw,260px)] sm:px-10"
+        style={{ backgroundImage: 'linear-gradient(90deg, #082f23ed 0%, #082f23b3 28%, transparent 72%), url(/images/departments/banner-approvals.jpg)' }}>
         <span className="font-serif text-2xl font-bold leading-none sm:text-3xl">Department <span className="mt-1 block text-4xl text-[#f0c45d] sm:text-5xl">Approvals</span></span>
       </div>
       <header className="my-4 flex flex-wrap items-end justify-between gap-4">
