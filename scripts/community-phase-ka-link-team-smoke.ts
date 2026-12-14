@@ -45,7 +45,7 @@ ok('nothing changes before the team is set up, or outside prayer rooms', () => {
 });
 
 ok('reserved seats above the member cap', () => {
-  assert.equal(VOICE_ROOM_MEMBER_SEATS, 50);
+  assert.equal(VOICE_ROOM_MEMBER_SEATS, 10_000);
   assert.ok(VOICE_ROOM_MAX_PARTICIPANTS > VOICE_ROOM_MEMBER_SEATS);
 });
 

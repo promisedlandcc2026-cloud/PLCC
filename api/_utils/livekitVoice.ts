@@ -23,8 +23,8 @@ export const VOICE_TOKEN_TTL_SECONDS = 6 * 60 * 60;
 /** Keep the room alive through brief ICE renegotiation when someone joins. */
 export const VOICE_ROOM_EMPTY_TIMEOUT_SECONDS = 60 * 30; // 30 minutes
 export const VOICE_ROOM_DEPARTURE_TIMEOUT_SECONDS = 30;
-/** Seats for members. When these are taken, members are offered PLCC Sanctum's overflow room. */
-export const VOICE_ROOM_MEMBER_SEATS = 50;
+/** Seats for members (Dec 14, 2026: 10,000 per room). When these are taken, members are offered PLCC Sanctum's overflow room. */
+export const VOICE_ROOM_MEMBER_SEATS = 10_000;
 /** Extra seats kept for the Ka Link team and room moderators (Phase 3: Pr. Grace, altar leaders). */
 export const VOICE_ROOM_RESERVED_SEATS = 10;
 /** LiveKit's hard cap per room = member seats + reserved seats. */
