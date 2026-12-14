@@ -1,3 +1,5 @@
+import { startedCallPath, URGENT_ANNOUNCEMENT_LINK } from '../../lib/priorityAlerts.js';
+import { canaanOrigin, kaLinkOrigin } from './plccOrigins.js';
 /**
  * Phone alerts for Tribes (web push).
  *
@@ -290,12 +292,19 @@ export async function pushForNotification(
   target: { userIds: string[] } | { everyoneExcept: string | null },
   n: { type: string; title: string; body?: string | null; link?: string | null; sourceId?: string | null }
 ): Promise<void> {
-  const topic = topicForNotification(n.type);
+  const isAdmission = n.type === 'assignment' && n.link === '/admit-members' && 'userIds' in target;
+  const topic = isAdmission ? 'church' : topicForNotification(n.type);
   if (!topic || !pushConfigured()) return;
+  const urgent = n.type === 'announcement' && n.link === URGENT_ANNOUNCEMENT_LINK;
+  const call = n.type === 'community_huddle_started' ? startedCallPath(n.link) : null;
+  let url = connectUrlForNotification(n.type, n.link);
+  if (isAdmission) url = `${canaanOrigin()}/#/admit-members`;
+  if (urgent) url = `${canaanOrigin()}/#${URGENT_ANNOUNCEMENT_LINK}`;
+  if (call) url = `${kaLinkOrigin()}${call}`;
   const msg: PushMessage = {
-    title: n.title,
+    title: urgent ? `Urgent: ${n.title}` : n.title,
     body: n.body,
-    url: connectUrlForNotification(n.type, n.link),
+    url,
     tag: n.sourceId ? `${n.type}:${n.sourceId}` : n.type,
   };
   if ('userIds' in target) await pushToUsers(supabase, target.userIds, topic, msg);

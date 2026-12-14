@@ -1,3 +1,4 @@
+import { URGENT_ANNOUNCEMENT_LINK } from '../../lib/priorityAlerts.js';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { getSupabaseAdmin, verifyAuth } from './auth.js';
 
@@ -150,6 +151,7 @@ export async function notifyUser(
   if (!userId || !UUID_RE.test(userId) || !payload.title?.trim()) return;
   try {
     const { error } = await supabase.from('user_notifications').insert([rowFromPayload(userId, payload)]);
+    if (error && payload.type === 'assignment' && payload.link === '/admit-members' && isUniqueViolation(error)) return;
     if (error) console.error('[Notify] insert failed:', error.message);
     else await pushForNotification(supabase, { userIds: [userId] }, payload);
   } catch (err: any) {
@@ -272,6 +274,23 @@ export async function handleNotifications(req: any, res: any) {
 
   try {
     if (req.method === 'GET') {
+      if (req.query?.priority_unread === '1') {
+        const { data, error } = await supabaseAdmin
+          .from('user_notifications')
+          .select('id, type, title, body, link')
+          .eq('user_id', userId)
+          .is('read_at', null)
+          .or([
+            'and(type.eq.assignment,link.eq./admit-members)',
+            `and(type.eq.announcement,link.eq.${URGENT_ANNOUNCEMENT_LINK})`,
+            `and(type.eq.community_huddle_started,created_at.gte.${new Date(Date.now() - 15 * 60_000).toISOString()})`,
+          ].join(','))
+          .order('created_at', { ascending: false })
+          .limit(1);
+        if (error) throw error;
+        return res.status(200).json({ ok: true, notification: data?.[0] || null });
+      }
+
       const { count: unreadCount, error: countErr } = await supabaseAdmin
         .from('user_notifications')
         .select('id', { count: 'exact', head: true })

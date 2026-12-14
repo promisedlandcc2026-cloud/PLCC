@@ -141,6 +141,39 @@ await check('a person gets it on each of their phones; repeated failures drop a 
   assert.ok(!db.rows.some((x) => x.id === 'z'), 'fifth failure removes it');
 });
 
+await check('admissions push goes only to the targeted phones and opens PLCC ONE', async () => {
+  const { canaanOrigin } = await import('../api/_utils/plccOrigins.ts');
+  const db = fakeSupabase([row('a', U1, 'fcm.googleapis.com'), row('b', U2, 'web.push.apple.com')]);
+  const sent: string[] = [];
+  m.__setPushSenderForTests(async (sub, payload) => {
+    sent.push(`${sub.endpoint.split('/').pop()}:${JSON.parse(payload).url}`);
+  });
+  const notice = { type: 'assignment', link: '/admit-members', title: 'An applicant is ready' };
+  await m.pushForNotification(db as any, { everyoneExcept: null }, notice);
+  await m.pushForNotification(db as any, { userIds: [U1] }, notice);
+  assert.deepEqual(sent, [`a:${canaanOrigin()}/#/admit-members`]);
+});
+
+await check('urgent announcements and started calls open their respective apps', async () => {
+  const { canaanOrigin, kaLinkOrigin } = await import('../api/_utils/plccOrigins.ts');
+  const { canSendUrgentAnnouncement, URGENT_ANNOUNCEMENT_LINK } = await import('../lib/priorityAlerts.ts');
+  const db = fakeSupabase([row('a', U1, 'fcm.googleapis.com')]);
+  const sent: Array<{ title: string; url: string }> = [];
+  m.__setPushSenderForTests(async (_, payload) => { sent.push(JSON.parse(payload)); });
+  await m.pushForNotification(db as any, { userIds: [U1] }, {
+    type: 'announcement', title: 'Service time changed', link: URGENT_ANNOUNCEMENT_LINK,
+  });
+  await m.pushForNotification(db as any, { userIds: [U1] }, {
+    type: 'community_huddle_started', title: 'Ka Link started', link: `/community/chat?channel=${U2}`,
+  });
+  assert.deepEqual(sent.map(({ title, url }) => ({ title, url })), [
+    { title: 'Urgent: Service time changed', url: `${canaanOrigin()}/#${URGENT_ANNOUNCEMENT_LINK}` },
+    { title: 'Ka Link started', url: `${kaLinkOrigin()}/community/chat/${U2}?huddle=join` },
+  ]);
+  assert.equal(canSendUrgentAnnouncement('PASTOR'), true);
+  assert.equal(canSendUrgentAnnouncement('MEMBER'), false);
+});
+
 await check('no keys → nothing is sent', async () => {
   delete process.env.VAPID_PRIVATE_KEY;
   m.__resetPushConfigForTests();
