@@ -224,11 +224,35 @@ async function handleGet(req: any, res: any, admin: any, me: string, church: Ret
         department: { id: a.department_id, name: (dmap.get(a.department_id) as any)?.name || 'Department', color: (dmap.get(a.department_id) as any)?.color || '#0f3d2c', icon: (dmap.get(a.department_id) as any)?.icon || 'Users' },
       }));
     }
+    const approvedActions = ['activity.approved', 'report.reviewed', 'requisition.head_approved', 'requisition.finance_approved', 'requisition.pastor_approved'];
+    const returnedActions = ['activity.rejected', 'report.returned', 'requisition.rejected'];
+    const parts = new Intl.DateTimeFormat('en', { timeZone: 'Africa/Kampala', year: 'numeric', month: '2-digit' }).formatToParts(new Date());
+    const month = ['year', 'month'].map((part) => parts.find((p) => p.type === part)?.value).join('-');
+    const monthStart = new Date(`${month}-01T00:00:00+03:00`).toISOString();
+    const countDecisions = (actions: string[]) => admin.from('department_audit')
+      .select('id', { count: 'exact', head: true }).eq('actor_id', me).in('action', actions).gte('created_at', monthStart);
+    const [approved, returned, recent] = await Promise.all([
+      countDecisions(approvedActions),
+      countDecisions(returnedActions),
+      admin.from('department_audit').select('id, action, details, created_at').eq('actor_id', me)
+        .in('action', [...approvedActions, ...returnedActions]).order('created_at', { ascending: false }).limit(12),
+    ]);
+    const history = approved.error || returned.error || recent.error ? null : {
+      approved: approved.count ?? 0,
+      returned: returned.count ?? 0,
+      recent: (recent.data || []).map((entry: any) => ({
+        id: entry.id,
+        title: typeof entry.details?.title === 'string' ? entry.details.title : 'Department request',
+        outcome: returnedActions.includes(entry.action) ? 'returned' : 'approved',
+        createdAt: entry.created_at,
+      })),
+    };
     return res.status(200).json({
       ok: true,
       me: church,
       roles: { oversight: church.isOversight, finance: financeOfficer, head: queues.isHead },
       phase3Ready: queues.phase3Ready,
+      history,
       activities,
       requisitions: queues.requisitions,
       reports: queues.reports,

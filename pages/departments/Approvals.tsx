@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { ArrowLeft, BarChart3, Banknote, CalendarDays, Check, CheckCheck, ChevronDown, Loader2, RotateCcw } from 'lucide-react';
+import { ArrowLeft, BarChart3, Banknote, CalendarDays, Check, CheckCheck, ChevronDown, CheckCircle, ClipboardList, Clock3, Eye, FileText, GitBranch, Layers, Loader2, RotateCcw, Search, X } from 'lucide-react';
 import { departmentsApi, type Activity, type Report, type Requisition } from '../../lib/departments';
 import { ActivityMeta, DateBlock } from './Activities';
 import { DeptIcon } from './DeptIcon';
@@ -20,6 +20,9 @@ export default function Approvals() {
   const [data, setData] = useState<Data | null>(null);
   const [error, setError] = useState('');
   const [toast, setToast] = useState('');
+  const [query, setQuery] = useState('');
+  const [department, setDepartment] = useState('');
+  const [showHistory, setShowHistory] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -50,46 +53,138 @@ export default function Approvals() {
   const tab: Tab = requested && visible.some((t) => t.key === requested) ? requested : firstWithItems || visible[0]?.key || 'activities';
   const total = counts.activities + counts.requisitions + counts.reports;
 
+  const departments = new Map<string, string>();
+  for (const item of [...(data?.activities || []), ...(data?.requisitions || []), ...(data?.reports || [])]) {
+    if (item.department) departments.set(item.departmentId, item.department.name);
+  }
+  const term = query.trim().toLowerCase();
+  const selectedDepartment = departments.has(department) ? department : '';
+  const matches = (item: Activity | Report | Requisition) => {
+    const details = 'purpose' in item ? item.purpose : 'description' in item ? item.description : item.summary;
+    return (!selectedDepartment || item.departmentId === selectedDepartment)
+      && [item.title, item.department?.name, details].some((value) => value?.toLowerCase().includes(term));
+  };
+  const history = data?.history;
+  const stats = [
+    { label: 'Pending', value: data && total, icon: ClipboardList, color: 'bg-[#e5f2dd] text-[#185134]' },
+    { label: 'Approved', value: history?.approved, icon: CheckCircle, color: 'bg-white text-[#185134]' },
+    { label: 'Returned', value: history?.returned, icon: RotateCcw, color: 'bg-white text-[#815514]' },
+    { label: 'Decisions this month', value: history && history.approved + history.returned, icon: BarChart3, color: 'bg-white text-[#185134]' },
+  ];
+
   return (
-    <div className="max-w-3xl mx-auto px-4 pb-24 pt-6">
-      <button type="button" onClick={() => navigate('/departments')} className="flex items-center gap-2 text-sm font-bold text-gray-500 min-h-[36px]">
-        <ArrowLeft size={16} aria-hidden /> All departments
-      </button>
-      <header className="mt-3">
-        <h1 className="text-3xl font-black text-[#0d1a14]">Approval Mailbox</h1>
-        <p className="text-gray-500 mt-1">{data ? (total ? `${total} waiting for you across every department.` : 'Nothing waiting for you.') : 'Everything waiting for you, across every department.'}</p>
+    <div className="mx-auto w-full max-w-[1500px] px-4 pb-24 pt-4 sm:px-6">
+      <div aria-hidden="true" className="flex min-h-[142px] items-center overflow-hidden rounded-2xl border-b-4 border-[#dbaa45] bg-[#0b3326] bg-cover bg-center px-6 py-4 text-white sm:min-h-[165px] sm:px-10"
+        style={{ backgroundImage: 'linear-gradient(90deg, #082f23 8%, #082f23bf 36%, #082f231a 100%), url(/images/departments/banner-sunrise.webp)' }}>
+        <span className="font-serif text-2xl font-bold leading-none sm:text-3xl">Department <span className="mt-1 block text-4xl text-[#f0c45d] sm:text-5xl">Approvals</span></span>
+      </div>
+      <header className="my-4 flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <button type="button" onClick={() => navigate('/departments')} className="inline-flex min-h-[40px] items-center gap-2 text-sm font-bold text-[#385347]">
+            <ArrowLeft size={16} aria-hidden /> All departments
+          </button>
+          <h1 className="text-3xl font-black tracking-tight text-[#0d1a14]">Approval Mailbox</h1>
+          <p className="mt-1 text-sm text-gray-600">{data ? (total ? `${total} waiting for you across all departments.` : 'Nothing waiting for you.') : 'Requests waiting for your review.'}</p>
+        </div>
+        <dl aria-label="Your approval totals" className="grid w-full grid-cols-2 gap-2 sm:grid-cols-4 xl:w-auto">
+          {stats.map(({ label, value, icon: Icon, color }) => (
+            <div key={label} className={`flex items-center gap-3 rounded-2xl border border-[#e8e9e2] px-3 py-3 sm:px-4 ${color}`}>
+              <Icon size={25} className="shrink-0" aria-hidden />
+              <div><dt className="text-xs font-semibold">{label}</dt><dd className="text-2xl font-black tabular-nums leading-tight">{value ?? '—'}</dd></div>
+            </div>
+          ))}
+        </dl>
       </header>
 
       {error ? <p className="mt-6 rounded-2xl bg-amber-50 border border-amber-200 p-4 text-sm text-amber-900">{error}</p> : null}
       {!data && !error ? <div className="flex justify-center py-20 text-gray-400"><Loader2 className="animate-spin" aria-label="Loading" /></div> : null}
 
-      {data && visible.length > 1 ? (
-        <nav className="mt-5 grid gap-2 rounded-2xl bg-white border border-gray-100 p-1.5" style={{ gridTemplateColumns: `repeat(${visible.length}, minmax(0, 1fr))` }} aria-label="Approval types">
-          {visible.map((t) => (
-            <button key={t.key} type="button" onClick={() => setParams({ tab: t.key }, { replace: true })} className={`min-h-[44px] rounded-xl text-sm font-bold flex items-center justify-center gap-1.5 ${tab === t.key ? 'bg-[#0f3d2c] text-white' : 'text-gray-600'}`} aria-current={tab === t.key ? 'page' : undefined}>
-              {t.icon} <span className="text-xs sm:text-sm">{t.label}</span>
-              {counts[t.key] ? <span className={`min-w-[20px] h-5 px-1.5 rounded-full text-[11px] font-black flex items-center justify-center ${tab === t.key ? 'bg-white text-[#0f3d2c]' : 'bg-[#b8862f] text-white'}`}>{counts[t.key]}</span> : null}
-            </button>
-          ))}
-        </nav>
-      ) : null}
+      {data && (
+        <div className="mt-5 flex flex-col gap-3 rounded-2xl border border-[#e7e6dd] bg-white p-2 shadow-sm 2xl:flex-row 2xl:items-center">
+          <nav className="flex min-w-0 gap-1 overflow-x-auto rounded-xl bg-[#f4f5ef] p-1" aria-label="Approval types">
+            {visible.map((t) => (
+              <button key={t.key} type="button" onClick={() => setParams({ tab: t.key }, { replace: true })}
+                aria-current={tab === t.key ? 'page' : undefined}
+                className={`inline-flex min-h-[44px] flex-1 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 text-xs font-bold focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#b8862f] sm:gap-2 sm:px-4 sm:text-sm ${tab === t.key ? 'bg-[#0f3d2c] text-white shadow-sm' : 'text-[#42584c] hover:bg-white'}`}>
+                <span className="hidden sm:block" aria-hidden>{t.icon}</span>
+                {t.label}
+                {counts[t.key] > 0 && <span className={`rounded-full px-1.5 py-0.5 text-[11px] tabular-nums ${tab === t.key ? 'bg-white text-[#0f3d2c]' : 'bg-[#e5eade] text-[#244938]'}`}>{counts[t.key]}</span>}
+              </button>
+            ))}
+          </nav>
+          <div className="grid min-w-0 gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.35fr)] 2xl:ml-auto 2xl:w-[420px]">
+            <label className="relative flex min-w-0 items-center rounded-xl border border-[#e2e7df] bg-[#fafbf8] px-3 focus-within:border-[#456554] focus-within:ring-1 focus-within:ring-[#456554]">
+              <Layers size={17} className="pointer-events-none shrink-0 text-[#385347]" aria-hidden />
+              <select aria-label="Filter by department" value={selectedDepartment} onChange={(e) => setDepartment(e.target.value)}
+                className="min-h-[46px] w-full min-w-0 appearance-none truncate bg-transparent pl-2 pr-5 text-sm font-medium text-[#20362b] focus:outline-none">
+                <option value="">All departments</option>
+                {[...departments].sort((a, b) => a[1].localeCompare(b[1])).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+              </select>
+              <ChevronDown size={16} className="pointer-events-none absolute right-3 text-[#385347]" aria-hidden />
+            </label>
+            <div className="relative flex min-w-0 items-center rounded-xl border border-[#e2e7df] bg-[#fafbf8] px-3 focus-within:border-[#456554] focus-within:ring-1 focus-within:ring-[#456554]">
+              <Search size={17} className="shrink-0 text-[#385347]" aria-hidden />
+              <input type="search" aria-label="Search approvals" placeholder="Search approvals…" value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                className="min-h-[46px] w-full min-w-0 bg-transparent pl-2 pr-8 text-sm text-[#20362b] placeholder:text-[#68776f] focus:outline-none [&::-webkit-search-cancel-button]:hidden" />
+              {query && <button type="button" onClick={() => setQuery('')} aria-label="Clear approval search"
+                className="absolute right-0.5 grid h-11 w-11 place-items-center rounded-lg text-[#52665a] hover:bg-[#edf1ea] focus-visible:outline focus-visible:outline-2">
+                <X size={16} aria-hidden />
+              </button>}
+            </div>
+          </div>
+        </div>
+      )}
 
       {data ? (
-        <div className="mt-5">
-          {tab === 'activities' ? <ActivityQueue items={data.activities} onSave={save} navigate={navigate} /> : null}
-          {tab === 'requisitions' ? (
-            data.requisitions.length ? (
-              <ul className="space-y-3">
-                {data.requisitions.map((r: Requisition) => (
-                  <div key={r.id}>
-                    <DeptChip d={r.department} onClick={() => navigate(`/departments/${r.departmentId}?tab=requisitions`)} />
-                    <ReqCard r={r} onSave={save} departmentId={r.departmentId} actor={{ ...data.roles, head: data.roles.head && r.status === 'PENDING_HEAD' }} />
-                  </div>
+        <div className="mt-4 grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(280px,34%)]">
+          <div className="min-w-0">
+            {!data[tab].some(matches) && (term || selectedDepartment) ? <Empty text="No requests match these filters." /> : <>
+              {tab === 'activities' && <ActivityQueue items={data.activities.filter(matches)} onSave={save} navigate={navigate} />}
+              {tab === 'requisitions' && (data.requisitions.length ? (
+                <ul className="space-y-3">
+                  {data.requisitions.filter(matches).map((r: Requisition) => (
+                    <li key={r.id}>
+                      <DeptChip d={r.department} onClick={() => navigate(`/departments/${r.departmentId}?tab=requisitions`)} />
+                      <ReqCard r={r} onSave={save} departmentId={r.departmentId} actor={{ ...data.roles, head: data.roles.head && r.status === 'PENDING_HEAD' }} />
+                    </li>
+                  ))}
+                </ul>
+              ) : <Empty text={data.roles.finance ? 'No requisitions to check or pay.' : 'No requisitions waiting for you.'} />)}
+              {tab === 'reports' && <ReportQueue items={data.reports.filter(matches)} onSave={save} navigate={navigate} />}
+            </>}
+          </div>
+          <aside className="space-y-4">
+            <section className="overflow-hidden rounded-2xl border border-[#ead8aa] bg-[#fffaf0]">
+              <h2 className="flex items-center gap-2 bg-[#fbefd2] px-4 py-3 font-extrabold"><GitBranch size={19} aria-hidden /> Approval Workflow</h2>
+              <ol className="grid grid-cols-2 gap-3 p-4 text-center text-xs font-semibold sm:grid-cols-4">
+                {(tab === 'requisitions' ? ['Submitted', 'Department review', 'Finance review', 'Leadership approval'] : ['Submitted', 'Department request', 'Leadership review', 'Decision recorded']).map((stage, index) => (
+                  <li key={stage} className="flex flex-col items-center gap-2">
+                    <span className="grid h-9 w-9 place-items-center rounded-full bg-[#f5e4b8] text-[#614608]" aria-hidden>{index === 3 ? <Check size={17} /> : <FileText size={17} />}</span>
+                    {stage}
+                  </li>
                 ))}
-              </ul>
-            ) : <Empty text={data.roles.finance ? 'No requisitions to check or pay.' : 'No requisitions waiting for you.'} />
-          ) : null}
-          {tab === 'reports' ? <ReportQueue items={data.reports} onSave={save} navigate={navigate} /> : null}
+              </ol>
+            </section>
+            <section className="overflow-hidden rounded-2xl border border-[#ead8aa] bg-white shadow-sm">
+              <div className="flex items-center justify-between gap-2 bg-[#fff7e6] px-4 py-2">
+                <h2 className="flex items-center gap-2 font-extrabold"><Clock3 size={19} aria-hidden /> Your recent activity</h2>
+                {history && history.recent.length > 3 && <button type="button" aria-expanded={showHistory} onClick={() => setShowHistory(!showHistory)} className="min-h-[44px] text-xs font-bold text-[#0f5739]">{showHistory ? 'Show fewer' : 'Show more'}</button>}
+              </div>
+              {history?.recent.length ? (
+                <ul className="divide-y divide-[#efeee9] px-4">
+                  {history.recent.slice(0, showHistory ? 12 : 3).map((entry) => (
+                    <li key={entry.id} className="flex items-center gap-3 py-3 text-sm">
+                      <span className={`grid h-9 w-9 shrink-0 place-items-center rounded-xl ${entry.outcome === 'approved' ? 'bg-emerald-100 text-emerald-800' : 'bg-red-50 text-red-700'}`}>
+                        {entry.outcome === 'approved' ? <Check size={17} aria-hidden /> : <RotateCcw size={17} aria-hidden />}
+                      </span>
+                      <div className="min-w-0"><p className="break-words font-bold">{entry.title} · {entry.outcome === 'approved' ? 'Approved' : 'Returned'}</p><time dateTime={entry.createdAt} className="text-xs text-gray-600">{new Date(entry.createdAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}</time></div>
+                    </li>
+                  ))}
+                </ul>
+              ) : <p className="p-4 text-sm text-gray-600">{history ? 'No approval decisions recorded yet.' : 'Approval history is unavailable.'}</p>}
+            </section>
+          </aside>
         </div>
       ) : null}
 
@@ -124,6 +219,7 @@ function Empty({ text }: { text: string }) {
 function ActivityQueue({ items, onSave, navigate }: { items: Activity[]; onSave: (b: Record<string, unknown>, d?: string) => Promise<void>; navigate: (p: string) => void }) {
   const [busy, setBusy] = useState('');
   const [sendBack, setSendBack] = useState('');
+  const [detailsId, setDetailsId] = useState('');
   const [note, setNote] = useState('');
   const [err, setErr] = useState<Record<string, string>>({});
   if (!items.length) return <Empty text="No activities waiting for approval." />;
@@ -145,7 +241,8 @@ function ActivityQueue({ items, onSave, navigate }: { items: Activity[]; onSave:
       {items.map((a) => {
         const color = a.department?.color || '#0f3d2c';
         return (
-          <li key={a.id} className="rounded-2xl border border-gray-100 bg-white p-4 shadow-sm">
+          <li key={a.id} className="rounded-2xl border border-l-4 border-gray-100 bg-white p-4 shadow-sm" style={{ borderLeftColor: color }}>
+            <span className="float-right rounded-full bg-amber-50 px-2 py-1 text-xs font-bold text-amber-900">Pending approval</span>
             <DeptChip d={a.department} onClick={() => navigate(`/departments/${a.departmentId}?tab=activities`)} />
             <div className="mt-2 flex gap-3">
               <DateBlock iso={a.startsAt} color={color} />
@@ -166,13 +263,25 @@ function ActivityQueue({ items, onSave, navigate }: { items: Activity[]; onSave:
                 </div>
               </div>
             ) : (
-              <div className="mt-3 grid grid-cols-2 gap-2 border-t border-gray-50 pt-3">
+              <div className="mt-3 grid grid-cols-2 gap-2 border-t border-gray-50 pt-3 sm:grid-cols-3">
                 <button type="button" disabled={busy === a.id} onClick={() => void decide(a, 'APPROVED')} className="min-h-[48px] rounded-xl bg-emerald-600 text-sm font-bold text-white flex items-center justify-center gap-1.5 disabled:opacity-50">
                   {busy === a.id ? <Loader2 size={16} className="animate-spin" /> : <Check size={16} aria-hidden />} Approve
                 </button>
                 <button type="button" disabled={busy === a.id} onClick={() => { setSendBack(a.id); setNote(''); }} className="min-h-[48px] rounded-xl bg-red-50 text-sm font-bold text-red-700 flex items-center justify-center gap-1.5">
                   <RotateCcw size={15} aria-hidden /> Send back
                 </button>
+                <button type="button" className="col-span-2 flex min-h-[48px] items-center justify-center gap-2 rounded-xl border border-[#688578] text-sm font-bold text-[#174534] sm:col-span-1"
+                  aria-expanded={detailsId === a.id} aria-controls={`approval-details-${a.id}`}
+                  onClick={() => setDetailsId(detailsId === a.id ? '' : a.id)}>
+                  <Eye size={16} aria-hidden /> {detailsId === a.id ? 'Hide details' : 'View details'}
+                </button>
+              </div>
+            )}
+            {detailsId === a.id && (
+              <div id={`approval-details-${a.id}`} className="mt-3 rounded-xl bg-[#f7f6f1] p-3 text-sm">
+                <p><strong>Calendar visibility</strong> · {a.visibleToChurch ? 'Whole church' : 'Department'}</p>
+                <button type="button" className="mt-1 min-h-[44px] font-bold text-[#174534] underline"
+                  onClick={() => navigate(`/departments/${a.departmentId}?tab=activities`)}>Open department activities</button>
               </div>
             )}
           </li>

@@ -154,7 +154,7 @@ export default function DepartmentsPage() {
       </header>
 
       {/* Actions, search and view */}
-      <div className="mt-5 flex flex-col gap-3 border-b border-[#ebe5d6] pb-5 lg:flex-row lg:items-center">
+      <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-b border-[#ebe5d6] pb-5">
         <div className="flex flex-wrap gap-2.5">
           {me?.isStructureAdmin ? (
             <button type="button" onClick={() => setCreating(true)} className="inline-flex min-h-[46px] items-center gap-2 rounded-2xl bg-[#1f5a36] px-5 text-[15px] font-bold text-white shadow-sm hover:bg-[#184a2c]">
@@ -174,11 +174,11 @@ export default function DepartmentsPage() {
             <button type="button" onClick={() => navigate('/departments/permissions')} className={toolBtn}><Shield size={18} aria-hidden /> Permissions</button>
           ) : null}
         </div>
-        <div className="flex gap-2.5 lg:ml-auto">
-          <label className="relative min-w-0 flex-1 lg:w-[360px] lg:flex-none">
+        <div className="flex w-full min-w-0 gap-2.5 sm:w-auto sm:flex-1 lg:max-w-[360px] xl:ml-auto">
+          <label className="relative min-w-0 flex-1">
             <span className="sr-only">Search departments</span>
             <Search size={18} className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-500" aria-hidden />
-            <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search departments..." className="min-h-[46px] w-full rounded-2xl border border-[#e6e0d0] bg-white pl-11 pr-10 text-base text-[#1d2a22] placeholder:text-gray-500 focus:border-[#1f5a36] focus:outline-none" />
+            <input value={query} onChange={(e) => setQuery(e.target.value)} type="search" placeholder="Search departments…" className="min-h-[46px] w-full rounded-2xl border border-[#e6e0d0] bg-white pl-11 pr-10 text-base text-[#1d2a22] placeholder:text-gray-500 focus:border-[#1f5a36] focus:outline-none focus:ring-1 focus:ring-[#1f5a36] [&::-webkit-search-cancel-button]:hidden" />
             {query ? <button type="button" onClick={() => setQuery('')} aria-label="Clear search" className="absolute right-2 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full text-gray-500 hover:bg-gray-100"><X size={16} aria-hidden /></button> : null}
           </label>
           <div className="flex shrink-0 rounded-2xl border border-[#e6e0d0] bg-white p-1" role="group" aria-label="Layout">
@@ -206,7 +206,7 @@ export default function DepartmentsPage() {
         <>
           {/* Filters and sort */}
           <div className="mt-5 flex flex-col gap-3 sm:flex-row sm:items-center">
-            <div className="no-scrollbar -mx-1 flex gap-2.5 overflow-x-auto px-1 pb-0.5" role="radiogroup" aria-label="Show">
+            <div className="flex min-w-0 flex-wrap gap-2" role="radiogroup" aria-label="Show">
               {([['all', 'All Departments', null], ['active', 'Active', '#2f8a3e'], ['archived', 'Archived', '#7b7f86']] as const).map(([k, label, dot]) => (
                 <button key={k} type="button" role="radio" aria-checked={filter === k} onClick={() => setFilter(k)} className={`inline-flex min-h-[44px] shrink-0 items-center gap-2 rounded-full border px-4 text-sm sm:px-5 sm:text-[15px] ${filter === k ? 'border-[#e2b54d] bg-[#fdf3d9] font-black text-[#2a2010]' : 'border-[#e6e0d0] bg-white font-semibold text-[#1d2a22] hover:bg-[#fbf8f0]'}`}>
                   {dot ? <span className="h-2.5 w-2.5 rounded-full" style={{ background: dot }} aria-hidden /> : null}
