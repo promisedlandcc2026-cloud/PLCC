@@ -1,5 +1,5 @@
 import React, { useRef, useState } from 'react';
-import { BellRing } from 'lucide-react';
+import { BellRing, X } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { signedInAppUrl } from '../../lib/awcOne';
 import { startedCallPath, URGENT_ANNOUNCEMENT_LINK } from '../../lib/priorityAlerts';
@@ -37,7 +37,7 @@ export function PriorityAlert() {
     }
   };
 
-  const acknowledge = async () => {
+  const dismiss = async () => {
     setBusy(true);
     setError(false);
     try {
@@ -46,7 +46,7 @@ export function PriorityAlert() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ id: alert.id }),
       });
-      if (!res.ok) throw new Error('Acknowledgment failed');
+      if (!res.ok) throw new Error('Dismissal failed');
       acknowledged.current = alert.id;
       setAlert((current) => current?.id === alert.id ? null : current);
       refresh();
@@ -58,7 +58,7 @@ export function PriorityAlert() {
   };
 
   return (
-    <section aria-label="Priority alert" className="mx-4 my-3 shrink-0 rounded-2xl border border-amber-500 bg-amber-50 p-4 text-amber-950 sm:mx-8">
+    <section aria-label="Priority alert" className="relative mx-4 my-3 shrink-0 rounded-2xl border border-amber-500 bg-amber-50 p-4 pr-14 text-amber-950 sm:mx-8">
       <div className="flex flex-wrap items-center gap-3">
         <BellRing size={22} aria-hidden />
         <div className="min-w-0 flex-1" role="status">
@@ -70,12 +70,13 @@ export function PriorityAlert() {
           className="min-h-[44px] rounded-lg bg-[#163d2c] px-4 text-sm font-bold text-white disabled:opacity-60">
           {openingCall ? 'Opening…' : 'Open Ka Link'}
         </button>}
-        <button type="button" disabled={busy} onClick={() => void acknowledge()}
-          className="min-h-[44px] rounded-lg border border-amber-700 px-3 text-sm font-bold disabled:opacity-60">
-          {busy ? 'Acknowledging…' : 'Acknowledge'}
-        </button>
       </div>
-      {error && <p role="alert" className="mt-2 text-sm">Couldn’t acknowledge this alert. Try again.</p>}
+      <button type="button" disabled={busy} onClick={() => void dismiss()}
+        aria-label={busy ? 'Dismissing alert' : 'Dismiss alert'} title="Dismiss alert"
+        className="absolute right-2 top-2 grid h-11 w-11 place-items-center rounded-lg text-amber-950 hover:bg-amber-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-800 disabled:opacity-60">
+        <X size={22} aria-hidden />
+      </button>
+      {error && <p role="alert" className="mt-2 text-sm">Couldn’t dismiss this alert. Try again.</p>}
     </section>
   );
 }
