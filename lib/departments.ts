@@ -124,6 +124,8 @@ export type DepartmentDetail = {
   sidebar?: { ready: boolean; widgets: SidebarWidget[] | null };
   /** Team rota (Dec 2026). null = not set up yet; undefined = an older server. */
   shifts?: TeamShift[] | null;
+  actingHead?: { userId: string; name: string; endsAt: string } | null;
+  canSetActingHead?: boolean;
   canInviteToKaLink?: boolean;
   /** Dec 11 2026: Head / Assistant Head / admin may create the department's Ka Link room. */
   canCreateKaLinkRoom?: boolean;
@@ -232,6 +234,8 @@ export function describeAudit(e: AuditEntry, nameOf: (userId: string) => string)
     case 'department.updated': return `updated ${(d.fields || []).map((f: string) => f.replace(/([A-Z])/g, ' $1').toLowerCase()).join(', ')}`;
     case 'member.added': return `added ${nameOf(d.userId)} as ${role(d.to)}`;
     case 'member.removed': return `removed ${nameOf(d.userId)}`;
+    case 'acting_head.assigned': return `assigned ${nameOf(String(d.userId))} as Acting Head`;
+    case 'acting_head.ended': return 'ended the Acting Head assignment';
     case 'member.role_changed': return `changed ${nameOf(d.userId)} from ${role(d.from)} to ${role(d.to)}`;
     case 'activity.submitted': return `submitted “${d.title}” for approval`;
     case 'activity.edited': return `edited “${d.title}”`;

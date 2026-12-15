@@ -99,7 +99,7 @@ import { handleWorkspaceAction, loadWorkspace } from './workspaceStore.js';
 import { handleDiscoveryAction, loadDiscovery } from './discoveryStore.js';
 import type { WorkspaceViewer } from './workspace.js';
 import { handlePhase3Action, isFinanceOfficer, loadPerformanceOverview, loadPhase3, loadQueues } from './phase3.js';
-import { ACT_COLS, PHASE2_MSG, UUID, audit, deptMemberIds, isMissingTable, loadCustomRoles, loadDeptOverrides, loadMatrix, loadMemberRows, namesFor, notifyMany, oversightIds, shapeActivity } from './common.js';
+import { ACT_COLS, PHASE2_MSG, UUID, audit, deptMemberIds, effectiveDepartmentRole, isMissingTable, loadCustomRoles, loadDeptOverrides, loadMatrix, loadMemberRows, namesFor, notifyMany, oversightIds, shapeActivity } from './common.js';
 
 const COLOR = /^#[0-9a-f]{6}$/i;
 const SETUP_MSG = 'Departments are not set up yet. Run supabase/migrations/plcc_departments.sql in Supabase first.';
@@ -304,7 +304,10 @@ async function handleGet(req: any, res: any, admin: any, me: string, church: Ret
   const roleById = new Map((customRoles || []).map((r) => [r.id, r]));
   const deptMatrix = await loadMatrix(admin, id);
   const myRow = members.find((m: any) => m.user_id === me);
-  const myRole = (isDeptRole(myRow?.dept_role) ? myRow.dept_role : null) as DeptRole | null;
+  const myRole = effectiveDepartmentRole(myRow);
+  const canSetActingHead = d.is_active !== false &&
+    (myRow?.dept_role === 'HEAD' || church.isStructureAdmin || Boolean(church.isFullRights));
+  const actingHead = members.find((member) => member.dept_role === 'ASSISTANT_HEAD' && effectiveDepartmentRole(member) === 'HEAD');
   const myCustom = myRow?.custom_role_id ? roleById.get(myRow.custom_role_id) : undefined;
   const perms = departmentPermissions(church, myRole, deptMatrix, myCustom?.permissions);
   // Dec 4 2026: admins, and this department's own Head, manage its roles & rights in Settings.
@@ -460,6 +463,10 @@ async function handleGet(req: any, res: any, admin: any, me: string, church: Ret
     discovery,
     canInviteToKaLink,
     canCreateKaLinkRoom,
+    actingHead: d.is_active !== false && actingHead
+      ? { userId: actingHead.user_id, name: names.get(actingHead.user_id)?.name || 'Assistant Head', endsAt: actingHead.acting_head_until }
+      : null,
+    canSetActingHead,
     // Dec 11: events with an RSVP page, for the "RSVP now" button on announcements.
     canPostAllDepartments: d.is_active !== false && (await mayPostToAllDepartments(admin, me, role)),
     rsvpEvents: d.is_active !== false && (perms['communication.post'] || (await mayPostToAllDepartments(admin, me, role))) ? await upcomingRsvpEvents(admin) : [],
@@ -629,7 +636,38 @@ async function handlePost(req: any, res: any, admin: any, me: string, church: Re
   if (!dept) return res.status(404).json({ ok: false, error: 'Department not found.' });
   const postMembers = await loadMemberRows(admin, id);
   const myRow = postMembers.find((m) => m.user_id === me);
-  const myRole = (isDeptRole(myRow?.dept_role) ? myRow.dept_role : null) as DeptRole | null;
+  if (action === 'set_acting_head') {
+    const assistantId = body.userId === null ? null : String(body.userId || '');
+    const endDate = assistantId ? String(body.endDate || '') : '';
+    if (assistantId && (!UUID.test(assistantId) || !/^\d{4}-\d{2}-\d{2}$/.test(endDate))) {
+      return res.status(400).json({ ok: false, error: 'Choose an Assistant Head and a valid end date.' });
+    }
+    if (assistantId === '') return res.status(400).json({ ok: false, error: 'Choose an Assistant Head.' });
+    const endsAt = assistantId ? endDate + 'T23:59:59.999+03:00' : null;
+    const { data: result, error } = await admin.rpc('set_department_acting_head', {
+      p_department_id: id,
+      p_actor_id: me,
+      p_is_admin: church.isStructureAdmin || Boolean(church.isFullRights),
+      p_assistant_id: assistantId,
+      p_until: endsAt,
+    });
+    if (error?.code === 'PGRST202' || error?.code === '42883') {
+      return res.status(503).json({ ok: false, error: 'The Acting Head database update is required.' });
+    }
+    if (error?.code === '22007' || error?.code === '22008' || result === 'invalid_end') {
+      return res.status(400).json({ ok: false, error: 'Choose an end date of today or later in Uganda.' });
+    }
+    if (error) throw error;
+    if (result === 'forbidden') return res.status(403).json({ ok: false, error: 'Only the permanent Head or a department administrator can change this assignment.' });
+    if (result === 'inactive') return res.status(400).json({ ok: false, error: 'This department is archived.' });
+    if (result === 'invalid_assistant') return res.status(400).json({ ok: false, error: 'Choose an approved Assistant Head from this department.' });
+    if (result !== 'ok') throw new Error('Unexpected acting Head assignment result.');
+    await audit(admin, id, me, assistantId ? 'acting_head.assigned' : 'acting_head.ended', { userId: assistantId, endsAt });
+    return res.status(200).json({ ok: true });
+  }
+
+  const myRole = dept.is_active !== false ? effectiveDepartmentRole(myRow)
+    : isDeptRole(myRow?.dept_role) ? myRow.dept_role : null;
   const postRoles = await loadCustomRoles(admin, id);
   const myCustomPerms = myRow?.custom_role_id ? (postRoles || []).find((r) => r.id === myRow.custom_role_id)?.permissions : undefined;
   const perms = departmentPermissions(church, myRole, await loadMatrix(admin, id), myCustomPerms);
