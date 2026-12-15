@@ -39,7 +39,7 @@ export async function handlePastoralRequests(req: any, res: any, injected?: { ad
       let redactAssistantMessage=false;
       if (scope === 'mine') {
         query = admin.from('pastoral_requests').select('id,office_id,category,preferred_start,preferred_zone,contact_preference,status,version,created_at,pastoral_appointments(starts_at,ends_at,display_zone,status)').eq('requester_user_id', auth.user.id);
-      } else if (['office','blocks','calendar'].includes(scope) && UUID.test(String(req.query?.officeId || ''))) {
+      } else if (['office','blocks','calendar','schedule'].includes(scope) && UUID.test(String(req.query?.officeId || ''))) {
         const officeId = String(req.query.officeId);
         const [owner, assistant] = await Promise.all([
           admin.from('pastoral_offices').select('id').eq('id',officeId).eq('pastor_user_id',auth.user.id).maybeSingle(),
@@ -47,6 +47,11 @@ export async function handlePastoralRequests(req: any, res: any, injected?: { ad
         ]);
         if (owner.error || assistant.error) return res.status(503).json({ok:false,error:'Could not verify office access.'});
         if (!owner.data && !assistant.data) return res.status(403).json({ok:false,error:'Office access is not assigned.'});
+        if (scope === 'schedule') {
+          const {data,error}=await admin.from('pastoral_office_schedules').select('hours,cutoff').eq('office_id',officeId).maybeSingle();
+          if (error) return res.status(503).json({ok:false,error:'Could not load working hours.'});
+          return res.status(200).json({ok:true,schedule:data ? {...data,cutoff:data.cutoff?.slice(0,5) || null} : {hours:[],cutoff:null}});
+        }
         if (scope === 'calendar') {
           const start=String(req.query?.start || ''), end=String(req.query?.end || '');
           const from=parseOfficeInstant(start), until=parseOfficeInstant(end);
@@ -102,6 +107,20 @@ export async function handlePastoralRequests(req: any, res: any, injected?: { ad
     if (req.method !== 'POST') return res.status(405).json({ ok:false,error:'Method not allowed.' });
     const body = req.body || {};
     let result;
+    if (body.action === 'set_schedule') {
+      const clock = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
+      const {hours,cutoff,officeId} = body;
+      if (!UUID.test(String(officeId || '')) || !Array.isArray(hours) || hours.length > 7 ||
+          hours.some(row => !row || !Number.isInteger(row.day) || row.day < 0 || row.day > 6 ||
+            typeof row.start !== 'string' || typeof row.end !== 'string' || !clock.test(row.start) || !clock.test(row.end) || row.start >= row.end) ||
+          new Set(hours.map(row => row.day)).size !== hours.length ||
+          (cutoff !== null && (typeof cutoff !== 'string' || !clock.test(cutoff) || hours.some(row => row.start >= cutoff)))) {
+        return res.status(400).json({ok:false,error:'Check that each opening time is before closing and the cutoff.'});
+      }
+      const saved = await admin.rpc('pastoral_set_schedule',{p_actor:auth.user.id,p_office:officeId,p_hours:hours,p_cutoff:cutoff});
+      if (saved.error) return res.status(saved.error.code === '42501' ? 403 : 503).json({ok:false,error:'Could not save working hours.'});
+      return res.status(200).json({ok:true});
+    }
     if (body.action === 'set_preferences') {
       if (typeof body.remindersEnabled !== 'boolean' || !Number.isInteger(body.reminderHours) || body.reminderHours<1 || body.reminderHours>168) return res.status(400).json({ok:false,error:'Invalid reminder preference.'});
       const pref=await admin.from('pastoral_notification_preferences').upsert({user_id:auth.user.id,reminders_enabled:body.remindersEnabled,reminder_hours:body.reminderHours},{onConflict:'user_id'});
@@ -135,6 +154,7 @@ export async function handlePastoralRequests(req: any, res: any, injected?: { ad
     }
     if (body.action === 'submit') {
       if (!UUID.test(String(body.officeId || '')) || !['appointment','counseling','baptism'].includes(body.category) || !['app','phone','email'].includes(body.contactPreference) || parseOfficeInstant(body.preferredStart) === null || !isValidTimeZone(body.timeZone) || (body.message != null && (typeof body.message !== 'string' || body.message.length > 500))) return res.status(400).json({ok:false,error:'Please check the request details.'});
+      if (Date.parse(body.preferredStart) <= Date.now()) return res.status(400).json({ok:false,error:'Choose a future time in Uganda.'});
       const contactPhone = body.contactPhone ? cleanPhone(body.contactPhone) : null;
       const contactEmail = body.contactEmail ? cleanEmail(body.contactEmail) : null;
       if ((body.contactPhone && !contactPhone) || (body.contactEmail && !contactEmail)) return res.status(400).json({ok:false,error:'Please check your phone number and email.'});
@@ -154,7 +174,8 @@ export async function handlePastoralRequests(req: any, res: any, injected?: { ad
     if (result.error) {
       const code = String(result.error.code || '');
       if (code === '42501') return res.status(403).json({ok:false,error:'You cannot perform this action.'});
-      if (code === '23P01' || code === '40001') return res.status(409).json({ok:false,error:'The time or request changed. Refresh and try again.'});
+      if (code === '23P01') return res.status(409).json({ok:false,error:'This time is unavailable. Choose a time within office hours and before the cutoff.'});
+      if (code === '40001') return res.status(409).json({ok:false,error:'The time or request changed. Refresh and try again.'});
       return res.status(400).json({ok:false,error:'Could not update the request. Please check the details and try again.'});
     }
     // The database transaction is already committed. A failed delivery leaves the

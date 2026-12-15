@@ -43,6 +43,10 @@
     },
     "crons": [
         {
+            "path": "/api/warm?task=pastoral-reminders",
+            "schedule": "*/15 * * * *"
+        },
+        {
             "path": "/api/warm",
             "schedule": "0 12 * * *"
         },
