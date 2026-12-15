@@ -13,6 +13,7 @@ const API = '/api/vault?resource=users&subResource=admission-photo';
 
 export default function AdmissionProfilePhoto({onReady}: {onReady?: (ready: boolean) => void}) {
   const [photo, setPhoto] = useState<PhotoState>();
+  const [uploaded, setUploaded] = useState(false);
   const [error, setError] = useState('');
   const [refresh, setRefresh] = useState(0);
   const [busy, setBusy] = useState(false);
@@ -33,6 +34,7 @@ export default function AdmissionProfilePhoto({onReady}: {onReady?: (ready: bool
 
   async function upload(file: File) {
     setError('');
+    setUploaded(false);
     if (file.size > 3_000_000) {
       setError('Choose a photo under 3 MB.');
       return;
@@ -51,6 +53,7 @@ export default function AdmissionProfilePhoto({onReady}: {onReady?: (ready: bool
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || 'Could not upload the photo.');
       setPhoto(current => current && {...current,url:data.url,reason:null});
+      setUploaded(true);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not upload the photo.');
     } finally { setBusy(false); }
@@ -77,6 +80,11 @@ export default function AdmissionProfilePhoto({onReady}: {onReady?: (ready: bool
             }}/>
         </label>
         {busy && <p role="status">Uploading photo…</p>}
+        {photo.url && !photo.reason && !busy && (!photo.submitted || uploaded) &&
+          <p role="status" className="rounded-lg bg-emerald-50 p-2 text-sm text-emerald-900">
+            {photo.submitted ? 'Replacement photo saved. Admissions can review it now.' :
+              'Photo saved. Complete your profile and select Submit profile so Admissions can review it.'}
+          </p>}
       </>)}
     {error && <p role="alert" className="text-sm text-red-800">{error}</p>}
   </section>;
