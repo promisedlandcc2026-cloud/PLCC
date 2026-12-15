@@ -12,6 +12,7 @@ import {
 } from '../../lib/parentDependentsClient';
 import { KidsBadgeGrid, KidsLevelBar, NewBadgeCelebration } from '../../components/kids/KidsBadges';
 import BucksPrizeShop from '../../components/kids/BucksPrizeShop';
+import RevealTheWord from '../../components/kids/RevealTheWord';
 import BucksWalletCard from '../../components/kids/BucksWalletCard';
 
 /* ------------------------------------------------------------------ */
@@ -413,6 +414,9 @@ export default function KidsViewPage() {
             </div>
           </section>
         </div>
+
+        {child.id && <RevealTheWord childId={child.id}
+          onReward={() => void fetchKidsView(childId).then(setData).catch(() => {})} />}
 
         {bucks ? <BucksWalletCard wallet={bucks} tone={tone} /> : null}
         {bucks ? (

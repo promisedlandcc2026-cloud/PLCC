@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import StickerFlood from '../ui/StickerFlood';
 
-export default function BucksAwardStickers() {
+export default function CelebrationStickers() {
   const [visible, setVisible] = useState(true);
 
   useEffect(() => {
