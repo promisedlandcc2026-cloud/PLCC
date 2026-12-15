@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {PGlite} from '@electric-sql/pglite';
 
-test('new applicants need a verified contact, submitted profile and photo or staff exception', async () => {
+test('admissions require verification and a photo or exception, and staff can admit before submission', async () => {
   const db = new PGlite();
   try {
     await db.exec(`
@@ -47,6 +47,18 @@ test('new applicants need a verified contact, submitted profile and photo or sta
     await db.query("INSERT INTO users(id,email,admission_photo_url) VALUES ($1,'second@example.test','https://example.test/photo.jpg')",[second]);
     await db.query("INSERT INTO signup_contact_verifications(user_id,method,contact) VALUES ($1,'email','second@example.test')",[second]);
     await db.query(submit,[second]);
+    const third='00000000-0000-0000-0000-000000000004';
+    await db.query('INSERT INTO auth.users VALUES ($1)',[third]);
+    await db.query("INSERT INTO users(id,email,admission_photo_url) VALUES ($1,'third@example.test','https://example.test/early.jpg')",[third]);
+    await db.exec(await readFile(new URL('../supabase/migrations/20261215020000_allow_admissions_before_profile_submission.sql',import.meta.url),'utf8'));
+    await assert.rejects(db.query(admit,[third]),/Verification needed/);
+    await db.query("INSERT INTO signup_contact_verifications(user_id,method,contact) VALUES ($1,'email','third@example.test')",[third]);
+    await db.query("UPDATE users SET admission_photo_reason='Please replace' WHERE id=$1",[third]);
+    await assert.rejects(db.query(admit,[third]),/Add a profile photo/);
+    await db.query("UPDATE users SET admission_photo_reason=NULL WHERE id=$1",[third]);
+    await db.query(admit,[third]);
+    assert.deepEqual((await db.query('SELECT role,avatar_url FROM users WHERE id=$1',[third])).rows[0],
+      {role:'MEMBER',avatar_url:'https://example.test/early.jpg'});
     await db.query(admit,[second]);
     assert.deepEqual((await db.query('SELECT role,avatar_url FROM users WHERE id=$1',[second])).rows[0],
       {role:'MEMBER',avatar_url:'https://example.test/photo.jpg'});

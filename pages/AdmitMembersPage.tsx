@@ -213,7 +213,7 @@ const AdmitMembersPage: React.FC = () => {
 
   const renderTable = (rows: Person[], ready = false, review = ready) => (
     <div className="overflow-x-auto">
-      <table className="w-full min-w-[640px] text-left text-sm" aria-label={ready ? 'Ready to admit' : 'Pending verification'}>
+      <table className="w-full min-w-[680px] text-left text-sm" aria-label={ready ? 'Ready to admit' : review ? 'Waiting for profile' : 'Pending verification'}>
         <thead className="bg-[#0d3a28] text-white">
           <tr>
             {['Member', 'Email or phone', 'Date signed up', 'Status', ...(review ? ['Action'] : [])].map((label) => (
@@ -224,56 +224,66 @@ const AdmitMembersPage: React.FC = () => {
         <tbody>
           {rows.map((p) => {
             const reminderEmail = review && !ready ? profileReminderEmail(p) : null;
+            const canAdmit = ready || Boolean(review && p.verification?.length &&
+              (p.photo?.waived || (p.photo?.url && !p.photo.reason)));
+            const verifiedContact = Boolean(p.verification?.length);
             return (
-            <tr key={p.id} className="border-t border-[#183729]/5 even:bg-[#f1f3f2]">
-              <th scope="row" className="px-5 py-3 font-bold">
-                <div className="flex items-center gap-3">
-                  {review && p.photo?.url && !p.photo.reason && !p.photo.waived
-                    ? <a href={p.photo.url} target="_blank" rel="noreferrer" aria-label={`View ${p.name}’s profile photo`}>
-                        <img src={p.photo.url} alt="" className="h-10 w-10 rounded-full object-cover"/>
-                      </a>
-                    : <UserRound size={30} aria-hidden className="shrink-0 rounded-full bg-[#dfeae1] p-1.5 text-[#234d38]" />}
-                  <div>
-                    {p.name}
-                    {p.path && <span className="block text-xs font-medium text-[#52645a]">{p.path === 'new' ? 'New guest' : 'Current member'}</span>}
-                    {ready && duplicateAdvice(p) && (
-                      <p data-testid="possible-duplicate" className="mt-2 text-xs font-medium text-amber-900">{duplicateAdvice(p)?.text}</p>
-                    )}
+              <tr key={p.id} className="border-t border-[#183729]/10 align-middle even:bg-[#f7f9f7]">
+                <th scope="row" className="px-5 py-3 font-bold">
+                  <div className="flex items-center gap-3">
+                    {review && p.photo?.url && !p.photo.reason && !p.photo.waived
+                      ? <a href={p.photo.url} target="_blank" rel="noreferrer" aria-label={`View ${p.name}’s profile photo`}>
+                          <img src={p.photo.url} alt="" className="h-10 w-10 rounded-full object-cover"/>
+                        </a>
+                      : <UserRound size={40} aria-hidden className="shrink-0 rounded-full bg-[#dfeae1] p-2 text-[#234d38]" />}
+                    <div>
+                      {p.name}
+                      {p.path && <span className="block text-xs font-medium text-[#52645a]">{p.path === 'new' ? 'New guest' : 'Current member'}</span>}
+                      {canAdmit && duplicateAdvice(p) && (
+                        <p data-testid="possible-duplicate" className="mt-2 text-xs font-medium text-amber-900">{duplicateAdvice(p)?.text}</p>
+                      )}
+                    </div>
                   </div>
-                </div>
-              </th>
-              <td className="break-all px-5 py-3">{p.contact || '—'}</td>
-              <td className="whitespace-nowrap px-5 py-3">{signupDate(p.signedUpAt)}</td>
-              <td className="px-5 py-3">
-                <span className={`inline-flex items-center gap-2 rounded-full px-3 py-1.5 text-xs font-bold ${ready ? 'bg-[#e4efe5] text-[#174a31]' : 'bg-[#fde7e4] text-[#8e231c]'}`}>
-                  {ready ? <Check size={15} aria-hidden /> : <Mail size={15} aria-hidden />}
-                  {verificationLabel(p)}
-                </span>
-                {review && p.photo?.required && <p className="mt-1 text-xs text-[#52645a]">
-                  {p.photo.waived ? 'Photo exception granted' : p.photo.reason ? `Replacement requested · ${p.photo.reason}` :
-                    !p.photo.url ? 'Waiting for a profile photo' : !p.photo.ready ? 'Waiting for profile submission' : 'Photo submitted'}
-                </p>}
-              </td>
-              {review && (
-                <td className="space-y-2 px-5 py-3">
-                  {ready && <button type="button" onClick={() => void admit(p)} disabled={busyId !== null}
-                    aria-label={`Admit ${p.name}`} className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-[#0d3a28] px-4 font-bold text-white disabled:opacity-60">
-                    {busyId === p.id ? <Loader2 size={16} className="animate-spin" aria-hidden /> : <Check size={16} aria-hidden />}
-                    Admit
-                  </button>}
-                  {reminderEmail && <a href={reminderEmail} aria-label={`Email reminder to ${p.name}`}
-                    className="inline-flex min-h-10 items-center gap-2 rounded-lg border px-3 font-semibold">
-                    <Mail size={16} aria-hidden /> Email reminder
-                  </a>}
-                  {p.photo?.required && !p.photo.waived && <div className="flex flex-wrap gap-2">
-                    {p.photo.url && !p.photo.reason && <button type="button" disabled={busyId !== null} className="min-h-10 rounded-lg border px-2"
-                      onClick={() => {setReviewReason('');setPhotoReview({person:p,action:'replace_photo'});}}>Request replacement</button>}
-                    <button type="button" disabled={busyId !== null} className="min-h-10 rounded-lg border px-2"
-                      onClick={() => {setReviewReason('');setPhotoReview({person:p,action:'waive_photo'});}}>Grant photo exception</button>
-                  </div>}
+                </th>
+                <td className="break-all px-5 py-3">{p.contact || '—'}</td>
+                <td className="whitespace-nowrap px-5 py-3">{signupDate(p.signedUpAt)}</td>
+                <td className="px-5 py-3">
+                  <span className={`inline-flex items-center gap-2 rounded-full px-3 py-1.5 text-xs font-bold ${verifiedContact ? 'bg-[#e4efe5] text-[#174a31]' : 'bg-[#fde7e4] text-[#8e231c]'}`}>
+                    {verifiedContact ? <Check size={15} aria-hidden /> : <Mail size={15} aria-hidden />}
+                    {verificationLabel(p)}
+                  </span>
+                  {review && p.photo?.required && <p className="mt-1 text-xs text-[#52645a]">
+                    {p.photo.waived ? 'Photo exception granted' : p.photo.reason ? `Replacement requested · ${p.photo.reason}` :
+                      !p.photo.url ? 'Waiting for a profile photo' : !p.photo.ready ? 'Photo uploaded · profile pending' : 'Photo submitted'}
+                  </p>}
                 </td>
-              )}
-            </tr>
+                {review && (
+                  <td className="px-5 py-3">
+                    <div className="flex flex-wrap items-center gap-2">
+                      {canAdmit && <button type="button" onClick={() => void admit(p)} disabled={busyId !== null}
+                        aria-label={`Admit ${p.name}`} className="inline-flex min-h-10 items-center gap-2 rounded-lg bg-[#0d3a28] px-3 font-bold text-white disabled:opacity-60">
+                        {busyId === p.id ? <Loader2 size={16} className="animate-spin" aria-hidden /> : <Check size={16} aria-hidden />}
+                        Admit
+                      </button>}
+                      {reminderEmail && <a href={reminderEmail} aria-label={`Email reminder to ${p.name}`}
+                        className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-[#dce4de] bg-white px-3 font-semibold">
+                        <Mail size={16} aria-hidden /> Email reminder
+                      </a>}
+                    </div>
+                    {p.photo?.required && !p.photo.waived && (
+                      <details className="mt-1 text-xs text-[#52645a]">
+                        <summary className="w-fit cursor-pointer rounded px-1 py-2 font-semibold">Photo options</summary>
+                        <div className="flex flex-wrap gap-2 pb-1">
+                          {p.photo.url && !p.photo.reason && <button type="button" disabled={busyId !== null} className="min-h-10 rounded-lg border border-[#dce4de] bg-white px-2"
+                            onClick={() => {setReviewReason('');setPhotoReview({person:p,action:'replace_photo'});}}>Request replacement</button>}
+                          <button type="button" disabled={busyId !== null} className="min-h-10 rounded-lg border border-[#dce4de] bg-white px-2"
+                            onClick={() => {setReviewReason('');setPhotoReview({person:p,action:'waive_photo'});}}>Grant photo exception</button>
+                        </div>
+                      </details>
+                    )}
+                  </td>
+                )}
+              </tr>
             );
           })}
         </tbody>
@@ -375,7 +385,7 @@ const AdmitMembersPage: React.FC = () => {
                 {pdfError && <p role="alert" className="mt-3 text-center text-sm font-bold text-red-700">{pdfError}</p>}
                 <aside className="mt-6 flex flex-wrap items-center gap-x-5 gap-y-2 rounded-xl bg-[#e9f0e8] px-5 py-4">
                   <h2 className="flex items-center gap-2 text-lg font-extrabold"><Info size={22} aria-hidden /> Next Steps</h2>
-                  <p className="max-w-3xl text-sm leading-relaxed">Ask applicants to sign in to PLCC ONE with the email or phone number they registered and enter the code they receive. New applicants also need to submit their profile and a photo before they appear under Ready to Admit.</p>
+                  <p className="max-w-3xl text-sm leading-relaxed">Ask applicants to sign in to PLCC ONE with the email or phone number they registered and enter the code they receive. New applicants with a photo or a photo exception can be admitted after verification. A completed profile appears under Ready to Admit.</p>
                 </aside>
               </section>
             )}
@@ -391,7 +401,7 @@ const AdmitMembersPage: React.FC = () => {
             </form>}
             {incomplete.length > 0 && <section aria-labelledby="finish-profile">
               <h2 id="finish-profile" className="mb-3 text-xl font-extrabold">Waiting for profile ({incomplete.length})</h2>
-              {renderTable(incomplete, false, true)}
+              <div className="overflow-hidden rounded-xl border border-[#dce4de]">{renderTable(incomplete, false, true)}</div>
             </section>}
             {verified.length > 0 && (
               <section aria-labelledby="ready-to-admit">
