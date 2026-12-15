@@ -185,10 +185,10 @@ export const departmentsApi = {
   performance: () => request<{ departments: { id: string; name: string; color: string; icon: string; headName: string | null; memberCount: number; performance: Performance }[] }>(`${URL_BASE}&view=performance`),
   get: (id: string) => request<DepartmentDetail>(`${URL_BASE}&id=${encodeURIComponent(id)}`),
   matrix: () => request<{ matrix: Record<DeptRole, DeptPermission[]> }>(`${URL_BASE}&view=matrix`),
-  createKaLinkInvite: (id: string, scope: 'room' | 'call') =>
+  createKaLinkInvite: (id: string, scope: 'room' | 'call', recipientUserId?: string) =>
     request<{ ok: true; invite: string }>(URL_BASE, {
       method: 'POST',
-      body: JSON.stringify({ action: 'create_ka_link_invite', id, scope }),
+      body: JSON.stringify({ action: 'create_ka_link_invite', id, scope, recipientUserId }),
     }),
   post: (body: Record<string, unknown>) => request<{ ok: true; id?: string }>(URL_BASE, { method: 'POST', body: JSON.stringify(body) }),
 };

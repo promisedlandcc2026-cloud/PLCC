@@ -360,7 +360,7 @@ function QuickActionsBody({ w, env, light }: { w: WorkspaceWidget; env: WidgetEn
         const inner = <><Icon size={22} aria-hidden className={light ? 'text-white' : 'text-[#0f3d2c]'} /><span>{info.label}</span></>;
         if (a === 'popup') return <a key={a} href="#/departments/pop-ups" className={tile}>{inner}</a>;
         if (a === 'ka_link' && env.data.kaLinkRoom) {
-          return <a key={a} href={`${CHAT_ORIGIN}/#/community/chat?channel=${encodeURIComponent(env.data.kaLinkRoom.channelId)}`} target="_blank" rel="noreferrer" className={tile}>{inner}</a>;
+          return <a key={a} href={`${CHAT_ORIGIN}/community/chat/${encodeURIComponent(env.data.kaLinkRoom.channelId)}?tab=ministries`} target="_blank" rel="noreferrer" className={tile}>{inner}</a>;
         }
         return <button key={a} type="button" disabled={env.editing} onClick={() => info.tab && env.onOpen(info.tab)} className={tile}>{inner}</button>;
       })}
@@ -683,12 +683,13 @@ function ApprovalsBody({ env, light }: { env: WidgetEnv; light: boolean }) {
   );
 }
 
-function KaLinkBody({ env, light }: { env: WidgetEnv; light: boolean }) {
+export function KaLinkBody({ env, light }: { env: WidgetEnv; light: boolean }) {
   const { data } = env;
   const d = data.department;
   const room = data.kaLinkRoom;
   const [inviteLink, setInviteLink] = useState('');
   const [copied, setCopied] = useState(false);
+  const [recipient, setRecipient] = useState('');
   const { busy, err, run } = useBusy();
   if (!d.isActive || (!room && !data.canCreateKaLinkRoom)) return hint('No Ka Link room yet. The Head or Assistant Head can create one.', light);
   const btn = `inline-flex min-h-[44px] items-center gap-2 rounded-xl px-4 text-sm font-bold disabled:opacity-40 ${light ? 'bg-white text-[#0d1a14]' : 'bg-[#0f3d2c] text-white'}`;
@@ -707,28 +708,46 @@ function KaLinkBody({ env, light }: { env: WidgetEnv; light: boolean }) {
   const invite = (scope: 'room' | 'call') => run(async () => {
     setInviteLink('');
     setCopied(false);
-    const result = await departmentsApi.createKaLinkInvite(d.id, scope);
+    const result = await departmentsApi.createKaLinkInvite(d.id, scope, scope === 'call' ? recipient || undefined : undefined);
     setInviteLink(`${CHAT_ORIGIN}/ministry-invite?k=${encodeURIComponent(result.invite)}`);
   });
   return (
     <div className="space-y-3">
-      <p className={`text-sm ${light ? 'text-white/85' : 'text-gray-600'}`}><b className={light ? 'text-white' : 'text-[#0d1a14]'}>{room.name}</b> — members get in automatically. {data.canInviteToKaLink ? 'You can start calls here.' : 'You’ll get a notification when a call starts.'}</p>
+      <p className={`text-sm ${light ? 'text-white/85' : 'text-gray-600'}`}><b className={light ? 'text-white' : 'text-[#0d1a14]'}>{room.name}</b></p>
       <div className="flex flex-wrap gap-2">
-        <a href={`${CHAT_ORIGIN}/#/community/chat?channel=${encodeURIComponent(room.channelId)}`} target="_blank" rel="noreferrer" className={btn}><Phone size={16} aria-hidden /> Open in Ka Link</a>
-        {data.canInviteToKaLink && !env.editing ? (
-          <>
-            <button type="button" disabled={busy} onClick={() => void invite('call')} className={ghost}>Invite to call</button>
-            <button type="button" disabled={busy} onClick={() => void invite('room')} className={ghost}>Room link</button>
-          </>
-        ) : null}
+        <a href={`${CHAT_ORIGIN}/community/chat/${encodeURIComponent(room.channelId)}?tab=ministries${data.canInviteToKaLink && !env.editing ? '&huddle=start' : ''}`} target="_blank" rel="noreferrer" className={btn}>
+          <Phone size={16} aria-hidden /> {data.canInviteToKaLink && !env.editing ? 'Start Ka Link call' : 'Open in Ka Link'}
+        </a>
+        {data.canInviteToKaLink && !env.editing && (
+          <button type="button" disabled={busy} onClick={() => void invite('room')} className={ghost}>Create room invite</button>
+        )}
       </div>
+      {data.canInviteToKaLink && !env.editing && (
+        <div className="space-y-2">
+          <p className={`text-xs ${light ? 'text-white/65' : 'text-gray-500'}`}>Once the call is live, choose a member and share their invitation link.</p>
+          <label className="block text-sm font-semibold">
+            Invite to live call
+            <select value={recipient} disabled={busy} onChange={(e) => {
+              setRecipient(e.target.value);
+              setInviteLink('');
+              setCopied(false);
+            }} className="mt-1 block min-h-[44px] w-full rounded-xl border border-gray-200 bg-white px-3 text-[#0d1a14]">
+              <option value="">Any department member with the link</option>
+              {(data.members ?? []).filter((member) => member.userId !== data.me_id).map((member) => (
+                <option key={member.userId} value={member.userId}>{member.name}</option>
+              ))}
+            </select>
+          </label>
+          <button type="button" disabled={busy} onClick={() => void invite('call')} className={ghost}>Create call invite</button>
+        </div>
+      )}
       {inviteLink ? (
         <div className="flex flex-col gap-2 sm:flex-row">
           <input readOnly aria-label="Invitation link" value={inviteLink} onFocus={(e) => e.currentTarget.select()} className="min-h-[44px] w-full rounded-xl border border-gray-200 px-3 text-base text-[#0d1a14]" />
           <button type="button" onClick={() => { void navigator.clipboard?.writeText(inviteLink).then(() => setCopied(true)).catch(() => undefined); }} className={ghost}>{copied ? 'Copied' : 'Copy'}</button>
         </div>
       ) : null}
-      {data.canInviteToKaLink ? <p className={`text-xs ${light ? 'text-white/65' : 'text-gray-500'}`}>Invitation links only work for members of {d.name}. Call links last 15 minutes; room links 24 hours.</p> : null}
+      {data.canInviteToKaLink ? <p className={`text-xs ${light ? 'text-white/65' : 'text-gray-500'}`}>Call invites expire after 15 minutes or when the call ends. Room invites expire after 24 hours.</p> : null}
       <Err text={err} />
     </div>
   );
