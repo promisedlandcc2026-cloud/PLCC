@@ -1,7 +1,7 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { AccessToken, RoomServiceClient } from 'livekit-server-sdk';
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { fetchChannel, isDepartmentKaLinkHead, isDepartmentKaLinkRoom, isMinistryOversightRole } from './communityChatSecurity.js';
+import { fetchChannel, isDepartmentKaLinkHead, isDepartmentKaLinkRoom, isMinistryOversightRole, ministryRoomAccess } from './communityChatSecurity.js';
 import { getLiveKitServerConfig, isVoiceRoomFull, readHuddleStage, planVoiceAccessToken, voiceRoomNameForChannel } from './livekitVoice.js';
 import { huddleUserBlocked } from './huddleStage.js';
 import { isBlockedRole } from './departments/access.js';
@@ -94,9 +94,13 @@ export async function handleDepartmentKaLinkInvite(
       return fail(403, `This Ka Link is for members of ${name}. Ask the department Head to add you, or ask church leadership for access.`);
     }
   }
+  const mode = ministryRoomAccess(channel);
+  if (mode === 'department' && !redeemerIsMember) {
+    return fail(403, 'This room is limited to its department members.');
+  }
   if (scope === 'room') {
     // Members already have access (from the department list), so nothing to store.
-    if (redeemerIsMember) return res.status(200).json({ ok: true, scope, channelId: channel.id });
+    if (redeemerIsMember && mode !== 'locked') return res.status(200).json({ ok: true, scope, channelId: channel.id });
     const { error: grantError } = await supabase.from('ka_link_department_room_grants')
       .upsert({ department_id: department, channel_id: channel.id, user_id: userId }, { ignoreDuplicates: true });
     if (grantError) return fail(503, 'Room invitations are unavailable.');

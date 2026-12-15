@@ -150,6 +150,8 @@ import {
     canCreateCommunityChannels,
     canDeleteCommunityChannelSync,
     canManageChannelMembers,
+    canSetMinistryRoomAccess,
+    ministryRoomAccess,
     countUnreadByChannel,
     enrichMessagesWithAvatars,
     fetchChannel,
@@ -5643,10 +5645,14 @@ const handleCommunity = async (req: any, res: any) => {
                     if (linkError) throw linkError;
                     for (const room of linkedRooms || []) candidates.set(room.id, room);
                 }
+                const { data: configured, error: configError } = await supabaseAdmin.from('chat_channels')
+                    .select(roomFields + ', ministry_access').not('ministry_access', 'is', null);
+                if (configError && !['42703', 'PGRST204'].includes(configError.code)) throw configError;
+                for (const room of configured || []) candidates.set(room.id, room);
                 const accessible = new Set(data.map((channel) => channel.id));
                 const locked = [...candidates.values()]
                     .filter((channel) => !accessible.has(channel.id) && isDepartmentKaLinkRoom(channel))
-                    .map(({ id, name }) => ({ id, name, visibility: 'ministry', locked: true }))
+                    .map((room) => ({ id: room.id, name: room.name, visibility: 'ministry', locked: true, inviteOnly: ministryRoomAccess(room) === 'locked' }))
                     .sort((a, b) => String(a.name || '').localeCompare(String(b.name || '')));
                 return res.status(200).json([...data, ...locked]);
             }
@@ -7330,11 +7336,28 @@ const handleCommunity = async (req: any, res: any) => {
                     (await canManageChannelMembers(supabaseAdmin, gate.channel, authUserId, authRole));
                 if (!mayManage) return res.status(403).json({ ok: false, error: 'Only this group’s admins can change its settings.' });
                 const patch: Record<string, unknown> = {};
+                if (req.body?.ministryAccess !== undefined) {
+                    if (!canSetMinistryRoomAccess(gate.channel, authRole)) {
+                        return res.status(403).json({ ok: false, error: 'Only Super Admins can change ministry room access.' });
+                    }
+                    const mode = req.body.ministryAccess;
+                    if (mode !== null && !['locked', 'department', 'signed_in'].includes(mode)) {
+                        return res.status(400).json({ ok: false, error: 'Choose a valid room access setting.' });
+                    }
+                    if (mode === 'department') {
+                        const linked = await supabaseAdmin.from('departments').select('id')
+                            .eq('ka_link_channel_id', cid).eq('is_active', true).limit(1);
+                        if (linked.error) return res.status(503).json({ ok: false, error: 'Could not check the linked department.' });
+                        if (!linked.data?.length) return res.status(400).json({ ok: false, error: 'Link an active department to this room in Canaan first.' });
+                    }
+                    patch.ministry_access = mode;
+                }
                 if (typeof req.body?.announceOnly === 'boolean') patch.announce_only = req.body.announceOnly;
                 if (typeof req.body?.name === 'string') {
                     const name = req.body.name.trim().slice(0, 80);
                     if (!name) return res.status(400).json({ ok: false, error: 'The group needs a name.' });
-                    if (isRestrictedMinistryChannel({ ...gate.channel, name }) !== isRestrictedMinistryChannel(gate.channel)) {
+                    if (isRestrictedMinistryChannel({ ...gate.channel, name }) !== isRestrictedMinistryChannel(gate.channel) ||
+                        isIntercessorsRoom(name) !== isIntercessorsRoom(gate.channel.name)) {
                         return res.status(400).json({ ok: false, error: 'The name cannot move a channel between Ministries and Prayer Gatherings.' });
                     }
                     patch.name = name;
@@ -7343,6 +7366,9 @@ const handleCommunity = async (req: any, res: any) => {
                 if (!Object.keys(patch).length) return res.status(400).json({ ok: false, error: 'Nothing to change.' });
                 const { data, error } = await supabaseAdmin.from('chat_channels').update(patch).eq('id', cid).select().single();
                 if (error) {
+                    if (error.code === 'PGRST204' && error.message.includes('ministry_access')) {
+                        return res.status(503).json({ ok: false, error: 'Ministry room access needs the database update.' });
+                    }
                     return res.status(/announce_only/.test(error.message) ? 503 : 500).json({
                         ok: false,
                         error: /announce_only/.test(error.message)
@@ -7354,7 +7380,7 @@ const handleCommunity = async (req: any, res: any) => {
                 await logAudit({
                     userId: authUserId,
                     action: 'Chat group settings changed',
-                    details: { fields: Object.keys(patch), announceOnly: patch.announce_only },
+                    details: { fields: Object.keys(patch), announceOnly: patch.announce_only, ministryAccess: patch.ministry_access },
                     resourceType: 'chat_channel',
                     resourceId: cid,
                     req,
@@ -7427,6 +7453,8 @@ const handleCommunity = async (req: any, res: any) => {
                     // Room leaders pin; in a DM either person can.
                     canPin: perm.canStart,
                     canManage,
+                    ...(canSetMinistryRoomAccess(gate.channel, authRole) &&
+                        Object.hasOwn(gate.channel, 'ministry_access') ? { ministryAccess: ministryRoomAccess(gate.channel) } : {}),
                     canDeleteOthers: await canModerateRoomChat(gate.channel),
                     pinned: pinned.map((p) => ({
                         id: p.id,
