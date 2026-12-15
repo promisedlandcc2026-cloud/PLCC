@@ -12454,6 +12454,7 @@ const handleSettings = async (req: any, res: any) => {
                         });
                     }
 
+                    const { enrichMemberRosterAvatars } = await import('./memberRosterAvatars.js');
                     const requestedMemberId = String(req.query?.memberId || '').trim();
                     if (requestedMemberId) {
                         if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(requestedMemberId)) {
@@ -12473,7 +12474,8 @@ const handleSettings = async (req: any, res: any) => {
                         if (!oneMember) {
                             return res.status(404).json({ ok: false, error: 'Member not found.' });
                         }
-                        return res.status(200).json({ ok: true, member: oneMember });
+                        const [member] = await enrichMemberRosterAvatars(supabaseAdmin, [oneMember]);
+                        return res.status(200).json({ ok: true, member });
                     }
 
                     const { query } = req.query;
@@ -12540,7 +12542,7 @@ const handleSettings = async (req: any, res: any) => {
                             supabaseAdmin,
                             sortMembersAlpha(data2 || [])
                         );
-                        return res.status(200).json({ ok: true, members: enrichedFallback });
+                        return res.status(200).json({ ok: true, members: await enrichMemberRosterAvatars(supabaseAdmin, enrichedFallback) });
                     }
                     let enriched = await enrichMembersBirthdayFromUsers(supabaseAdmin, data || []);
                     // Multi-word: keep rows where every token appears somewhere in the member identity text.
@@ -12561,7 +12563,7 @@ const handleSettings = async (req: any, res: any) => {
                             });
                         }
                     }
-                    return res.status(200).json({ ok: true, members: sortMembersAlpha(enriched) });
+                    return res.status(200).json({ ok: true, members: await enrichMemberRosterAvatars(supabaseAdmin, sortMembersAlpha(enriched)) });
                 }
                 if (req.method === 'POST') {
                     if (!requirePeopleStaff()) return;
