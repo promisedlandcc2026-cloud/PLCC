@@ -161,6 +161,7 @@ import {
     isClientVaultAiSpoofAttempt,
     isRestrictedMinistryChannel,
     isDepartmentKaLinkRoom,
+    isConfigurableMinistryRoom,
     listAccessibleChannels,
     listAuthorizedMinistryIds,
     listMentionCandidatesForChannel,
@@ -5691,7 +5692,7 @@ const handleCommunity = async (req: any, res: any) => {
                 for (const room of configured || []) candidates.set(room.id, room);
                 const accessible = new Set(data.map((channel) => channel.id));
                 const locked = [...candidates.values()]
-                    .filter((channel) => !accessible.has(channel.id) && isDepartmentKaLinkRoom(channel))
+                    .filter((channel) => !accessible.has(channel.id) && isConfigurableMinistryRoom(channel))
                     .map((room) => ({ id: room.id, name: room.name, visibility: 'ministry', locked: true, inviteOnly: ministryRoomAccess(room) === 'locked' }))
                     .sort((a, b) => String(a.name || '').localeCompare(String(b.name || '')));
                 return res.status(200).json([...data, ...locked]);
@@ -6303,6 +6304,15 @@ const handleCommunity = async (req: any, res: any) => {
                         visibility: 'ministry',
                         ministry_id: ministryId,
                     };
+                }
+
+                if (req.body?.ministryAccess !== undefined) {
+                    if (kind !== 'private' || req.body.ministryAccess !== 'signed_in' ||
+                        !canSetMinistryRoomAccess({ ...insertRow, id: '' }, authRole)) {
+                        return res.status(403).json({ ok: false, error: 'Only Super Admins can open a new ministry group to approved members.' });
+                    }
+                    insertRow.ministry_access = 'signed_in';
+                    if (req.body.announceOnly === true) insertRow.announce_only = true;
                 }
 
                 // Reject client attempts to create leadership/dm via this path
@@ -7396,7 +7406,7 @@ const handleCommunity = async (req: any, res: any) => {
                 if (typeof req.body?.name === 'string') {
                     const name = req.body.name.trim().slice(0, 80);
                     if (!name) return res.status(400).json({ ok: false, error: 'The group needs a name.' });
-                    if (ministryRoomAccess(gate.channel) && !isDepartmentKaLinkRoom({ ...gate.channel, name })) {
+                    if (ministryRoomAccess(gate.channel) && !isConfigurableMinistryRoom({ ...gate.channel, name })) {
                         return res.status(400).json({ ok: false, error: 'A ministry room with custom access must keep a ministry room name.' });
                     }
                     if (isRestrictedMinistryChannel({ ...gate.channel, name }) !== isRestrictedMinistryChannel(gate.channel) ||

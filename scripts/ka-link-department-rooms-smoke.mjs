@@ -197,3 +197,13 @@ assert.equal(canSetMinistryRoomAccess(intercessors, 'SUPER_ADMIN'), false);
 assert.equal(await access(db, intercession, 'outsider'), true, 'legacy Intercession access is preserved');
 assert.equal(await access(db, {...intercession,ministry_access:'locked'}, 'outsider'), false);
 assert.equal(await access(db, {...intercessors,ministry_access:'signed_in'}, 'outsider'), false);
+
+const welcome = {id:'welcome', name:'Welcome New Members', type:'private', visibility:'private'};
+db.tables.chat_channels.push(welcome);
+assert.equal(canSetMinistryRoomAccess(welcome, 'SUPER_ADMIN'), true);
+assert.equal(canSetMinistryRoomAccess(welcome, 'ADMIN'), false);
+assert.equal(await access(db, welcome, 'outsider'), false);
+welcome.ministry_access = 'signed_in';
+assert.equal(await access(db, welcome, 'outsider'), true);
+assert.ok((await listed(db, 'outsider')).includes(welcome.id));
+assert.equal(await access(db, welcome, 'pending'), false);
