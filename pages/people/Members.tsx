@@ -80,6 +80,16 @@ interface Member {
   role?: string;
 }
 
+function MemberAvatar({ member, className }: { member: Member; className: string }) {
+  const [failedUrl, setFailedUrl] = useState<string>();
+  return <div className={`flex shrink-0 items-center justify-center overflow-hidden ${className}`}>
+    {member.avatarUrl && failedUrl !== member.avatarUrl ? (
+      <img src={member.avatarUrl} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover"
+        onError={() => setFailedUrl(member.avatarUrl)} />
+    ) : <span aria-hidden>{(member.firstName || member.name).trim().charAt(0).toUpperCase() || '?'}</span>}
+  </div>;
+}
+
 const PAGE_SIZE = 10;
 
 const MembersPage: React.FC = () => {
@@ -1011,9 +1021,7 @@ const MembersPage: React.FC = () => {
                 >
                   <td className="px-8 py-5">
                     <div className="flex items-center gap-3">
-                      <div className="w-10 h-10 rounded-xl bg-burgundy text-gold flex items-center justify-center font-bold text-xs shrink-0">
-                        {member.name.charAt(0)}
-                      </div>
+                      <MemberAvatar member={member} className="h-10 w-10 rounded-xl bg-burgundy text-xs font-bold text-gold" />
                       <div className="min-w-0">
                         <p className="text-sm font-bold text-[#0d1a14] truncate">{member.name}</p>
                         <p className="text-[11px] text-gray-400 truncate">{member.email}</p>
@@ -1105,9 +1113,7 @@ const MembersPage: React.FC = () => {
             >
               <div className="flex items-start justify-between">
                 <div className="flex items-center gap-4">
-                  <div className="w-12 h-12 rounded-full bg-[#dce4ce] text-[#173527] flex items-center justify-center font-serif font-bold text-lg shrink-0">
-                    {member.name.charAt(0)}
-                  </div>
+                  <MemberAvatar member={member} className="h-12 w-12 rounded-full bg-[#dce4ce] font-serif text-lg font-bold text-[#173527]" />
                   <div className="min-w-0">
                     <h3 className="text-base font-black text-[#0d1a14] truncate">{member.name}</h3>
                     <p className="text-xs text-gray-400 truncate">{member.email}</p>
@@ -1447,13 +1453,7 @@ const MemberDetailsModal = ({
           <div className="flex flex-col items-center px-4 pb-6 pt-4 text-center sm:px-8 sm:pb-8">
             {!showQR && (
               <div className="w-24 h-24 rounded-3xl bg-white p-2 shadow-lg mb-4 cursor-pointer hover:scale-105 transition-transform" onClick={() => setActiveTab('profile')}>
-                {member.avatarUrl ? (
-                  <img src={member.avatarUrl} alt={member.name} className="w-full h-full rounded-2xl object-cover" />
-                ) : (
-                  <div className="w-full h-full bg-gold-cream text-burgundy rounded-2xl flex items-center justify-center font-black text-3xl">
-                    {member.firstName ? member.firstName.charAt(0) : member.name.charAt(0)}
-                  </div>
-                )}
+                <MemberAvatar member={member} className="h-full w-full rounded-2xl bg-gold-cream text-3xl font-black text-burgundy" />
               </div>
             )}
 
