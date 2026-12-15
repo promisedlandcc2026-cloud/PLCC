@@ -8,7 +8,7 @@ import { isBlockedRole } from './departments/access.js';
 
 
 type Scope = 'call' | 'room';
-type Claims = { department: string; channel: string; by: string; scope: Scope; sid?: string; exp: number };
+type Claims = { department: string; channel: string; by: string; scope: Scope; sid?: string; recipient?: string; exp: number };
 const UUID = /^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/i;
 const mac = (secret: string, data: string) => createHmac('sha256', secret).update('department-invite:' + data).digest();
 type CallConfig = NonNullable<ReturnType<typeof getLiveKitServerConfig>>;
@@ -70,6 +70,22 @@ export async function handleDepartmentKaLinkInvite(
   if (scope !== 'room' && scope !== 'call') return fail(400, 'Choose a room or live-call invitation.');
   if (!redeem && body.action !== 'create') return fail(400, 'Invalid invitation action.');
 
+  const recipient = redeem ? claims?.recipient : body.recipientUserId;
+  if (recipient !== undefined) {
+    if (scope !== 'call' || typeof recipient !== 'string' || !UUID.test(recipient)) {
+      return fail(400, 'Choose a department member for the live call.');
+    }
+    if (redeem && recipient !== userId) return fail(403, 'This invitation is for another member.');
+    const [membership, account] = await Promise.all([
+      supabase.from('department_members').select('user_id').eq('department_id', department).eq('user_id', recipient).maybeSingle(),
+      supabase.from('users').select('role').eq('id', recipient).maybeSingle(),
+    ]);
+    if (membership.error || account.error) return fail(503, 'Could not verify the invited member.');
+    if (!membership.data || isBlockedRole(account.data?.role)) {
+      return fail(403, 'The invitee must be an approved member of this department.');
+    }
+  }
+
   let sid: string | undefined;
   if (scope === 'call') {
     if (!config) return fail(503, 'Live Ka Link is unavailable.');
@@ -79,7 +95,7 @@ export async function handleDepartmentKaLinkInvite(
   }
   if (!redeem) {
     const exp = Date.now() + (scope === 'call' ? 15 * 60_000 : 24 * 60 * 60_000);
-    const payload = Buffer.from(JSON.stringify({ department, channel: channel.id, by, scope, sid, exp })).toString('base64url');
+    const payload = Buffer.from(JSON.stringify({ department, channel: channel.id, by, scope, sid, recipient, exp })).toString('base64url');
     return res.status(200).json({ ok: true, invite: `${payload}.${mac(secret, payload).toString('base64url')}` });
   }
   // Ministry privacy: a Head's invitation only works for members of that department.

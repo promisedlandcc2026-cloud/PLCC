@@ -157,6 +157,44 @@ assert.equal(authorized.status, 200, 'admin-authorized guest gets in');
 assert.equal(db.tables.ka_link_department_room_grants.length, 1, 'authorized guest stored as a grant');
 assert.equal(await access(db, MEDIA_ROOM, 'outsider'), true, 'authorized guest can open the room');
 
+// A Head can invite a specific approved member of their own department to a live session.
+const recipient = '33333333-3333-4333-8333-333333333333';
+const departmentId = seed.departments[0].id;
+db.tables.users.push({ id: recipient, role: 'MEMBER' });
+const selectedMember = { department_id: departmentId, user_id: recipient, dept_role: 'MEMBER' };
+db.tables.department_members.push(selectedMember);
+const targeted = { action: 'create', departmentId, scope: 'call', recipientUserId: recipient };
+const liveKitEnv = { LIVEKIT_URL: 'ws://localhost:7880', LIVEKIT_API_KEY: 'test-key', LIVEKIT_API_SECRET: 'test-secret' };
+const originalEnv = Object.fromEntries(Object.keys(liveKitEnv).map((key) => [key, process.env[key]]));
+const originalFetch = globalThis.fetch;
+let rooms = [{ sid: 'RM_test', name: 'awc-room-media', numParticipants: 1 }];
+Object.assign(process.env, liveKitEnv);
+globalThis.fetch = async (url) => {
+  assert.match(String(url), /^http:\/\/localhost:7880\/twirp\/livekit.RoomService\/List(Rooms|Participants)$/);
+  return Response.json(String(url).endsWith('/ListRooms') ? { rooms } : { participants: [] });
+};
+try {
+  assert.equal((await call({ ...targeted, recipientUserId: departmentId }, 'derrick')).status, 403);
+  const { status, json } = await call(targeted, 'derrick');
+  assert.equal(status, 200, 'Head can invite a roster member to the live call');
+  const redeem = { action: 'redeem', invite: json.invite };
+  assert.equal((await call(redeem, 'asst')).status, 403, 'forwarding the link does not transfer admission');
+  const admitted = await call(redeem, recipient);
+  assert.equal(admitted.status, 200, 'the selected member receives admission to the live call');
+  assert.equal(admitted.json.identity, recipient);
+  assert.ok(admitted.json.token);
+  rooms = [{ ...rooms[0], sid: 'RM_restarted' }];
+  assert.equal((await call(redeem, recipient)).status, 409, 'a replacement call does not accept the link');
+  db.tables.department_members.pop();
+  assert.equal((await call(redeem, recipient)).status, 403, 'roster removal revokes the targeted invite');
+} finally {
+  globalThis.fetch = originalFetch;
+  for (const [key, value] of Object.entries(originalEnv)) {
+    if (value === undefined) delete process.env[key];
+    else process.env[key] = value;
+  }
+}
+
 console.log('Ka Link department rooms: member-only access, head/assistant start, revocation, notifications and member-only invites passed.');
 
 // Changing the room policy updates both the directory and entry checks.

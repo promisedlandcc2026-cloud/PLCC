@@ -42,6 +42,7 @@ import WorkspaceEditor from './workspace/WorkspaceEditor';
 import DiscoveryPage from './discovery/DiscoveryPage';
 import DiscoveryEditor from './discovery/DiscoveryEditor';
 import { defaultDiscovery } from '../../lib/discovery';
+import { KaLinkBody } from './workspace/Widgets';
 import { CustomizeMenu, DepartmentSwitcher, WorkspaceGrid, WorkspaceHero, WorkspaceTabs, orderTabs, pageBackground } from './workspace/WorkspaceView';
 import { accentColor, defaultWorkspace, type WorkspaceViewer } from '../../lib/workspace';
 import { RolesRights } from './RolesRights';
@@ -258,6 +259,14 @@ export default function DepartmentDashboard() {
       <div className="max-w-6xl mx-auto px-3 pt-6 sm:px-4">
         {tab === 'overview' ? (
           <>
+            {(data.canInviteToKaLink || data.canCreateKaLinkRoom) &&
+              !workspace.config.sections.some((section) => !section.hidden &&
+                section.widgets.some((widget) => widget.type === 'ka_link')) && (
+                <section className="mb-5 rounded-2xl border border-[#ebe6d8] bg-white p-4">
+                  <h2 className="mb-3 text-lg font-bold text-[#0d1a14]">Department Ka Link</h2>
+                  <KaLinkBody key={id} env={{ ...env, accent, editing: false }} light={false} />
+                </section>
+              )}
             <WorkspaceGrid config={workspace.config} env={{ ...env, accent, editing: false }} />
             {!data.can['finance.view'] && data.amIMember ? (
               <p className="mt-6 flex items-start gap-2 rounded-2xl border border-gray-100 bg-white p-4 text-xs text-gray-500">

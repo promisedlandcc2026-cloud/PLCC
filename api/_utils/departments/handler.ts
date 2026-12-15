@@ -504,7 +504,7 @@ async function handlePost(req: any, res: any, admin: any, me: string, church: Re
   // ---- Structure (admins) ----
   if (action === 'create_ka_link_invite') {
     const { handleDepartmentKaLinkInvite } = await import('../departmentKaLinkInvites.js');
-    return await handleDepartmentKaLinkInvite(admin, { action: 'create', departmentId: body.id, scope: body.scope }, me, role, res);
+    return await handleDepartmentKaLinkInvite(admin, { action: 'create', departmentId: body.id, scope: body.scope, recipientUserId: body.recipientUserId }, me, role, res);
   }
 
   if (action === 'announce_all_departments') {
