@@ -7356,6 +7356,9 @@ const handleCommunity = async (req: any, res: any) => {
                 if (typeof req.body?.name === 'string') {
                     const name = req.body.name.trim().slice(0, 80);
                     if (!name) return res.status(400).json({ ok: false, error: 'The group needs a name.' });
+                    if (ministryRoomAccess(gate.channel) && !isDepartmentKaLinkRoom({ ...gate.channel, name })) {
+                        return res.status(400).json({ ok: false, error: 'A ministry room with custom access must keep a ministry room name.' });
+                    }
                     if (isRestrictedMinistryChannel({ ...gate.channel, name }) !== isRestrictedMinistryChannel(gate.channel) ||
                         isIntercessorsRoom(name) !== isIntercessorsRoom(gate.channel.name)) {
                         return res.status(400).json({ ok: false, error: 'The name cannot move a channel between Ministries and Prayer Gatherings.' });

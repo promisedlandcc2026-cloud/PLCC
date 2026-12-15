@@ -189,3 +189,11 @@ assert.equal(await access(db, controlled, 'media-member'), true);
 assert.equal(await access(db, controlled, 'outsider'), false);
 assert.ok(!(await listed(db, 'outsider')).includes(controlled.id));
 assert.ok(!(await resolveMentionEligibleUserIds(db, controlled, '')).includes('outsider'));
+
+const intercession = {id:'intercession-department',name:'Intercession',type:'public',visibility:'open'};
+const intercessors = {id:'intercessors-prayer',name:'Intercessors',type:'public',visibility:'open'};
+assert.equal(canSetMinistryRoomAccess(intercession, 'SUPER_ADMIN'), true);
+assert.equal(canSetMinistryRoomAccess(intercessors, 'SUPER_ADMIN'), false);
+assert.equal(await access(db, intercession, 'outsider'), true, 'legacy Intercession access is preserved');
+assert.equal(await access(db, {...intercession,ministry_access:'locked'}, 'outsider'), false);
+assert.equal(await access(db, {...intercessors,ministry_access:'signed_in'}, 'outsider'), false);

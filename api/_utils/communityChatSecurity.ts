@@ -109,11 +109,12 @@ export const DEPARTMENT_ROOM_LEAD_ROLES = ['HEAD', 'ASSISTANT_HEAD'];
 export function isRestrictedMinistryChannel(channel: ChatChannelRow): boolean {
   const name = String(channel.name || '');
   return !isDmChannel(channel) && !name.startsWith('DM_') &&
-    !guestGatheringKey(name) && !/intercess/i.test(name);
+    !guestGatheringKey(name) && !isIntercessorsRoom(name) &&
+    (!/intercess/i.test(name) || Boolean(ministryRoomAccess(channel)));
 }
 
 export function isDepartmentKaLinkRoom(channel: ChatChannelRow): boolean {
-  if (!isRestrictedMinistryChannel(channel) || channel.event_id || channel.is_announcement) return false;
+  if (isDmChannel(channel) || guestGatheringKey(channel.name) || isIntercessorsRoom(channel.name) || channel.event_id || channel.is_announcement) return false;
   const visibility = String(channel.visibility || '').trim().toLowerCase();
   const type = String(channel.type || '').trim().toLowerCase();
   // Older Ka Link ministry groups were saved as ordinary public/open channels.
