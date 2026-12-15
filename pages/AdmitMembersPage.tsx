@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { ArrowLeft, CalendarDays, Check, Download, FileText, Info, Layers, Loader2, Mail, UserRound } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { authedFetch } from '../lib/authedFetch';
+import { isSignupEmail } from '../lib/signupEmail';
 
 /**
  * PLCC ONE "Admit new members" (Nov 26 2026).
@@ -54,6 +55,22 @@ function verificationLabel(person: Person) {
   return person.verification?.length
     ? person.verification.map((method) => method === 'email' ? 'Email verified' : 'Phone verified').join(' · ')
     : 'Verification needed';
+}
+
+function profileReminderEmail(person: Person): string | null {
+  const recipient = person.contact.trim();
+  if (!person.photo?.required || !person.photo.url || person.photo.ready || person.photo.reason || person.photo.waived ||
+      !person.verification?.includes('email') || !isSignupEmail(recipient)) return null;
+
+  const subject = 'Complete your PLCC ONE profile';
+  const body = [
+    `Hello ${person.name},`,
+    'Your profile photo is saved. Please finish and submit your profile so Admissions can review your application.',
+    'Sign in to PLCC ONE and choose Complete your profile, then select Submit profile at the end.',
+    'https://one.plccone.org/#/onboarding',
+    'Thank you,\r\nPLCC Admissions',
+  ].join('\r\n\r\n');
+  return `mailto:${encodeURIComponent(recipient)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
 }
 
 function downloadPendingCsv(people: Person[]) {
@@ -205,7 +222,9 @@ const AdmitMembersPage: React.FC = () => {
           </tr>
         </thead>
         <tbody>
-          {rows.map((p) => (
+          {rows.map((p) => {
+            const reminderEmail = review && !ready ? profileReminderEmail(p) : null;
+            return (
             <tr key={p.id} className="border-t border-[#183729]/5 even:bg-[#f1f3f2]">
               <th scope="row" className="px-5 py-3 font-bold">
                 <div className="flex items-center gap-3">
@@ -242,6 +261,10 @@ const AdmitMembersPage: React.FC = () => {
                     {busyId === p.id ? <Loader2 size={16} className="animate-spin" aria-hidden /> : <Check size={16} aria-hidden />}
                     Admit
                   </button>}
+                  {reminderEmail && <a href={reminderEmail} aria-label={`Email reminder to ${p.name}`}
+                    className="inline-flex min-h-10 items-center gap-2 rounded-lg border px-3 font-semibold">
+                    <Mail size={16} aria-hidden /> Email reminder
+                  </a>}
                   {p.photo?.required && !p.photo.waived && <div className="flex flex-wrap gap-2">
                     {p.photo.url && !p.photo.reason && <button type="button" disabled={busyId !== null} className="min-h-10 rounded-lg border px-2"
                       onClick={() => {setReviewReason('');setPhotoReview({person:p,action:'replace_photo'});}}>Request replacement</button>}
@@ -251,7 +274,8 @@ const AdmitMembersPage: React.FC = () => {
                 </td>
               )}
             </tr>
-          ))}
+            );
+          })}
         </tbody>
       </table>
     </div>
