@@ -161,6 +161,7 @@ import {
     isClientVaultAiSpoofAttempt,
     isRestrictedMinistryChannel,
     isDepartmentKaLinkRoom,
+    isDepartmentKaLinkHead,
     isConfigurableMinistryRoom,
     listAccessibleChannels,
     listAuthorizedMinistryIds,
@@ -7523,6 +7524,7 @@ const handleCommunity = async (req: any, res: any) => {
                     // Room title for direct links (DMs show the other person, so no raw DM_ name).
                     name: normalizeVisibility(gate.channel) === 'dm' ? null : String(gate.channel.name || '') || null,
                     canStart: isIntercessorsRoom(gate.channel.name) || perm.canStart || (isInviteOnlyPrayerChannel(gate.channel.name) && isPrayerInviteHost(authRole, authUserId)),
+                    canInviteDepartment: await isDepartmentKaLinkHead(supabaseAdmin, gate.channel, authUserId, authRole),
                     muted: await isRoomMuted(supabaseAdmin, cid, authUserId),
                 });
             }

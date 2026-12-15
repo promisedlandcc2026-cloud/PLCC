@@ -8,7 +8,7 @@ import { isBlockedRole } from './departments/access.js';
 
 
 type Scope = 'call' | 'room';
-type Claims = { department: string; channel: string; by: string; scope: Scope; sid?: string; recipient?: string; exp: number };
+type Claims = { department: string; channel: string; by: string; scope: Scope; sid?: string; recipient?: string; departmentOnly?: boolean; exp: number };
 const UUID = /^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/i;
 const mac = (secret: string, data: string) => createHmac('sha256', secret).update('department-invite:' + data).digest();
 type CallConfig = NonNullable<ReturnType<typeof getLiveKitServerConfig>>;
@@ -48,11 +48,20 @@ export async function handleDepartmentKaLinkInvite(
   const redeem = body.action === 'redeem';
   const claims = redeem ? readInvite(secret, body.invite) : null;
   if (redeem && !claims) return fail(403, 'This invitation has expired or is invalid.');
-  const department = claims?.department || String(body.departmentId || '');
-  if (!UUID.test(department)) return fail(400, 'Choose a department.');
-  const { data: link, error } = await supabase.from('departments').select('ka_link_channel_id, name')
-    .eq('id', department).eq('is_active', true).maybeSingle();
+  const channelId = !redeem && body.action === 'create' ? body.channelId : undefined;
+  const departmentOnly = channelId !== undefined || claims?.departmentOnly === true;
+  const requestedDepartment = claims?.department || String(body.departmentId || '');
+  if (channelId !== undefined && (typeof channelId !== 'string' || !UUID.test(channelId) || body.scope !== 'call')) {
+    return fail(400, 'Choose a ministry channel for the live call.');
+  }
+  if (channelId === undefined && !UUID.test(requestedDepartment)) return fail(400, 'Choose a department.');
+  const query = supabase.from('departments').select('id, ka_link_channel_id, name').eq('is_active', true);
+  const { data: link, error } = await (typeof channelId === 'string'
+    ? query.eq('ka_link_channel_id', channelId)
+    : query.eq('id', requestedDepartment)).maybeSingle();
   if (error) return fail(503, 'Department invitations are unavailable.');
+  const department = link?.id;
+  if (!department) return fail(404, 'This department room is no longer linked.');
   const channel = link?.ka_link_channel_id ? await fetchChannel(supabase, link.ka_link_channel_id) : null;
   if (!channel || !isDepartmentKaLinkRoom(channel) || (claims && claims.channel !== channel.id)) {
     return fail(404, 'This department room is no longer linked.');
@@ -95,7 +104,7 @@ export async function handleDepartmentKaLinkInvite(
   }
   if (!redeem) {
     const exp = Date.now() + (scope === 'call' ? 15 * 60_000 : 24 * 60 * 60_000);
-    const payload = Buffer.from(JSON.stringify({ department, channel: channel.id, by, scope, sid, recipient, exp })).toString('base64url');
+    const payload = Buffer.from(JSON.stringify({ department, channel: channel.id, by, scope, sid, recipient, departmentOnly, exp })).toString('base64url');
     return res.status(200).json({ ok: true, invite: `${payload}.${mac(secret, payload).toString('base64url')}` });
   }
   // Ministry privacy: a Head's invitation only works for members of that department.
@@ -104,6 +113,7 @@ export async function handleDepartmentKaLinkInvite(
     const { data: me } = await supabase.from('users').select('role').eq('id', userId).maybeSingle();
     const { data: membership } = await supabase.from('department_members').select('user_id')
       .eq('department_id', department).eq('user_id', userId).maybeSingle();
+    if (departmentOnly && !membership) return fail(403, 'This invitation is for members of this department.');
     redeemerIsMember = Boolean(membership) || isMinistryOversightRole(me?.role);
     if (!redeemerIsMember && !issuerIsLeadership) {
       const name = String((link as any)?.name || 'this department');

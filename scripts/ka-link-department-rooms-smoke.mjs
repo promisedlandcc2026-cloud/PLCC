@@ -53,7 +53,7 @@ function makeDb(seed) {
   };
 }
 
-const MEDIA_ROOM = { id: 'room-media', name: 'Media', type: 'private', visibility: 'ministry', created_by: 'admin' };
+const MEDIA_ROOM = { id: '44444444-4444-4444-8444-444444444444', name: 'Media', type: 'private', visibility: 'ministry', created_by: 'admin' };
 const WORSHIP_ROOM = { id: 'room-worship', name: 'Worship team', type: 'public', visibility: 'open', created_by: 'admin' };
 const PRAYER = { id: 'prayer', name: 'Morning Glory', type: 'public', visibility: 'open' };
 const seed = {
@@ -167,7 +167,7 @@ const targeted = { action: 'create', departmentId, scope: 'call', recipientUserI
 const liveKitEnv = { LIVEKIT_URL: 'ws://localhost:7880', LIVEKIT_API_KEY: 'test-key', LIVEKIT_API_SECRET: 'test-secret' };
 const originalEnv = Object.fromEntries(Object.keys(liveKitEnv).map((key) => [key, process.env[key]]));
 const originalFetch = globalThis.fetch;
-let rooms = [{ sid: 'RM_test', name: 'awc-room-media', numParticipants: 1 }];
+let rooms = [{ sid: 'RM_test', name: 'awc-' + MEDIA_ROOM.id, numParticipants: 1 }];
 Object.assign(process.env, liveKitEnv);
 globalThis.fetch = async (url) => {
   assert.match(String(url), /^http:\/\/localhost:7880\/twirp\/livekit.RoomService\/List(Rooms|Participants)$/);
@@ -175,6 +175,14 @@ globalThis.fetch = async (url) => {
 };
 try {
   assert.equal((await call({ ...targeted, recipientUserId: departmentId }, 'derrick')).status, 403);
+  const channelInvite = { action: 'create', channelId: MEDIA_ROOM.id, scope: 'call' };
+  assert.equal((await call(channelInvite, 'barbie')).status, 403, 'another department Head cannot invite from this channel');
+  assert.equal((await call(channelInvite, 'media-member')).status, 403, 'ordinary members cannot create a channel invite');
+  const channelLink = await call(channelInvite, 'derrick');
+  assert.equal(channelLink.status, 200, 'Head can create the invite from the ministry channel');
+  const redeemChannel = { action: 'redeem', invite: channelLink.json.invite };
+  assert.equal((await call(redeemChannel, 'outsider')).status, 403, 'channel invite is limited to this department');
+  assert.equal((await call(redeemChannel, recipient)).status, 200, 'department member can join from the channel invite');
   const { status, json } = await call(targeted, 'derrick');
   assert.equal(status, 200, 'Head can invite a roster member to the live call');
   const redeem = { action: 'redeem', invite: json.invite };
@@ -187,6 +195,16 @@ try {
   assert.equal((await call(redeem, recipient)).status, 409, 'a replacement call does not accept the link');
   db.tables.department_members.pop();
   assert.equal((await call(redeem, recipient)).status, 403, 'roster removal revokes the targeted invite');
+  const newDepartmentId = '55555555-5555-4555-8555-555555555555';
+  const newChannel = { id: '66666666-6666-4666-8666-666666666666', name: 'Community Outreach', visibility: 'ministry' };
+  db.tables.departments.push({ id: newDepartmentId, name: newChannel.name, is_active: true, ka_link_channel_id: newChannel.id });
+  db.tables.chat_channels.push(newChannel);
+  db.tables.department_members.push({ department_id: newDepartmentId, user_id: 'outsider', dept_role: 'HEAD' });
+  rooms = [{ sid: 'RM_new_department', name: 'awc-' + newChannel.id, numParticipants: 1 }];
+  assert.equal(await canStart(db, newChannel, 'outsider'), true, 'a newly linked department Head can start calls');
+  assert.equal((await call({ ...channelInvite, channelId: newChannel.id }, 'outsider')).status, 200,
+    'a newly linked department Head can invite without adding a hardcoded room');
+
 } finally {
   globalThis.fetch = originalFetch;
   for (const [key, value] of Object.entries(originalEnv)) {
