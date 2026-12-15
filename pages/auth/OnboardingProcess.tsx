@@ -20,6 +20,7 @@ import {
 import { useNav } from '../../App';
 import { getAuthHeaders } from '../../lib/api';
 import { BirthdayMonthDay } from '../../components/BirthdayMonthDay';
+import AdmissionProfilePhoto from '../../components/AdmissionProfilePhoto';
 import PhoneInput from '../../components/common/PhoneInput';
 
 type OnboardingPath = 'new' | 'current';
@@ -54,7 +55,7 @@ type NewStep = (typeof NEW_STEPS)[number];
 type CurrentStep = (typeof CURRENT_STEPS)[number];
 
 const OnboardingProcess: React.FC = () => {
-  const { userId, login, userEmail, userName } = useNav();
+  const { userId, login, userEmail, userName, userRole } = useNav();
   const navigate = useNavigate();
 
   const [path, setPath] = useState<OnboardingPath | null>(null);
@@ -71,6 +72,7 @@ const OnboardingProcess: React.FC = () => {
   const [teams, setTeams] = useState<any[]>([]);
   const [selectedTeamIds, setSelectedTeamIds] = useState<string[]>([]);
   const [existingPrefs, setExistingPrefs] = useState<Record<string, unknown>>({});
+  const [photoReady, setPhotoReady] = useState(false);
   const [isDeploying, setIsDeploying] = useState(false);
   const [logs, setLogs] = useState<string[]>([]);
   const [errorStatus, setErrorStatus] = useState<string | null>(null);
@@ -132,6 +134,7 @@ const OnboardingProcess: React.FC = () => {
   const canProceed = (): boolean => {
     if (!path) return false;
     const key = flowSteps[stepIndex];
+    if (key === 'review') return photoReady;
     if (key === 'name') return name.trim().length >= 2;
     if (key === 'phone') return phone.trim().length >= 7;
     if (key === 'hear') return !!heardAbout;
@@ -205,8 +208,8 @@ const OnboardingProcess: React.FC = () => {
         const t = teams.find((team) => team.id === id);
         return `Adding you to ${t?.name || 'your team'}...`;
       }),
-      'Activating your member access...',
-      'Welcome to PLCC Canaan — thank you for joining us.',
+      userRole === 'PENDING' ? 'Sending your profile to Admissions...' : 'Activating your member access...',
+      userRole === 'PENDING' ? 'Your profile is ready for Admissions to review.' : 'Welcome to PLCC Canaan — thank you for joining us.',
     ];
 
     sequence.forEach((msg, i) => {
@@ -697,11 +700,12 @@ const OnboardingProcess: React.FC = () => {
                   Looking good
                 </h2>
                 <p className="text-gray-500 font-medium text-sm md:text-lg max-w-xl mx-auto">
-                  {path === 'current'
+                  {userRole === 'PENDING' ? 'Submit your profile for the Admissions team to review.' : path === 'current'
                     ? 'You’re all set. Finish below to open PLCC Canaan — you can update ministries anytime in Settings.'
                     : 'You’re all set. Finish below to open PLCC Canaan — welcome to the family. You can update your profile anytime in Settings.'}
                 </p>
               </div>
+              <div className="mx-auto max-w-md"><AdmissionProfilePhoto onReady={setPhotoReady}/></div>
               <div className="max-w-md mx-auto rounded-[2rem] bg-white border border-gray-100 shadow-xl p-8 space-y-4">
                 <div className="w-14 h-14 mx-auto rounded-2xl bg-burgundy/5 text-burgundy flex items-center justify-center">
                   <ShieldCheck className="w-7 h-7" />
@@ -764,7 +768,7 @@ const OnboardingProcess: React.FC = () => {
                 disabled={!canProceed()}
                 className="group relative px-10 md:px-16 py-5 md:py-7 bg-burgundy text-gold font-black text-xs md:text-sm uppercase tracking-[0.2em] rounded-2xl md:rounded-[2rem] shadow-2xl shadow-burgundy/30 hover:bg-burgundy-dark transition-all active:scale-95 border-b-4 border-gold/40 flex items-center gap-4 disabled:opacity-30 disabled:pointer-events-none"
               >
-                {currentStepKey === 'review' ? 'Finish setup' : 'Continue'}
+                {currentStepKey === 'review' ? (userRole === 'PENDING' ? 'Submit profile' : 'Finish setup') : 'Continue'}
                 <ArrowRight className="group-hover:translate-x-2 transition-transform w-5 h-5" />
               </button>
             </div>

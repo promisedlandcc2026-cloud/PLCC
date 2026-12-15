@@ -1,6 +1,7 @@
+import { admissionPhotoStatus } from '../../lib/admissionPhoto.js';
 import { canSendUrgentAnnouncement, URGENT_ANNOUNCEMENT_LINK } from '../../lib/priorityAlerts.js';
 import { isIntercessorsRoom, isInviteOnlyPrayerChannel, isPrayerInviteHost } from './kaLinkGatherings.js';
-import { signupEmailProblem, saveSignupVerification } from './signupVerification.js';
+import { signupEmailProblem, saveSignupVerification, notifyApplicantReady } from './signupVerification.js';
 import { loadKaLinkProfileAvatars } from './kaLinkProfileAvatars.js';
 
 import { LOBBY_GUEST_TYPES, LOBBY_MEMBER_TYPES, LOBBY_MODERATOR_TYPES, closeGuestLobbyPlace, handleLobbyGuest, handleLobbyMember, handleLobbyModerator } from './kaLinkLobbyHandler.js';
@@ -864,6 +865,11 @@ const handleUsers = async (req: any, res: any) => {
         return res.status(401).json({ error: 'Unauthorized: No active session' });
     }
 
+    if (String(req.query?.subResource || '') === 'admission-photo') {
+        const { handleAdmissionPhoto } = await import('./admissionPhoto.js');
+        return handleAdmissionPhoto(req, res, supabaseAdmin, user.id);
+    }
+
     const effectiveUser = user;
     const effectiveRole = role ?? 'user';
     const isAdmin = effectiveRole && ['SUPER_ADMIN', 'PASTOR', 'ADMIN_STAFF', 'ADMIN', 'SECRETARY', 'ASST_SECRETARY', 'FIRST_LADY', 'FINANCE'].includes(effectiveRole);
@@ -1225,6 +1231,9 @@ const handleUsers = async (req: any, res: any) => {
                 error = res.error;
             }
         }
+        if (error?.code === '23514' && /profile photo|applicant profile|verification needed before submitting/i.test(error.message)) {
+            return res.status(409).json({ok:false,error:error.message});
+        }
         if (signupVerificationNeeded(error)) {
             return res.status(409).json({ ok: false, error: signupVerificationMessage });
         }
@@ -1254,6 +1263,9 @@ const handleUsers = async (req: any, res: any) => {
 
         const logAudit = await getAudit();
         await logAudit({ action: 'User Access Modified', details: updates?.role && existingUser?.role && existingUser.role !== updates.role ? { ...updates, previous_role: existingUser.role } : updates, resourceType: 'user', resourceId: id, severity: updates.role ? 'critical' : 'warning', req });
+        if (onboardingCompletedAt && updatedUser?.role === 'PENDING' && updatedUser.admission_photo_required) {
+            await notifyApplicantReady(supabaseAdmin, id);
+        }
         await ensureAccountantFundraiserSwitch(supabaseAdmin, id, (safeUpdates as any).role, user?.id);
         return res.status(200).json({ ok: true, user: updatedUser });
     }
@@ -4876,7 +4888,7 @@ const handleCommunity = async (req: any, res: any) => {
         if (req.method === 'GET') {
             const { data, error } = await supabaseAdmin
                 .from('users')
-                .select('id, name, email, phone, created_at, notification_prefs')
+                .select('*')
                 .eq('role', 'PENDING')
                 .order('created_at', { ascending: false })
                 .limit(300);
@@ -4934,6 +4946,7 @@ const handleCommunity = async (req: any, res: any) => {
                         ).map((proof) => proof.method),
                         signedUpAt: u.created_at || null,
                         path,
+                        photo: admissionPhotoStatus(u),
                         duplicates: findDuplicates(
                             { id: String(u.id), name: String(u.name || ''), email: String(u.email || '').toLowerCase(), phone: String(u.phone || ''), role: 'PENDING' },
                             everyone,
@@ -4946,16 +4959,43 @@ const handleCommunity = async (req: any, res: any) => {
         if (req.method === 'POST') {
             const targetId = String(req.body?.userId || '').trim();
             if (!/^[0-9a-f-]{36}$/i.test(targetId)) return res.status(400).json({ ok: false, error: 'Pick a person to admit.' });
-            const { data: updated, error } = await supabaseAdmin
-                .from('users')
-                .update({ role: 'MEMBER' })
-                .eq('id', targetId)
-                .eq('role', 'PENDING')
-                .select('id, name')
-                .maybeSingle();
+            const action = req.body?.action || 'admit';
+            if (action === 'replace_photo' || action === 'waive_photo') {
+                const reason = typeof req.body?.reason === 'string' ? req.body.reason.trim() : '';
+                if (reason.length < 3 || reason.length > 300) {
+                    return res.status(400).json({ok:false,error:'Enter a short reason (3–300 characters).'});
+                }
+                const replace = action === 'replace_photo';
+                const photoUrl = typeof req.body?.photoUrl === 'string' ? req.body.photoUrl : '';
+                if (replace && !photoUrl) return res.status(400).json({ok:false,error:'Choose a submitted photo.'});
+                let query = supabaseAdmin.from('users').update({
+                    admission_photo_reason:replace ? reason : null,
+                    admission_photo_waived:!replace,
+                }).eq('id',targetId).eq('role','PENDING').eq('admission_photo_required',true);
+                if (replace) query = query.eq('admission_photo_url',photoUrl).eq('admission_photo_waived',false);
+                const reviewed = await query.select('id').maybeSingle();
+                if (reviewed.error) return res.status(503).json({ok:false,error:'Could not save the photo review.'});
+                if (!reviewed.data) return res.status(409).json({ok:false,error:'The application changed. Reload the list and try again.'});
+                try {
+                    const logAudit = await getAudit();
+                    await logAudit({action:replace ? 'Admission photo replacement requested' : 'Admission photo exception granted',
+                        details:{reason}, resourceType:'user', resourceId:targetId, severity:'info', req});
+                } catch { /* audit is best-effort */ }
+                if (!replace) await notifyApplicantReady(supabaseAdmin, targetId);
+                return res.status(200).json({ok:true});
+            }
+            if (action !== 'admit') return res.status(400).json({ok:false,error:'Unknown admissions action.'});
+            let admission = supabaseAdmin.from('users').update({ role:'MEMBER' }).eq('id',targetId).eq('role','PENDING');
+            if (typeof req.body?.photoUrl === 'string' && req.body.photoUrl) {
+                admission = admission.eq('admission_photo_url', req.body.photoUrl);
+            }
+            const {data:updated,error} = await admission.select('id,name').maybeSingle();
+            if (error?.code === '23514' && /profile photo|applicant profile/i.test(error.message)) {
+                return res.status(409).json({ok:false,error:error.message});
+            }
             if (signupVerificationNeeded(error)) return res.status(409).json({ ok: false, error: signupVerificationMessage });
             if (error) return res.status(500).json({ ok: false, error: 'Could not admit this person. Please try again.' });
-            if (!updated) return res.status(409).json({ ok: false, error: 'This person was already admitted or is no longer waiting.' });
+            if (!updated) return res.status(409).json({ ok: false, error: 'The application changed or was already admitted. Reload the list and try again.' });
             forgetCachedAppUser(targetId);
             // Dec 3 2026: lift their Members directory entry from "Visitor" to "Active" too.
             try {

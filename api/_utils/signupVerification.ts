@@ -1,3 +1,4 @@
+import { admissionPhotoStatus, matchesSignupContact } from '../../lib/admissionPhoto.js';
 import { isSignupEmail } from '../../lib/signupEmail.js';
 
 export async function signupEmailProblem(email: string): Promise<string | null> {
@@ -38,17 +39,20 @@ export async function saveSignupVerification(
   }, { onConflict: 'user_id,method' });
   if (error) throw error;
 
+  await notifyApplicantReady(admin, userId);
+}
+
+export async function notifyApplicantReady(admin: any, userId: string): Promise<void> {
   try {
     const { data: applicant, error: lookupError } = await admin.from('users')
-      .select('role, email, phone, name').eq('id', userId).maybeSingle();
+      .select('*').eq('id', userId).maybeSingle();
     if (lookupError) throw lookupError;
     if (applicant?.role !== 'PENDING' || /@awc-vault\.local$/i.test(applicant.email || '')
       || /^TEST\s*[—-]|Phase 2\.\d/i.test(applicant.name || '')) return;
-    const digits = (value: string) => value.replace(/\D/g, '');
-    const matches = method === 'email'
-      ? contact === String(applicant.email || '').trim().toLowerCase()
-      : Boolean(digits(contact)) && digits(contact) === digits(String(applicant.phone || ''));
-    if (!matches) return;
+    if (!admissionPhotoStatus(applicant).ready) return;
+    const {data: proofs,error: proofError} = await admin.from('signup_contact_verifications')
+      .select('method,contact').eq('user_id',userId);
+    if (proofError || !(proofs || []).some(proof => matchesSignupContact(applicant, proof))) return;
 
     const { data: recipients, error: recipientsError } = await admin.from('users')
       .select('id').eq('role', 'SUPER_ADMIN');
@@ -57,7 +61,7 @@ export async function saveSignupVerification(
     await Promise.all((recipients || []).map(({ id }: { id: string }) => notifyUser(admin, id, {
       type: 'assignment',
       title: 'New applicant ready to admit',
-      body: 'A PLCC ONE applicant verified their contact. Open Admit Members to review.',
+      body: 'A PLCC ONE applicant is ready for review. Open Admit Members to see their application.',
       link: '/admit-members',
       sourceId: userId,
     })));

@@ -11,6 +11,7 @@ import { authedFetch } from '../lib/authedFetch';
 type Duplicate = { id: string; name: string; contact: string; status: 'member' | 'waiting'; verified: boolean };
 type Person = {
   id: string; name: string; contact: string; signedUpAt: string | null; path: 'new' | 'current' | null;
+  photo?: {required:boolean; waived:boolean; url:string|null; reason:string|null; ready:boolean};
   verification?: ('email' | 'phone')[];
   /** Dec 3 2026: other accounts that look like the same person. */
   duplicates?: Duplicate[];
@@ -87,6 +88,8 @@ const AdmitMembersPage: React.FC = () => {
   const [denied, setDenied] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [photoReview, setPhotoReview] = useState<{person: Person; action:'replace_photo'|'waive_photo'}>();
+  const [reviewReason, setReviewReason] = useState('');
   const [admitted, setAdmitted] = useState<string[]>([]);
 
   const load = useCallback(async () => {
@@ -115,7 +118,7 @@ const AdmitMembersPage: React.FC = () => {
       const res = await authedFetch(API, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ userId: p.id }),
+        body: JSON.stringify({ userId: p.id, photoUrl: p.photo?.url || undefined }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok || !data.ok) throw new Error(data.error || 'Could not admit this person.');
@@ -129,8 +132,30 @@ const AdmitMembersPage: React.FC = () => {
     }
   };
 
+  async function reviewPhoto(event: React.FormEvent) {
+    event.preventDefault();
+    if (!photoReview || busyId) return;
+    const {person, action} = photoReview;
+    setBusyId(person.id);
+    setError(null);
+    try {
+      const response = await authedFetch(API, {
+        method:'POST', headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({userId:person.id, action, reason:reviewReason, photoUrl:person.photo?.url}),
+      });
+      const data = await response.json();
+      if (!response.ok || !data.ok) throw new Error(data.error || 'Could not save the photo review.');
+      setPhotoReview(undefined);
+      setReviewReason('');
+      await load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not save the photo review.');
+    } finally { setBusyId(null); }
+  }
+
   const pending = people.filter((p) => !p.verification?.length);
-  const verified = people.filter((p) => p.verification?.length);
+  const verified = people.filter((p) => p.verification?.length && p.photo?.ready !== false);
+  const incomplete = people.filter((p) => p.verification?.length && p.photo?.ready === false);
   const visiblePending = showAll ? pending : pending.slice(0, PREVIEW_SIZE);
   const signupDates = pending.map((p) => p.signedUpAt ? Date.parse(p.signedUpAt) : NaN).filter(Number.isFinite);
   const dateRange = signupDates.length
@@ -169,12 +194,12 @@ const AdmitMembersPage: React.FC = () => {
     }
   }
 
-  const renderTable = (rows: Person[], ready = false) => (
+  const renderTable = (rows: Person[], ready = false, review = ready) => (
     <div className="overflow-x-auto">
       <table className="w-full min-w-[640px] text-left text-sm" aria-label={ready ? 'Ready to admit' : 'Pending verification'}>
         <thead className="bg-[#0d3a28] text-white">
           <tr>
-            {['Member', 'Email or phone', 'Date signed up', 'Status', ...(ready ? ['Action'] : [])].map((label) => (
+            {['Member', 'Email or phone', 'Date signed up', 'Status', ...(review ? ['Action'] : [])].map((label) => (
               <th key={label} scope="col" className="px-5 py-3 font-bold">{label}</th>
             ))}
           </tr>
@@ -184,7 +209,11 @@ const AdmitMembersPage: React.FC = () => {
             <tr key={p.id} className="border-t border-[#183729]/5 even:bg-[#f1f3f2]">
               <th scope="row" className="px-5 py-3 font-bold">
                 <div className="flex items-center gap-3">
-                  <UserRound size={30} aria-hidden className="shrink-0 rounded-full bg-[#dfeae1] p-1.5 text-[#234d38]" />
+                  {review && p.photo?.url && !p.photo.reason && !p.photo.waived
+                    ? <a href={p.photo.url} target="_blank" rel="noreferrer" aria-label={`View ${p.name}’s profile photo`}>
+                        <img src={p.photo.url} alt="" className="h-10 w-10 rounded-full object-cover"/>
+                      </a>
+                    : <UserRound size={30} aria-hidden className="shrink-0 rounded-full bg-[#dfeae1] p-1.5 text-[#234d38]" />}
                   <div>
                     {p.name}
                     {p.path && <span className="block text-xs font-medium text-[#52645a]">{p.path === 'new' ? 'New guest' : 'Current member'}</span>}
@@ -201,14 +230,24 @@ const AdmitMembersPage: React.FC = () => {
                   {ready ? <Check size={15} aria-hidden /> : <Mail size={15} aria-hidden />}
                   {verificationLabel(p)}
                 </span>
+                {review && p.photo?.required && <p className="mt-1 text-xs text-[#52645a]">
+                  {p.photo.waived ? 'Photo exception granted' : p.photo.reason ? `Replacement requested · ${p.photo.reason}` :
+                    !p.photo.url ? 'Waiting for a profile photo' : !p.photo.ready ? 'Waiting for profile submission' : 'Photo submitted'}
+                </p>}
               </td>
-              {ready && (
-                <td className="px-5 py-3">
-                  <button type="button" onClick={() => void admit(p)} disabled={busyId !== null}
+              {review && (
+                <td className="space-y-2 px-5 py-3">
+                  {ready && <button type="button" onClick={() => void admit(p)} disabled={busyId !== null}
                     aria-label={`Admit ${p.name}`} className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-[#0d3a28] px-4 font-bold text-white disabled:opacity-60">
                     {busyId === p.id ? <Loader2 size={16} className="animate-spin" aria-hidden /> : <Check size={16} aria-hidden />}
                     Admit
-                  </button>
+                  </button>}
+                  {p.photo?.required && !p.photo.waived && <div className="flex flex-wrap gap-2">
+                    {p.photo.url && !p.photo.reason && <button type="button" disabled={busyId !== null} className="min-h-10 rounded-lg border px-2"
+                      onClick={() => {setReviewReason('');setPhotoReview({person:p,action:'replace_photo'});}}>Request replacement</button>}
+                    <button type="button" disabled={busyId !== null} className="min-h-10 rounded-lg border px-2"
+                      onClick={() => {setReviewReason('');setPhotoReview({person:p,action:'waive_photo'});}}>Grant photo exception</button>
+                  </div>}
                 </td>
               )}
             </tr>
@@ -243,7 +282,7 @@ const AdmitMembersPage: React.FC = () => {
               {!loading && !denied && (!error || people.length > 0) && (
                 <p className="mt-2 text-base sm:text-lg"><strong className="text-2xl text-[#866000]">{pending.length}</strong> {pending.length === 1 ? 'account is' : 'accounts are'} waiting to verify an email address or phone number.</p>
               )}
-              <p className="mt-2 text-sm text-[#52645a]">Review PLCC ONE sign-ups and admit applicants once they verify their contact.</p>
+              <p className="mt-2 text-sm text-[#52645a]">Review verified PLCC ONE sign-ups, check submitted profile photos, and admit applicants.</p>
             </div>
           </div>
           {!loading && !denied && (!error || people.length > 0) && (
@@ -312,10 +351,24 @@ const AdmitMembersPage: React.FC = () => {
                 {pdfError && <p role="alert" className="mt-3 text-center text-sm font-bold text-red-700">{pdfError}</p>}
                 <aside className="mt-6 flex flex-wrap items-center gap-x-5 gap-y-2 rounded-xl bg-[#e9f0e8] px-5 py-4">
                   <h2 className="flex items-center gap-2 text-lg font-extrabold"><Info size={22} aria-hidden /> Next Steps</h2>
-                  <p className="max-w-3xl text-sm leading-relaxed">Ask applicants to sign in to PLCC ONE with the email or phone number they registered and enter the code they receive. Once verified, they’ll appear under Ready to Admit.</p>
+                  <p className="max-w-3xl text-sm leading-relaxed">Ask applicants to sign in to PLCC ONE with the email or phone number they registered and enter the code they receive. New applicants also need to submit their profile and a photo before they appear under Ready to Admit.</p>
                 </aside>
               </section>
             )}
+            {photoReview && <form onSubmit={reviewPhoto} className="space-y-3 rounded-xl border bg-white p-4">
+              <h2 className="font-bold">{photoReview.action === 'replace_photo' ? 'Request a replacement photo' : 'Grant a photo exception'} · {photoReview.person.name}</h2>
+              <label className="block font-semibold">
+                {photoReview.action === 'replace_photo' ? 'Reason shown to applicant' : 'Reason for the exception'}
+                <textarea autoFocus required minLength={3} maxLength={300} value={reviewReason}
+                  onChange={event => setReviewReason(event.target.value)} className="mt-1 block w-full rounded-lg border bg-white p-2 text-[#16251f]"/>
+              </label>
+              <button disabled={busyId !== null || reviewReason.trim().length < 3} className="min-h-11 rounded-lg bg-[#0d3a28] px-4 text-white">Save decision</button>
+              <button type="button" disabled={busyId !== null} className="ml-2 min-h-11 rounded-lg border px-4" onClick={() => setPhotoReview(undefined)}>Cancel</button>
+            </form>}
+            {incomplete.length > 0 && <section aria-labelledby="finish-profile">
+              <h2 id="finish-profile" className="mb-3 text-xl font-extrabold">Waiting for profile ({incomplete.length})</h2>
+              {renderTable(incomplete, false, true)}
+            </section>}
             {verified.length > 0 && (
               <section aria-labelledby="ready-to-admit">
                 <h2 id="ready-to-admit" className="mb-3 text-xl font-extrabold">Ready to Admit ({verified.length})</h2>

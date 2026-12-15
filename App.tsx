@@ -1,6 +1,7 @@
 import { KaLinkWorkspaceSignIn } from './components/awcone/KaLinkWorkspaceSignIn';
 import { ReturnToKaLink } from './components/awcone/ReturnToKaLink';
 import OfficeHome from './pages/pastorsOffice/OfficeHome';
+import AdmissionProfilePhoto from './components/AdmissionProfilePhoto';
 import React, { useState, useMemo, useEffect } from 'react';
 import { HashRouter as Router, Routes, Route, Navigate, Link, useLocation } from 'react-router-dom';
 import { UpdateBanner } from './components/ui/UpdateBanner';
@@ -258,13 +259,19 @@ const ProtectedRoute: React.FC<{ children: React.ReactNode }> = ({ children }) =
         <section className="mx-auto max-w-md rounded-2xl border border-black/10 bg-white p-6">
           <h1 className="text-2xl font-bold">Waiting for membership approval</h1>
           <p className="mt-3 text-sm">If you haven’t verified your contact yet, sign out and sign in using an email or text code. The admissions team will review your signup after verification.</p>
+          <AdmissionProfilePhoto/>
           <div className="mt-5 flex flex-wrap gap-3">
+            <Link to="/onboarding" className="inline-flex min-h-11 items-center rounded-xl border border-black/15 px-4 font-semibold">Complete your profile</Link>
             <button type="button" onClick={() => window.location.reload()} className="min-h-11 rounded-xl bg-[#1f4a3a] px-4 font-semibold text-white">Check approval</button>
             <button type="button" onClick={logout} className="min-h-11 rounded-xl border border-black/15 px-4 font-semibold">Sign out</button>
           </div>
         </section>
       </main>
     );
+  }
+
+  if (userRole === Role.PENDING && location.pathname === '/onboarding') {
+    return <><RecordCodeProofOnce />{children}</>;
   }
 
   // Event RSVPs: the menu link stays for leaders, but a member given access to one event's list
