@@ -257,6 +257,11 @@ export default function DepartmentDashboard() {
 
       <DeptNavContext.Provider value={navValue}>
       <div className="max-w-6xl mx-auto px-3 pt-6 sm:px-4">
+        {data.actingHead && (
+          <p className="mb-4 rounded-xl border border-emerald-100 bg-emerald-50 px-4 py-2 text-sm text-emerald-900">
+            <b>{data.actingHead.name}</b> is Acting Head through {actingHeadDate.format(new Date(data.actingHead.endsAt))} (Uganda time).
+          </p>
+        )}
         {tab === 'overview' ? (
           <>
             {(data.canInviteToKaLink || data.canCreateKaLinkRoom) &&
@@ -555,6 +560,76 @@ function Audit({ data }: { data: DepartmentDetail }) {
 }
 
 /** Dec 11 2026: the department's own Ka Link room — members join, Head / Assistant Head start and invite. */
+const actingHeadDate = new Intl.DateTimeFormat('en-UG', {
+  dateStyle: 'medium',
+  timeZone: 'Africa/Kampala',
+});
+
+function ActingHeadSettings({ data, onSave }: {
+  data: DepartmentDetail;
+  onSave: (body: Record<string, unknown>, done: string) => Promise<void>;
+}) {
+  const appointment = data.actingHead;
+  const dateInput = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Africa/Kampala' });
+  const [userId, setUserId] = useState(appointment?.userId || '');
+  const [endDate, setEndDate] = useState(appointment ? dateInput.format(new Date(appointment.endsAt)) : '');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const assistants = data.leadership.filter((member) => member.deptRole === 'ASSISTANT_HEAD');
+
+  async function save(ending: boolean) {
+    setBusy(true);
+    setError('');
+    try {
+      await onSave(
+        { action: 'set_acting_head', userId: ending ? null : userId, endDate },
+        ending ? 'Acting Head assignment ended' : 'Acting Head assigned',
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not save the Acting Head assignment.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Card title="Acting Head" icon={<Users size={18} className="text-[#b8862f]" />}>
+      {!assistants.length ? (
+        <p className="text-sm text-gray-600">Appoint an Assistant Head in the Members tab to set up temporary cover.</p>
+      ) : (
+        <form className="space-y-3" onSubmit={(event) => { event.preventDefault(); void save(false); }}>
+          <p className="text-sm text-gray-600">Give an Assistant Head Head rights in this department through the end of the selected day in Uganda.</p>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <label className="text-sm font-bold">Assistant Head
+              <select required disabled={busy} value={userId} onChange={(event) => setUserId(event.target.value)}
+                className="mt-1 block min-h-[44px] w-full rounded-xl border border-gray-200 bg-white px-3 font-normal">
+                <option value="">Choose an Assistant Head</option>
+                {assistants.map((member) => <option key={member.userId} value={member.userId}>{member.name}</option>)}
+              </select>
+            </label>
+            <label className="text-sm font-bold">Last day as Acting Head
+              <input required disabled={busy} type="date" min={dateInput.format(new Date())} value={endDate}
+                onChange={(event) => setEndDate(event.target.value)}
+                className="mt-1 block min-h-[44px] w-full rounded-xl border border-gray-200 bg-white px-3 font-normal" />
+            </label>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <button type="submit" disabled={busy || !userId || !endDate}
+              className="min-h-[44px] rounded-xl bg-[#0f3d2c] px-4 text-sm font-bold text-white disabled:opacity-40">
+              {appointment ? 'Update assignment' : 'Assign Acting Head'}
+            </button>
+            {appointment && (
+              <button type="button" disabled={busy} onClick={() => void save(true)}
+                className="min-h-[44px] rounded-xl border border-gray-200 px-4 text-sm font-bold disabled:opacity-40">End assignment now</button>
+            )}
+          </div>
+        </form>
+      )}
+      {error && <p className="mt-3 text-sm text-red-700" role="alert">{error}</p>}
+    </Card>
+  );
+}
+
 function SettingsTab({ data, onSave }: { data: DepartmentDetail; onSave: (b: Record<string, unknown>, done?: string) => Promise<void> }) {
   const d = data.department;
   const [name, setName] = useState(d.name);
@@ -577,6 +652,7 @@ function SettingsTab({ data, onSave }: { data: DepartmentDetail; onSave: (b: Rec
       subtitle="Name, colour, roles & rights, and whether the department is shown to members. Every change is kept in the Audit trail."
     >
       <div className="space-y-5">
+      {data.canSetActingHead && <ActingHeadSettings key={JSON.stringify(data.actingHead)} data={data} onSave={onSave} />}
       <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
         <Card title="Name & colour" icon={<Settings2 size={18} className="text-[#b8862f]" />}>
           {/* Dec 4: live preview of how the department header will look. */}

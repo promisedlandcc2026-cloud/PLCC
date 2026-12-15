@@ -1,6 +1,6 @@
 import { DEPARTMENT_OVERSIGHT_ROLES } from './access.js';
 /** Shared server helpers for PLCC Core Departments (Phases 1–3). */
-import { buildMatrix, cleanPermissions, type CustomRole, type Matrix } from './access.js';
+import { buildMatrix, cleanPermissions, isDeptRole, type CustomRole, type DeptRole, type Matrix } from './access.js';
 
 export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -42,11 +42,33 @@ export async function loadCustomRoles(admin: any, departmentId: string): Promise
   }
 }
 
-/** Department members, with their custom role when the Dec 4 SQL has been run. */
-export async function loadMemberRows(admin: any, departmentId: string): Promise<{ user_id: string; dept_role: string; title: string | null; joined_at: string; custom_role_id: string | null }[]> {
-  const withRole = await admin.from('department_members').select('user_id, dept_role, title, joined_at, custom_role_id').eq('department_id', departmentId);
+type DepartmentMemberRow = {
+  user_id: string;
+  dept_role: string;
+  title: string | null;
+  joined_at: string;
+  custom_role_id: string | null;
+  acting_head_until?: string | null;
+};
+
+export function effectiveDepartmentRole(row?: Pick<DepartmentMemberRow, 'dept_role' | 'acting_head_until'>): DeptRole | null {
+  if (row?.dept_role === 'ASSISTANT_HEAD' && row.acting_head_until && Date.parse(row.acting_head_until) > Date.now()) {
+    return 'HEAD';
+  }
+  return row && isDeptRole(row.dept_role) ? row.dept_role : null;
+}
+
+/** Department members, with optional columns for installations awaiting migrations. */
+export async function loadMemberRows(admin: any, departmentId: string): Promise<DepartmentMemberRow[]> {
+  const base = 'user_id, dept_role, title, joined_at';
+  const current = await admin.from('department_members')
+    .select(base + ', custom_role_id, acting_head_until').eq('department_id', departmentId);
+  if (!current.error) return current.data || [];
+  const withRole = await admin.from('department_members').select(base + ', custom_role_id').eq('department_id', departmentId);
   if (!withRole.error) return withRole.data || [];
-  const { data, error } = await admin.from('department_members').select('user_id, dept_role, title, joined_at').eq('department_id', departmentId);
+  const withActingHead = await admin.from('department_members').select(base + ', acting_head_until').eq('department_id', departmentId);
+  if (!withActingHead.error) return (withActingHead.data || []).map((m: any) => ({ ...m, custom_role_id: null }));
+  const { data, error } = await admin.from('department_members').select(base).eq('department_id', departmentId);
   if (error) throw error;
   return (data || []).map((m: any) => ({ ...m, custom_role_id: null }));
 }
@@ -99,6 +121,11 @@ export async function oversightIds(admin: any): Promise<string[]> {
 }
 
 export async function deptMemberIds(admin: any, departmentId: string, roles?: string[]): Promise<string[]> {
+  if (roles?.includes('HEAD')) {
+    const members = await loadMemberRows(admin, departmentId);
+    return members.filter((member) => roles.includes(member.dept_role) || effectiveDepartmentRole(member) === 'HEAD')
+      .map((member) => member.user_id);
+  }
   const { data } = await admin.from('department_members').select('user_id, dept_role').eq('department_id', departmentId);
   return (data || []).filter((m: any) => !roles || roles.includes(m.dept_role)).map((m: any) => m.user_id);
 }

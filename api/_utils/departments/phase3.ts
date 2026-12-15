@@ -287,8 +287,13 @@ export async function loadPhase3(admin: any, opts: { departmentId: string; me: s
 /** Everything waiting for this person: requisition stages, payments, reports to review. */
 export async function loadQueues(admin: any, opts: { me: string; church: ChurchAccess; financeOfficer: boolean }) {
   const { me, church, financeOfficer } = opts;
-  const { data: headRows } = await admin.from('department_members').select('department_id').eq('user_id', me).eq('dept_role', 'HEAD');
-  const headDepts: string[] = (headRows || []).map((r: any) => r.department_id);
+  const [{ data: headRows }, { data: actingRows }] = await Promise.all([
+    admin.from('department_members').select('department_id').eq('user_id', me).eq('dept_role', 'HEAD'),
+    admin.from('department_members').select('department_id, departments!inner(is_active)')
+      .eq('user_id', me).eq('dept_role', 'ASSISTANT_HEAD').eq('departments.is_active', true)
+      .gt('acting_head_until', new Date().toISOString()),
+  ]);
+  const headDepts: string[] = [...(headRows || []), ...(actingRows || [])].map((r: any) => r.department_id);
   const statuses: ReqStatus[] = [];
   if (church.isOversight) statuses.push('PENDING_PASTOR');
   if (financeOfficer) statuses.push('PENDING_FINANCE', 'APPROVED');
