@@ -252,6 +252,9 @@ const AdmitMembersPage: React.FC = () => {
                     {verifiedContact ? <Check size={15} aria-hidden /> : <Mail size={15} aria-hidden />}
                     {verificationLabel(p)}
                   </span>
+                  {review && p.photo?.required === false && !p.photo.url && (
+                    <p className="mt-1 text-xs text-[#52645a]">Photo optional for this account</p>
+                  )}
                   {review && p.photo?.required && <p className="mt-1 text-xs text-[#52645a]">
                     {p.photo.waived ? 'Photo exception granted' : p.photo.reason ? `Replacement requested · ${p.photo.reason}` :
                       !p.photo.url ? 'Waiting for a profile photo' : !p.photo.ready ? 'Photo uploaded · profile pending' : 'Photo submitted'}
