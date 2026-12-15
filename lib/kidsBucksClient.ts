@@ -140,6 +140,12 @@ export function awardBucks(input: {
   return call<BucksAwardResult>('action=award', { method: 'POST', body: JSON.stringify(input) });
 }
 
+export function claimRevealReward(childId: string, day: string, answer: string) {
+  return call<{ok:true; amount:number; duplicate?:boolean; capped?:boolean; balance?:number}>(
+    'action=reveal-word', {method:'POST',body:JSON.stringify({childId,day,answer})}
+  );
+}
+
 export function reverseBucks(entryId: string, note: string) {
   return call<{ ok: true; balance: number; outstanding?: number; applied?: number }>('action=reverse', {
     method: 'POST',

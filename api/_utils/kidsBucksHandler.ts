@@ -9,6 +9,7 @@
  */
 import { getSupabaseAdmin, requireAuth } from './auth.js';
 import { CARD_TOKEN_RE, hashCardToken } from './cardResolverLogic.js';
+import { isRevealAnswer, revealDay, revealPuzzle } from '../../lib/revealTheWord.js';
 import { notifyParentsOfBucksAward } from './kidsBucksNotify.js';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -127,6 +128,24 @@ export async function handleKidsBucks(req: any, res: any, deps: Deps = DEFAULT_D
   }
 
   try {
+    if (method === 'POST' && action === 'reveal-word') {
+      const { childId, day, answer } = req.body || {};
+      if (!UUID_RE.test(String(childId || ''))) return fail(res, 400, 'missing_input', 'Choose a child in Kids View.');
+      if (day !== revealDay()) return fail(res, 409, 'day_changed', 'A new word is ready. Refresh Kids View to play.');
+      if (!isRevealAnswer(answer, revealPuzzle(day).word)) return fail(res, 400, 'wrong_word', 'Try another word.');
+
+      const {data,error} = await supabase.rpc('awc_bucks_claim_reveal_word', {
+        p_guardian:userId,p_child:childId,p_day:day,
+      });
+      if (error?.code === 'PGRST202') return fail(res, 503, 'reward_unavailable', 'The game reward is temporarily unavailable.');
+      if (error) return dbFail(res, error);
+      if (!data?.ok && ['weekly_cap','daily_cap'].includes(data?.code)) {
+        return res.status(200).json({ok:true,amount:0,capped:true});
+      }
+      if (!data?.ok) return fail(res, 409, 'day_changed', 'A new word is ready. Refresh Kids View to play.');
+      return res.status(200).json(data);
+    }
+
     const canAward = await rpcBool(supabase, 'awc_bucks_can_award', userId);
     if (canAward === 'missing') return fail(res, 503, 'bucks_unavailable', NOT_READY);
     const canReverse = (await rpcBool(supabase, 'awc_bucks_can_reverse', userId)) === true;

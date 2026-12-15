@@ -1,4 +1,4 @@
-import React, { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CheckCircle2, Loader2, RotateCcw, ScanLine, Search, Settings2, X } from 'lucide-react';
 import CardScannerCamera from '../../components/people/CardScannerCamera';
 import AskAdminTitleLink from '../../components/common/AskAdminTitleLink';
@@ -25,7 +25,6 @@ import {
   type BucksRecentEntry,
 } from '../../lib/kidsBucksClient';
 
-const BucksAwardStickers = lazy(() => import('../../components/kids/BucksAwardStickers'));
 type Picked = { kind: 'child'; child: BucksChild } | { kind: 'card'; token: string; label: string };
 
 const card = 'rounded-3xl border border-burgundy/10 bg-white p-5 space-y-4';
@@ -114,7 +113,7 @@ function GiveBucks({ me }: { me: BucksMe }) {
   const [picked, setPicked] = useState<Picked | null>(null);
   const [scanning, setScanning] = useState(false);
   const [busyReason, setBusyReason] = useState<string | null>(null);
-  const [toast, setToast] = useState<{ tone: 'ok' | 'warn' | 'err'; text: string; showStickers?: boolean } | null>(null);
+  const [toast, setToast] = useState<{ tone: 'ok' | 'warn' | 'err'; text: string } | null>(null);
   const inFlight = useRef(false);
 
   useEffect(() => {
@@ -151,7 +150,7 @@ function GiveBucks({ me }: { me: BucksMe }) {
         idempotencyKey: newIdempotencyKey(),
         ...(picked.kind === 'child' ? { childId: picked.child.id } : { cardToken: picked.token }),
       });
-      setToast({ tone: 'ok', showStickers: !window.matchMedia('(prefers-reduced-motion: reduce)').matches, text: `+${r.amount} PLCC Bucks to ${r.childName} — ${r.reasonLabel}. New balance: ${r.balance}.` });
+      setToast({ tone: 'ok', text: `+${r.amount} PLCC Bucks to ${r.childName} — ${r.reasonLabel}. New balance: ${r.balance}.` });
       if (picked.kind === 'card') setPicked({ ...picked, label: r.childName });
       setChildren((prev) => prev?.map((c) => (c.id === r.childId ? { ...c, balance: r.balance } : c)) ?? prev);
     } catch (err) {
@@ -267,9 +266,9 @@ function GiveBucks({ me }: { me: BucksMe }) {
       )}
 
       {toast ? (
-        <div
+        <p
           role="status"
-          className={`relative text-sm font-semibold rounded-xl px-4 py-3 flex items-start gap-2 ${
+          className={`text-sm font-semibold rounded-xl px-4 py-3 flex items-start gap-2 ${
             toast.tone === 'ok'
               ? 'bg-emerald-50 text-emerald-900'
               : toast.tone === 'warn'
@@ -277,10 +276,9 @@ function GiveBucks({ me }: { me: BucksMe }) {
                 : 'bg-rose-50 text-rose-900'
           }`}
         >
-          {toast.tone === 'ok' ? <CheckCircle2 size={18} className="relative z-10 shrink-0 mt-0.5" aria-hidden /> : null}
-          <span className={`relative z-10 ${toast.showStickers ? 'rounded bg-emerald-50' : ''}`}>{toast.text}</span>
-          {toast.showStickers && <Suspense fallback={null}><BucksAwardStickers /></Suspense>}
-        </div>
+          {toast.tone === 'ok' ? <CheckCircle2 size={18} className="shrink-0 mt-0.5" aria-hidden /> : null}
+          {toast.text}
+        </p>
       ) : null}
     </section>
   );
