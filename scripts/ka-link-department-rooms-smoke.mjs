@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 const security = await import('../api/_utils/communityChatSecurity.ts');
 const startPolicy = await import('../api/_utils/huddleStartPolicy.ts');
 const invites = await import('../api/_utils/departmentKaLinkInvites.ts');
-const { canSetMinistryRoomAccess, canAccessChannel, listAccessibleChannels, resolveMentionEligibleUserIds, isDepartmentKaLinkMember } = security.default ?? security;
+const { isDepartmentKaLinkRoom, canSetMinistryRoomAccess, canAccessChannel, listAccessibleChannels, resolveMentionEligibleUserIds, isDepartmentKaLinkMember } = security.default ?? security;
 const { resolveHuddleStartPermission } = startPolicy.default ?? startPolicy;
 const { handleDepartmentKaLinkInvite } = invites.default ?? invites;
 
@@ -263,3 +263,13 @@ welcome.ministry_access = 'signed_in';
 assert.equal(await access(db, welcome, 'outsider'), true);
 assert.ok((await listed(db, 'outsider')).includes(welcome.id));
 assert.equal(await access(db, welcome, 'pending'), false);
+
+// A private group created in Ka Link can be linked through Canaan's room picker.
+const privateMinistry = { ...MEDIA_ROOM, name: 'Ushering Ministry', visibility: 'private' };
+assert.equal(isDepartmentKaLinkRoom(privateMinistry), true);
+const privateDb = makeDb(seed);
+assert.equal(await access(privateDb, privateMinistry, 'media-member'), true);
+assert.equal(await canStart(privateDb, privateMinistry, 'derrick'), true);
+assert.equal(await access(privateDb, privateMinistry, 'outsider'), false);
+assert.equal(isDepartmentKaLinkRoom({ ...privateMinistry, visibility: 'dm' }), false);
+assert.equal(isDepartmentKaLinkRoom({ ...privateMinistry, is_announcement: true }), false);

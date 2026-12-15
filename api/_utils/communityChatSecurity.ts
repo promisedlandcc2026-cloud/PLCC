@@ -117,8 +117,8 @@ export function isDepartmentKaLinkRoom(channel: ChatChannelRow): boolean {
   if (isDmChannel(channel) || guestGatheringKey(channel.name) || isIntercessorsRoom(channel.name) || channel.event_id || channel.is_announcement) return false;
   const visibility = String(channel.visibility || '').trim().toLowerCase();
   const type = String(channel.type || '').trim().toLowerCase();
-  // Older Ka Link ministry groups were saved as ordinary public/open channels.
-  return visibility === 'ministry' || visibility === 'open' || (!visibility && type === 'public');
+  // Ka Link can create private groups, and older ministry groups used public/open.
+  return visibility === 'ministry' || visibility === 'private' || visibility === 'open' || (!visibility && type === 'public');
 }
 
 export function isConfigurableMinistryRoom(channel: ChatChannelRow): boolean {
