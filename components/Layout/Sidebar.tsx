@@ -369,7 +369,7 @@ const Sidebar: React.FC = () => {
         </button>
       </div>
 
-      {hasPastoralOffice && <Link to="/pastors-office" onClick={() => { if (window.innerWidth < 1024) setIsSidebarOpen(false); }} className="mx-3 mt-3 rounded-lg bg-[#e8dfc4] px-3 py-2 text-sm font-semibold text-[#173527] hover:bg-[#e0c875] lg:bg-[#294b36] lg:text-[#f5d987] lg:hover:bg-[#355a42]">Pastor’s Office</Link>}
+      {isAuthenticated && !['PENDING', 'GUEST', 'KIOSK', 'ACCOUNTANT'].includes(String(userRole).toUpperCase()) && <Link to={hasPastoralOffice ? '/pastors-office' : '/pastors-office?view=requests'} onClick={() => { if (window.innerWidth < 1024) setIsSidebarOpen(false); }} className="mx-3 mt-3 rounded-lg bg-[#e8dfc4] px-3 py-2 text-sm font-semibold text-[#173527] hover:bg-[#e0c875] lg:bg-[#294b36] lg:text-[#f5d987] lg:hover:bg-[#355a42]">{hasPastoralOffice ? "Pastor’s Office" : "Request an appointment"}</Link>}
       <div className="flex-1 overflow-y-auto custom-scrollbar">
         <nav aria-label="Canaan navigation" className="p-3 space-y-3 lg:p-2 lg:space-y-2.5">
           {visibleGroups.map((group) => {

@@ -20,6 +20,12 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     if (queued.error) return res.status(503).json({ok:false,error:'Reminder queue unavailable'});
     const delivered=await admin.rpc('pastoral_deliver_inbox',{p_limit:100});
     if (delivered.error) return res.status(503).json({ok:false,error:'Reminder delivery unavailable'});
+    try {
+      const { sendPastoralAppointmentEmails } = await import('./_utils/pastorsOffice/email.js');
+      await sendPastoralAppointmentEmails(admin);
+    } catch (err) {
+      console.error('[PastorsOffice] appointment email queue unavailable:', err);
+    }
     return res.status(200).json({ok:true,queued:queued.data,delivered:delivered.data});
   }
   if (task === 'daily-reminder') {

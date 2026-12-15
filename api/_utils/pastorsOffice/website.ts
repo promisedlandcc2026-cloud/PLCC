@@ -150,32 +150,40 @@ export async function officeStaffIds(admin: any, officeId: string | null): Promi
 export async function alertOfficeStaff(admin: any, officeId: string | null, alert: OfficeAlert, skipUserId?: string | null): Promise<void> {
   try {
     const ids = (await officeStaffIds(admin, officeId)).filter((id) => id !== skipUserId);
-    if (!ids.length) return;
+    const apostles = await admin.from('users').select('id').eq('role','APOSTLE');
+    if (apostles.error) {
+      console.error('[PastorsOffice] notification roles unavailable:', apostles.error.message);
+      return;
+    }
+    const quietIds = (apostles.data || []).map((row: {id: string}) => row.id).filter((id: string) => id !== skipUserId);
+    const bellIds = [...new Set<string>([...ids,...quietIds])];
+    const directIds = ids.filter(id => !quietIds.includes(id));
     const { title, body } = alertCopy(alert);
     const sourceId = alert.requestId && UUID.test(alert.requestId) ? alert.requestId : null;
     const jobs: Promise<unknown>[] = [];
     // 1) Canaan bell (website requests; member requests already get it from the database outbox).
-    if (alert.source === 'website') {
+    if (alert.source === 'website' && bellIds.length) {
       jobs.push(
         admin
           .from('user_notifications')
-          .insert(ids.map((user_id) => ({ user_id, type: 'assignment', title, body, link: '/pastors-office', source_id: sourceId })))
+          .insert(bellIds.map((user_id) => ({ user_id, type: 'assignment', title, body, link: '/pastors-office', source_id: sourceId })))
           .then(({ error }: any) => error && console.error('[PastorsOffice] bell failed:', error.message))
       );
     }
+    if (!directIds.length) { await Promise.all(jobs); return; }
     // 2) Phone alert (Tribes and Ka Link phones). Same tag, so a phone with both shows it once.
     jobs.push(
       (async () => {
         const { pushToUsers } = await import('../pushAlerts.js');
         const msg = { title, body, url: OFFICE_LINK, tag: `pastors-office-${sourceId || Date.now()}` };
-        await pushToUsers(admin, ids, 'church', msg);
-        await pushToUsers(admin, ids, 'chat', msg);
+        await pushToUsers(admin, directIds, 'church', msg);
+        await pushToUsers(admin, directIds, 'chat', msg);
       })().catch((err: any) => console.error('[PastorsOffice] phone alert failed:', err?.message || err))
     );
     // 3) Email.
     jobs.push(
       (async () => {
-        const { data } = await admin.from('users').select('email').in('id', ids);
+        const { data } = await admin.from('users').select('email').in('id', directIds);
         const { isPhonePlaceholderEmail } = await import('../authPhone.js');
         const to: string[] = [...new Set<string>((data || []).map((r: any) => String(r?.email || '').trim().toLowerCase()))].filter(
           (e: string) => EMAIL.test(e) && !isPhonePlaceholderEmail(e)
