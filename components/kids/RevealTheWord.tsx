@@ -1,19 +1,22 @@
 import { lazy, Suspense, useEffect, useRef, useState, type FormEvent } from 'react';
 import { BookOpen, Lightbulb, Star } from 'lucide-react';
+import StickerWordCover from './StickerWordCover';
 import { claimRevealReward } from '../../lib/kidsBucksClient';
 import { isRevealAnswer, REVEAL_REWARD, revealDay, revealPuzzle } from '../../lib/revealTheWord';
 
 const CelebrationStickers = lazy(() => import('./CelebrationStickers'));
-const levels = ['Find the word', 'Build the word', 'Solve the verse'] as const;
+const levels = ['Sweep the stickers', 'Build the word', 'Solve the verse'] as const;
 const button = 'min-h-11 rounded-xl border border-[#cdd9d0] bg-white px-4 py-2 font-bold text-[#173527] hover:bg-emerald-50 disabled:opacity-40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#173527]';
 
 function WordGame({ childId, day, onReward }: { childId: string; day: string; onReward: () => void }) {
   const puzzle = revealPuzzle(day);
   const storageKey = `plcc:reveal-word:${childId}:${day}`;
-  const [complete, setComplete] = useState(() => {
-    try { return localStorage.getItem(storageKey) === 'done'; }
-    catch { return false; }
+  const [saved] = useState(() => {
+    try { return localStorage.getItem(storageKey); }
+    catch { return null; }
   });
+  const [complete, setComplete] = useState(saved === 'done' || saved === 'claim');
+  const [needsClaim, setNeedsClaim] = useState(saved === 'claim');
   const [level, setLevel] = useState(0);
   const [solved, setSolved] = useState(false);
   const [hints, setHints] = useState(0);
@@ -22,6 +25,7 @@ function WordGame({ childId, day, onReward }: { childId: string; day: string; on
   const [feedback, setFeedback] = useState('');
   const [busy, setBusy] = useState(false);
   const [celebration, setCelebration] = useState(0);
+  const claimInFlight = useRef(false);
   const nextHeading = useRef<HTMLHeadingElement>(null);
   const tileWord = tiles.map(index => puzzle.letters[index]).join('');
   const clue = puzzle.verse.replace(puzzle.word, '_____');
@@ -31,7 +35,32 @@ function WordGame({ childId, day, onReward }: { childId: string; day: string; on
     if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) setCelebration(value => value + 1);
   }
 
-  async function check(value: string) {
+  function saveProgress(value: 'claim' | 'done') {
+    try { localStorage.setItem(storageKey, value); } catch { /* optional device storage */ }
+  }
+
+  async function collectReward() {
+    if (claimInFlight.current) return;
+    claimInFlight.current = true;
+    setBusy(true);
+    setFeedback('');
+    try {
+      const reward = await claimRevealReward(childId, day, puzzle.word);
+      setNeedsClaim(false);
+      saveProgress('done');
+      setFeedback(reward.duplicate ? 'Today’s reward was already collected for this child.' :
+        reward.capped ? 'You completed all three levels. This child has reached a Bucks limit.' :
+          `You earned ${reward.amount} PLCC Bucks! New balance: ${reward.balance}.`);
+      if (!reward.capped) onReward();
+    } catch (err) {
+      setFeedback(err instanceof Error && err.message !== 'PLCC Bucks request failed.' ? err.message : 'The word is solved. We couldn’t collect your Bucks right now. Try again.');
+    } finally {
+      claimInFlight.current = false;
+      setBusy(false);
+    }
+  }
+
+  function check(value: string) {
     if (solved || busy || complete) return;
     if (!isRevealAnswer(value, puzzle.word)) {
       setFeedback('Good try. Take another look, or tap Hint.');
@@ -43,21 +72,11 @@ function WordGame({ childId, day, onReward }: { childId: string; day: string; on
       celebrate();
       return;
     }
-    setBusy(true);
-    try {
-      const reward = await claimRevealReward(childId, day, value);
-      setComplete(true);
-      celebrate();
-      try { localStorage.setItem(storageKey, 'done'); } catch { /* reward is stored on the server */ }
-      setFeedback(reward.duplicate ? 'Today’s reward was already collected for this child.' :
-        reward.capped ? 'You completed all three levels. This child has reached a Bucks limit.' :
-          `You earned ${reward.amount} PLCC Bucks! New balance: ${reward.balance}.`);
-      if (!reward.capped) onReward();
-    } catch (err) {
-      setFeedback(err instanceof Error ? err.message : 'Could not collect your reward. Please try again.');
-    } finally {
-      setBusy(false);
-    }
+    setComplete(true);
+    setNeedsClaim(true);
+    saveProgress('claim');
+    celebrate();
+    void collectReward();
   }
 
   function next() {
@@ -72,7 +91,7 @@ function WordGame({ childId, day, onReward }: { childId: string; day: string; on
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    void check(level === 1 ? tileWord : answer);
+    check(level === 1 ? tileWord : answer);
   };
 
   return <div className="mt-4 space-y-4 border-t border-[#dce6de] pt-4">
@@ -84,10 +103,9 @@ function WordGame({ childId, day, onReward }: { childId: string; day: string; on
         </li>)}
       </ol>
       <h3 ref={nextHeading} tabIndex={-1} className="font-bold outline-none">{levels[level]}</h3>
-      {level !== 1 && <p className="rounded-xl bg-[#f8f4e7] p-3 text-lg font-semibold">{clue}</p>}
-      {!solved && (level === 0 ? <div className="flex flex-wrap gap-2">
-        {puzzle.choices.map(word => <button key={word} type="button" className={button} onClick={() => void check(word)}>{word}</button>)}
-      </div> : <form onSubmit={submit} className="space-y-3">
+      {level === 2 && <p className="rounded-xl bg-[#f8f4e7] p-3 text-lg font-semibold">{clue}</p>}
+      {level === 0 && <StickerWordCover word={puzzle.word} onReveal={() => setSolved(true)} />}
+      {!solved && level > 0 && (<form onSubmit={submit} className="space-y-3">
         {level === 1 ? <>
           <p className="min-h-10 rounded-xl bg-[#f8f4e7] px-3 py-2 font-bold tracking-widest" aria-live="polite">{tileWord || 'Tap letters below'}</p>
           <div className="flex flex-wrap gap-2">
@@ -112,7 +130,7 @@ function WordGame({ childId, day, onReward }: { childId: string; day: string; on
         </ul>}
       </>}
     </>}
-    {(solved || complete) && <div className="relative rounded-xl bg-emerald-50 p-4 text-emerald-950">
+    {((solved && level > 0) || complete) && <div className="relative rounded-xl bg-emerald-50 p-4 text-emerald-950">
       <div className="relative z-10 w-fit rounded bg-emerald-50">
         <p className="font-bold" role="status">{complete ? 'You revealed today’s word!' : 'Correct!'}</p>
         <blockquote className="my-1">{puzzle.verse}</blockquote>
@@ -121,6 +139,9 @@ function WordGame({ childId, day, onReward }: { childId: string; day: string; on
       {celebration > 0 && <Suspense fallback={null}><CelebrationStickers key={celebration} /></Suspense>}
     </div>}
     {feedback && <p role="status" className="text-sm font-semibold">{feedback}</p>}
+    {needsClaim && <button type="button" className={button} disabled={busy} onClick={() => void collectReward()}>
+      {busy ? 'Collecting Bucks…' : 'Try collecting Bucks again'}
+    </button>}
     {solved && !complete && <button type="button" className={button} onClick={next}>Next level</button>}
   </div>;
 }
