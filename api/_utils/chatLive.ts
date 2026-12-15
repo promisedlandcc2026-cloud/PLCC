@@ -16,7 +16,7 @@
 import { createHmac } from 'node:crypto';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { pushChatAlert } from './pushAlerts.js';
-import { normalizeVisibility } from './communityChatSecurity.js';
+import { ministryRoomAccess, normalizeVisibility, resolveMentionEligibleUserIds, type ChatChannelRow } from './communityChatSecurity.js';
 import { kaLinkOrigin } from './plccOrigins.js';
 
 const BROADCAST_TIMEOUT_MS = 3_000;
@@ -186,8 +186,12 @@ export function chatAlertFor(opts: {
 /** Who should hear about a message in this room. 'everyone' for open rooms. */
 export async function chatAlertAudience(
   supabase: SupabaseClient,
-  channel: { id: string; participants?: unknown; visibility?: string | null; type?: string | null }
+  channel: ChatChannelRow
 ): Promise<{ userIds: string[] } | { everyone: true }> {
+  if (ministryRoomAccess(channel)) {
+    const audience = await resolveMentionEligibleUserIds(supabase, channel, '');
+    return { userIds: Array.isArray(audience) ? audience : [] };
+  }
   const vis = normalizeVisibility(channel as any);
   if (vis === 'open') return { everyone: true };
   const ids = new Set(participantIds(channel.participants));
@@ -207,7 +211,7 @@ export function mentionsEveryone(content: string): boolean {
 export async function alertChatMessage(
   supabase: SupabaseClient,
   opts: {
-    channel: { id: string; name?: string | null; participants?: unknown; visibility?: string | null; type?: string | null };
+    channel: ChatChannelRow;
     authorId: string;
     authorName: string;
     content: string;

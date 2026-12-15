@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 const security = await import('../api/_utils/communityChatSecurity.ts');
 const startPolicy = await import('../api/_utils/huddleStartPolicy.ts');
 const invites = await import('../api/_utils/departmentKaLinkInvites.ts');
-const { canAccessChannel, listAccessibleChannels, resolveMentionEligibleUserIds, isDepartmentKaLinkMember } = security.default ?? security;
+const { canSetMinistryRoomAccess, canAccessChannel, listAccessibleChannels, resolveMentionEligibleUserIds, isDepartmentKaLinkMember } = security.default ?? security;
 const { resolveHuddleStartPermission } = startPolicy.default ?? startPolicy;
 const { handleDepartmentKaLinkInvite } = invites.default ?? invites;
 
@@ -158,3 +158,34 @@ assert.equal(db.tables.ka_link_department_room_grants.length, 1, 'authorized gue
 assert.equal(await access(db, MEDIA_ROOM, 'outsider'), true, 'authorized guest can open the room');
 
 console.log('Ka Link department rooms: member-only access, head/assistant start, revocation, notifications and member-only invites passed.');
+
+// Changing the room policy updates both the directory and entry checks.
+db = makeDb(seed);
+const controlled = db.tables.chat_channels.find(room => room.id === MEDIA_ROOM.id);
+db.tables.users.push({ id:'pending', role:'PENDING' });
+assert.equal(canSetMinistryRoomAccess(controlled, 'SUPER_ADMIN'), true);
+for (const role of ['ADMIN', 'PASTOR', 'APOSTLE', 'MEMBER']) {
+  assert.equal(canSetMinistryRoomAccess(controlled, role), false);
+}
+assert.equal(canSetMinistryRoomAccess(PRAYER, 'SUPER_ADMIN'), false);
+controlled.ministry_access = 'signed_in';
+assert.equal(await access(db, controlled, 'outsider'), true);
+assert.ok((await listed(db, 'outsider')).includes(controlled.id));
+assert.equal(await access(db, controlled, 'pending'), false);
+assert.equal(await canStart(db, controlled, 'outsider'), false);
+
+controlled.ministry_access = 'locked';
+assert.equal(await access(db, controlled, 'media-member'), false);
+assert.ok(!(await listed(db, 'media-member')).includes(controlled.id));
+assert.equal(await access(db, controlled, 'asst'), true);
+assert.equal(await access(db, controlled, 'pastor'), true);
+db.tables.chat_room_members.push({channel_id:controlled.id, user_id:'outsider', source:'manual', role:'member'});
+assert.equal(await access(db, controlled, 'outsider'), true);
+assert.ok((await listed(db, 'outsider')).includes(controlled.id));
+assert.ok(!(await resolveMentionEligibleUserIds(db, controlled, '')).includes('media-member'));
+
+controlled.ministry_access = 'department';
+assert.equal(await access(db, controlled, 'media-member'), true);
+assert.equal(await access(db, controlled, 'outsider'), false);
+assert.ok(!(await listed(db, 'outsider')).includes(controlled.id));
+assert.ok(!(await resolveMentionEligibleUserIds(db, controlled, '')).includes('outsider'));
