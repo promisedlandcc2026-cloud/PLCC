@@ -7456,8 +7456,11 @@ const handleCommunity = async (req: any, res: any) => {
                     // Room leaders pin; in a DM either person can.
                     canPin: perm.canStart,
                     canManage,
-                    ...(canSetMinistryRoomAccess(gate.channel, authRole) &&
-                        Object.hasOwn(gate.channel, 'ministry_access') ? { ministryAccess: ministryRoomAccess(gate.channel) } : {}),
+                    ...(canSetMinistryRoomAccess(gate.channel, authRole) ? {
+                        ministryAccess: Object.hasOwn(gate.channel, 'ministry_access')
+                            ? ministryRoomAccess(gate.channel)
+                            : 'setup_required',
+                    } : {}),
                     canDeleteOthers: await canModerateRoomChat(gate.channel),
                     pinned: pinned.map((p) => ({
                         id: p.id,
