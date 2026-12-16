@@ -3,7 +3,7 @@
  *
  * Leaders (anyone who can manage members and plan activities) create duty shifts directly,
  * with no pastor approval needed, since these are the team's own duties, not church events.
- * They can repeat a shift weekly and assign people. Members see the whole rota, sign up
+ * They can repeat a shift at weekly intervals and assign people. Members see the whole rota, sign up
  * for open places, and confirm or decline what they were given.
  *
  * Tables: supabase/migrations/plcc_department_shifts.sql
@@ -28,7 +28,7 @@ export type Shift = {
 };
 
 const DAY = 86_400_000;
-const MAX_REPEAT_WEEKS = 12;
+const MAX_EXTRA_SHIFTS = 12;
 
 /** Past 14 days to 120 days ahead. null = the tables are not set up yet. */
 export async function loadShifts(admin: any, departmentId: string): Promise<Shift[] | null> {
@@ -137,15 +137,20 @@ export async function handleShiftAction(action: string, opts: {
     }
 
     if (Date.parse(startsAt) < Date.now() - DAY) return [400, { ok: false, error: 'Choose today or a later date.' }];
-    const weeks = Math.min(MAX_REPEAT_WEEKS, Math.max(0, Math.round(Number(body.repeatWeeks) || 0)));
-    const seriesId = weeks > 0 ? randomUUID() : null;
-    const rows = Array.from({ length: weeks + 1 }, (_, i) => ({
+    const extraShifts = Math.min(MAX_EXTRA_SHIFTS, Math.max(0, Math.round(Number(body.repeatWeeks) || 0)));
+    const interval = Number(body.intervalWeeks ?? 1);
+    if (!Number.isInteger(interval) || interval < 1 || interval > 12) {
+      return [400, { ok: false, error: 'Choose an interval of 1 to 12 weeks.' }];
+    }
+    const step = interval * 7 * DAY;
+    const seriesId = extraShifts > 0 ? randomUUID() : null;
+    const rows = Array.from({ length: extraShifts + 1 }, (_, i) => ({
       ...values,
       department_id: departmentId,
       series_id: seriesId,
       created_by: me,
-      starts_at: new Date(Date.parse(startsAt) + i * 7 * DAY).toISOString(),
-      ends_at: endsAt ? new Date(Date.parse(endsAt) + i * 7 * DAY).toISOString() : null,
+      starts_at: new Date(Date.parse(startsAt) + i * step).toISOString(),
+      ends_at: endsAt ? new Date(Date.parse(endsAt) + i * step).toISOString() : null,
     }));
     const { error } = await shifts().insert(rows);
     if (error) return fail(error);
