@@ -1,7 +1,7 @@
 /**
  * Departments → Schedule (Dec 2026): the team rota.
  *
- * Leaders add duty shifts (one-off or weekly), say how many people are needed and assign
+ * Leaders add duty shifts (one-off or recurring), say how many people are needed and assign
  * people. Members see the whole rota, sign up for open places, confirm or say they can't
  * make it, and add shifts to their phone calendar. Times are Uganda time (EAT).
  * Assignments to pastor-approved activities (the older feature) still show below.
@@ -138,7 +138,7 @@ export default function TeamSchedule({ data, onSave }: { data: DepartmentDetail;
       {byDay.length === 0 && (
         <p className="rounded-2xl bg-white p-5 text-gray-700">
           {view === 'upcoming'
-            ? manage ? 'No shifts yet. Add your first one, for example Sunday service, a weekly prayer watch or a rehearsal. You can repeat it every week.' : 'Your leaders haven’t added any shifts yet.'
+            ? manage ? 'No shifts yet. Add your first one, for example Sunday service, a weekly prayer watch or a rehearsal. You can repeat it every 1 to 12 weeks.' : 'Your leaders haven’t added any shifts yet.'
             : view === 'mine' ? 'You’re not on any upcoming shifts. Look under “Needs people” to sign up.'
             : view === 'open' ? 'Every upcoming shift has enough people.' : 'No shifts in the past two weeks.'}
         </p>
@@ -191,7 +191,7 @@ function ShiftCard({ shift: s, data, busy, manage, me, onEdit, onSave }: {
           <p className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-gray-700">
             <span className="inline-flex items-center gap-1"><Clock size={14} aria-hidden /> {fmtTime(s.startsAt)}{s.endsAt ? `–${fmtTime(s.endsAt)}` : ''}</span>
             {s.location && <span className="inline-flex items-center gap-1"><MapPin size={14} aria-hidden /> {s.location}</span>}
-            {s.seriesId && <span className="inline-flex items-center gap-1 text-gray-500"><Repeat size={14} aria-hidden /> Weekly</span>}
+            {s.seriesId && <span className="inline-flex items-center gap-1 text-gray-500"><Repeat size={14} aria-hidden /> Recurring</span>}
           </p>
         </div>
         <span className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-bold ${open ? 'bg-amber-50 text-amber-900' : 'bg-emerald-50 text-emerald-800'}`}>
@@ -276,11 +276,11 @@ function ShiftCard({ shift: s, data, busy, manage, me, onEdit, onSave }: {
         <div role="alertdialog" aria-label="Delete shift" className="mt-3 flex flex-wrap items-center gap-2 rounded-xl bg-red-50 p-3 text-sm text-red-900">
           <span className="font-bold">Delete “{s.title}”?</span>
           <button type="button" className={button} disabled={busy} onClick={() => void onSave({ ...ids, action: 'shift_delete' }, 'Shift deleted', () => setDeleting(false))}>
-            {s.seriesId ? 'Just this week' : 'Delete'}
+            {s.seriesId ? 'Just this shift' : 'Delete'}
           </button>
           {s.seriesId && (
             <button type="button" className={button} disabled={busy} onClick={() => void onSave({ ...ids, action: 'shift_delete', scope: 'series' }, 'Shifts deleted', () => setDeleting(false))}>
-              This and all following weeks
+              This and all following shifts
             </button>
           )}
           <button type="button" className={button} onClick={() => setDeleting(false)}>Keep it</button>
@@ -294,6 +294,7 @@ function ShiftForm({ data, shift, busy, onCancel, onSubmit }: {
   data: DepartmentDetail; shift: TeamShift | null; busy: boolean;
   onCancel: () => void; onSubmit: (body: Record<string, unknown>, message: string) => Promise<void>;
 }) {
+  const [interval, setIntervalWeeks] = useState(0);
   const start = shift ? kampalaParts(shift.startsAt) : null;
   const end = shift?.endsAt ? kampalaParts(shift.endsAt) : null;
   const today = kampalaParts(new Date().toISOString()).date;
@@ -302,8 +303,8 @@ function ShiftForm({ data, shift, busy, onCancel, onSubmit }: {
     <form className="space-y-3 rounded-2xl bg-white p-5 ring-1 ring-[#0f3d2c]/15" onSubmit={(event) => {
       event.preventDefault();
       const f = Object.fromEntries(new FormData(event.currentTarget));
-      const weeks = Number(f.repeatWeeks || 0);
-      void onSubmit({ ...f, shiftId: shift?.id, action: 'shift_save' }, shift ? 'Shift updated' : weeks ? `Added ${weeks + 1} weekly shifts` : 'Shift added');
+      const extraShifts = Number(f.repeatWeeks || 0);
+      void onSubmit({ ...f, shiftId: shift?.id, action: 'shift_save' }, shift ? 'Shift updated' : extraShifts ? `Added ${extraShifts + 1} shifts` : 'Shift added');
     }}>
       <h3 className="text-lg font-black">{shift ? 'Edit shift' : 'Add a Rota'}</h3>
       <label className="block text-sm font-bold">What is the duty?
@@ -320,12 +321,27 @@ function ShiftForm({ data, shift, busy, onCancel, onSubmit }: {
         <label className="block text-sm font-bold">People needed<input className={input} name="slots" type="number" min={1} max={50} required defaultValue={shift?.slots ?? 2} /></label>
       </div>
       {!shift && (
-        <label className="block text-sm font-bold">Repeat
-          <select className={input} name="repeatWeeks" defaultValue="0">
-            <option value="0">Just this once</option>
-            {[3, 7, 11].map((w) => <option key={w} value={w}>Every week for {w + 1} weeks</option>)}
-          </select>
-        </label>
+        <>
+          <label className="block text-sm font-bold">Repeat
+            <select className={input} value={interval} onChange={(event) => setIntervalWeeks(Number(event.target.value))}>
+              <option value="0">Just this once</option>
+              <option value="1">Weekly</option>
+              <option value="2">Every 2 weeks (biweekly)</option>
+              {Array.from({ length: 10 }, (_, i) => <option key={i} value={i + 3}>Every {i + 3} weeks</option>)}
+            </select>
+          </label>
+          {interval > 0 && (
+            <>
+              <input type="hidden" name="intervalWeeks" value={interval} />
+              <label className="block text-sm font-bold">Total shifts (including the first)
+                <select className={input} name="repeatWeeks" defaultValue="3">
+                  {Array.from({ length: 11 }, (_, i) => <option key={i} value={i + 1}>{i + 2} shifts</option>)}
+                </select>
+              </label>
+              <p className="text-sm text-gray-500">Shifts more than 120 days away will appear closer to their dates.</p>
+            </>
+          )}
+        </>
       )}
       {activities.length > 0 && (
         <label className="block text-sm font-bold">For an approved activity (optional)
@@ -342,7 +358,7 @@ function ShiftForm({ data, shift, busy, onCancel, onSubmit }: {
         <button className={primary} disabled={busy}>{shift ? 'Save changes' : 'Add shift'}</button>
         <button type="button" className={button} onClick={onCancel}>Cancel</button>
       </div>
-      {shift?.seriesId && <p className="text-xs text-gray-500">Changes apply to this week only.</p>}
+      {shift?.seriesId && <p className="text-xs text-gray-500">Changes apply to this shift only.</p>}
     </form>
   );
 }
