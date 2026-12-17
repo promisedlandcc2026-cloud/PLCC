@@ -583,7 +583,7 @@ const AdmitMembersPage: React.FC = () => {
               <div><dt className="text-xs font-bold text-[#52645a]">Email or phone</dt><dd className="font-semibold [overflow-wrap:anywhere]">{viewing.contact || '—'}</dd></div>
               <div><dt className="text-xs font-bold text-[#52645a]">Signed up</dt><dd>{day(viewing.signedUpAt)}{viewing.path && ` · ${viewing.path === 'new' ? 'New guest' : 'Current member'}`}</dd></div>
               <div><dt className="text-xs font-bold text-[#52645a]">Verification</dt><dd><Fact ok={viewing.verification.length > 0} Icon={viewing.verification.length ? Check : Mail} text={verifiedText(viewing)} /></dd></div>
-              <div><dt className="text-xs font-bold text-[#52645a]">Profile photo</dt><dd><Fact ok={photoSatisfied(viewing.photo)} Icon={ImageIcon} text={photoText(viewing)} />{viewing.photo.reason && <span className="block text-[#52645a]">Asked for a new photo: {viewing.photo.reason}</span>}</dd></div>
+              <div><dt className="text-xs font-bold text-[#52645a]">Profile photo</dt><dd><Fact ok={photoSatisfied(viewing.photo)} Icon={ImageIcon} text={photoText(viewing)} />{viewing.photo.reason && <span className="block whitespace-pre-line text-[#52645a]">Asked for a new photo: {viewing.photo.reason}</span>}</dd></div>
               <div><dt className="sr-only">Status</dt><dd><StatusPill status={viewing.status} /></dd></div>
               {viewing.remindedAt && <div><dt className="text-xs font-bold text-[#52645a]">Last reminder</dt><dd>{day(viewing.remindedAt)}</dd></div>}
             </dl>
@@ -714,7 +714,7 @@ const AdmitMembersPage: React.FC = () => {
           }}>
             <p className="text-sm">{dialog.action === 'replace_photo' ? `${dialog.person.name} will see this reason and can upload another photo.` : `${dialog.person.name} can be admitted without a photo once their contact is verified.`}</p>
             <label className="mt-4 block text-sm font-bold">{dialog.action === 'replace_photo' ? 'Reason shown to the applicant' : 'Reason for the exception'}
-              <textarea required minLength={3} maxLength={300} rows={3} value={reason} onChange={(e) => setReason(e.target.value)} className={`${field} mt-1 py-2 font-normal`} /></label>
+              <textarea required minLength={3} maxLength={1500} rows={8} value={reason} onChange={(e) => setReason(e.target.value)} className={`${field} mt-1 py-2 font-normal`} /><span className="mt-1 block text-right text-xs font-normal text-[#52645a]">{reason.length.toLocaleString()} / 1,500</span></label>
             {footer(<button type="submit" disabled={busy || reason.trim().length < 3} className={primary}>{spinner} Save decision</button>)}
           </form>
         </Modal>

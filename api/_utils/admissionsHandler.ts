@@ -223,7 +223,7 @@ async function admit(admin: any, ctx: AdmissionsContext, body: any) {
 async function reviewPhoto(admin: any, ctx: AdmissionsContext, body: any) {
   const [id] = readIds({ userId: body?.userId }, 1);
   const reason = typeof body?.reason === 'string' ? body.reason.trim() : '';
-  if (reason.length < 3 || reason.length > 300) throw new Problem(400, 'Enter a short reason (3–300 characters).');
+  if (reason.length < 3 || reason.length > 1500) throw new Problem(400, 'Enter a reason (3–1,500 characters).');
   const replace = body.action === 'replace_photo';
   const photoUrl = typeof body?.photoUrl === 'string' ? body.photoUrl : '';
   if (replace && !photoUrl) throw new Problem(400, 'Choose a submitted photo.');

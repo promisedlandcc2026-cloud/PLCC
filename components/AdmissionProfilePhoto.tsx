@@ -68,7 +68,7 @@ export default function AdmissionProfilePhoto({onReady}: {onReady?: (ready: bool
       </div> : photo.waived ? <p className="text-sm">Admissions granted a photo exception.</p> :
       <>
         <p className="text-sm">Choose a recent, clear photo of yourself with your face visible. Your approved photo will appear on your PLCC profile. Contact Admissions if you need an exception.</p>
-        {photo.reason && <p role="status" className="rounded-lg bg-amber-50 p-2 text-sm"><strong>Admissions requested a replacement.</strong> {photo.reason}</p>}
+        {photo.reason && <p role="status" className="whitespace-pre-line rounded-lg bg-amber-50 p-2 text-sm"><strong>Admissions requested a replacement.</strong> {photo.reason}</p>}
         {photo.url && !photo.reason && <img src={photo.url} alt="Your uploaded profile photo" className="h-20 w-20 rounded-full object-cover"/>}
         <label className="block text-sm font-semibold">
           {photo.url ? 'Replace profile photo' : 'Upload profile photo'}
