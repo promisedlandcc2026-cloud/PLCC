@@ -70,7 +70,13 @@ export const VOICE_COLUMNS = [
   'title', 'excerpt', 'content', 'author', 'author_image_url', 'category', 'image_url', 'status',
 ] as const;
 
-export const SERMON_COLUMNS = ['title', 'scripture', 'book', 'version', 'speaker', 'date', 'outline', 'body'] as const;
+export const SERMON_COLUMNS = [
+  'title', 'scripture', 'book', 'version', 'speaker', 'date', 'outline', 'body',
+  // Sermon Library (Dec 2026, sermon_library.sql)
+  'youtube_video_id', 'summary_lg', 'hidden',
+] as const;
+/** Sermon Library columns: dropped and retried if sermon_library.sql has not been run yet. */
+export const SERMON_LIBRARY_COLUMNS = ['youtube_video_id', 'summary_lg', 'hidden', 'thumbnail_url'] as const;
 
 export const INSPIRATION_COLUMNS = ['text', 'reference', 'publish_date'] as const;
 

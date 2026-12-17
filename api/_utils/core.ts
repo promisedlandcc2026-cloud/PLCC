@@ -19,6 +19,7 @@ import {
     forgetCachedAppUser,
 } from './auth.js';
 import { ensureMemberForUser } from './ensureMemberForUser.js';
+import { prepareSermonRow, saveSermonRow } from './sermonLibrary.js';
 import {
     eventsStatsDecision,
     pickColumns as pickAllowed,
@@ -8937,21 +8938,23 @@ const handleCommunity = async (req: any, res: any) => {
             return res.status(200).json({ ok: true, sermons: data });
         }
         if (req.method === 'POST') {
-            const row = pickAllowed(req.body, SERMON_COLUMNS);
+            const row = prepareSermonRow(pickAllowed(req.body, SERMON_COLUMNS));
             if (typeof row.body === 'string' && row.body.length > SERMON_BODY_MAX) {
                 return res.status(400).json({ error: 'Sermon message must be 50,000 characters or fewer.' });
             }
-            const { data, error } = await supabaseAdmin.from('sermons').insert([row]).select().single();
+            if ('error' in row) return res.status(400).json({ error: row.error });
+            const { data, error } = await saveSermonRow(supabaseAdmin, row, (q: any, r: any) => q.insert([r]));
             if (error) throw error;
             return res.status(201).json({ ok: true, sermon: data });
         }
         if (req.method === 'PATCH') {
             const sid = req.body?.id;
-            const row = pickAllowed(req.body, SERMON_COLUMNS);
+            const row = prepareSermonRow(pickAllowed(req.body, SERMON_COLUMNS));
             if (typeof row.body === 'string' && row.body.length > SERMON_BODY_MAX) {
                 return res.status(400).json({ error: 'Sermon message must be 50,000 characters or fewer.' });
             }
-            const { data, error } = await supabaseAdmin.from('sermons').update(row).eq('id', sid).select().single();
+            if ('error' in row) return res.status(400).json({ error: row.error });
+            const { data, error } = await saveSermonRow(supabaseAdmin, row, (q: any, r: any) => q.update(r).eq('id', sid));
             if (error) throw error;
             return res.status(200).json({ ok: true, sermon: data });
         }

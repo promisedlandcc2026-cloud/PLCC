@@ -51,6 +51,10 @@
             "schedule": "*/5 * * * *"
         },
         {
+            "path": "/api/warm?task=sermon-import",
+            "schedule": "17 */6 * * *"
+        },
+        {
             "path": "/api/warm",
             "schedule": "0 12 * * *"
         },

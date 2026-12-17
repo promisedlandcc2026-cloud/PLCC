@@ -32,6 +32,10 @@ interface Sermon {
     rhemanotes_session_url?: string | null;
     rhemanotes_study_url?: string | null;
     rhemanotes_study_title?: string | null;
+    youtube_video_id?: string | null;
+    summary_lg?: string | null;
+    hidden?: boolean | null;
+    source?: string | null;
 }
 
 interface Inspiration {
@@ -63,6 +67,10 @@ const SermonManager: React.FC = () => {
     const [sDate, setSDate] = useState(new Date().toISOString().split('T')[0]);
     const [sOutline, setSOutline] = useState<{ id: number; text: string; missingWord: string }[]>([]);
     const [sBody, setSBody] = useState('');
+    // Sermon Library (Dec 2026): video, Luganda summary, hide from Tribes.
+    const [sYoutube, setSYoutube] = useState('');
+    const [sSummaryLg, setSSummaryLg] = useState('');
+    const [sHidden, setSHidden] = useState(false);
     const [sendingId, setSendingId] = useState<string | null>(null);
 
     // Form states - Inspiration
@@ -104,7 +112,10 @@ const SermonManager: React.FC = () => {
             speaker: sSpeaker,
             date: sDate,
             outline: sOutline,
-            body: sBody.trim()
+            body: sBody.trim(),
+            youtube_video_id: sYoutube.trim(),
+            summary_lg: sSummaryLg.trim(),
+            hidden: sHidden,
         };
 
         try {
@@ -212,6 +223,9 @@ const SermonManager: React.FC = () => {
         setSDate(new Date().toISOString().split('T')[0]);
         setSOutline([]);
         setSBody('');
+        setSYoutube('');
+        setSSummaryLg('');
+        setSHidden(false);
         setEditingSermon(null);
     };
 
@@ -309,6 +323,12 @@ const SermonManager: React.FC = () => {
                                                 <Quote size={14} className="text-gold" />
                                                 {s.scripture} ({s.version})
                                             </div>
+                                            {s.youtube_video_id || s.hidden ? (
+                                                <div className="flex flex-wrap gap-2 text-[10px] font-black uppercase tracking-widest">
+                                                    {s.youtube_video_id ? <span className="rounded-full bg-gold/15 px-2 py-1 text-burgundy">{s.source === 'youtube' ? 'From YouTube' : 'Video'}</span> : null}
+                                                    {s.hidden ? <span className="rounded-full bg-gray-100 px-2 py-1 text-gray-500">Hidden from Tribes</span> : null}
+                                                </div>
+                                            ) : null}
                                         </div>
 
                                         <div className="flex flex-col gap-2 pt-6 border-t border-gray-50">
@@ -324,6 +344,9 @@ const SermonManager: React.FC = () => {
                                                     setSDate(s.date);
                                                     setSOutline(s.outline || []);
                                                     setSBody(s.body || '');
+                                                    setSYoutube(s.youtube_video_id ? `https://youtu.be/${s.youtube_video_id}` : '');
+                                                    setSSummaryLg(s.summary_lg || '');
+                                                    setSHidden(Boolean(s.hidden));
                                                     setShowSermonModal(true);
                                                 }}
                                                 className="flex-1 min-h-11 bg-gray-50 text-gray-400 hover:bg-gold-cream hover:text-gold rounded-xl text-[10px] font-black uppercase tracking-widest flex items-center justify-center gap-2 transition-all"
@@ -613,6 +636,33 @@ const SermonManager: React.FC = () => {
                                     className="w-full min-h-32 p-6 bg-white rounded-2xl border border-transparent focus:border-gold/30 outline-none font-bold text-[#0d1a14] shadow-sm transition-all"
                                 />
                             </div>
+
+                            <div className="space-y-2">
+                                <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest ml-1">YouTube video (Tribes Sermons)</label>
+                                <input
+                                    value={sYoutube}
+                                    onChange={(e) => setSYoutube(e.target.value)}
+                                    placeholder="https://youtu.be/… (new uploads are added automatically)"
+                                    className="w-full p-4 bg-white rounded-2xl border border-transparent focus:border-gold/30 outline-none font-bold text-[#0d1a14] shadow-sm"
+                                />
+                            </div>
+
+                            <div className="space-y-2">
+                                <label className="text-[10px] font-black text-gray-400 uppercase tracking-widest ml-1">Luganda summary (optional)</label>
+                                <textarea
+                                    value={sSummaryLg}
+                                    onChange={(e) => setSSummaryLg(e.target.value)}
+                                    rows={4}
+                                    maxLength={5000}
+                                    placeholder="Mu bufunze — shown in Tribes when members choose Luganda."
+                                    className="w-full p-4 bg-white rounded-2xl border border-transparent focus:border-gold/30 outline-none font-bold text-[#0d1a14] shadow-sm"
+                                />
+                            </div>
+
+                            <label className="flex items-center gap-3 ml-1 text-sm font-bold text-[#0d1a14]">
+                                <input type="checkbox" checked={sHidden} onChange={(e) => setSHidden(e.target.checked)} />
+                                Hide from Tribes (e.g. a video that isn't a sermon)
+                            </label>
 
                             <div className="pt-8 border-t border-gray-100 space-y-3">
                                 <button
