@@ -283,7 +283,8 @@ async function remind(admin: any, ctx: AdmissionsContext, body: any) {
   if (failure) {
     console.error('[admissions] reminder email failed:', failure?.message || failure);
     await admin.from('admission_records').update({ reminded_at: null }).in('user_id', sending.map((p) => p.id));
-    throw new Problem(502, 'The email service did not accept the reminder, so nothing was sent. Please try again later.');
+    const detail = String(failure?.message || failure?.name || '').replace(/re_[A-Za-z0-9_]+/g, 're_…').replace(/\s+/g, ' ').trim().slice(0, 200);
+    throw new Problem(502, `The email service did not accept the reminder, so nothing was sent.${detail ? ` Resend said: ${detail}` : ' Please try again later.'}`);
   }
   await ctx.audit({
     action: 'Admission reminder sent', details: { count: sending.length, applicants: sending.map((p) => ({ id: p.id, step: p.need })), by: ctx.actor.name },
