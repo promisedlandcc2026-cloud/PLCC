@@ -46,6 +46,7 @@ import KidsBucksPage from './pages/events/KidsBucks';
 import AttendanceSessionsPage from './pages/attendance/AttendanceSessions';
 import AttendanceSessionAttendancePage from './pages/attendance/AttendanceSessionAttendance';
 import AttendanceDashboardPage from './pages/attendance/AttendanceDashboard';
+const PrayerAttendancePage = React.lazy(() => import('./pages/attendance/PrayerAttendance'));
 import GivingInsightsPage from './pages/giving/Insights';
 import TransactionsPage from './pages/giving/Transactions';
 import BankDepositsPage from './pages/giving/BankDeposits';
@@ -784,6 +785,7 @@ const App: React.FC = () => {
           <Route path="/attendance/sessions" element={<ProtectedRoute><AppShell><AttendanceSessionsPage /></AppShell></ProtectedRoute>} />
           <Route path="/attendance/sessions/:sessionId/attendance" element={<ProtectedRoute><AppShell><AttendanceSessionAttendancePage /></AppShell></ProtectedRoute>} />
           <Route path="/attendance/dashboard" element={<ProtectedRoute><AppShell><AttendanceDashboardPage /></AppShell></ProtectedRoute>} />
+          <Route path="/attendance/prayer" element={<ProtectedRoute><AppShell><React.Suspense fallback={null}><PrayerAttendancePage /></React.Suspense></AppShell></ProtectedRoute>} />
 
           {/* Events & Check-In */}
           <Route path="/events/overview" element={<ProtectedRoute><AppShell><EventsOverview /></AppShell></ProtectedRoute>} />

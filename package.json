@@ -20,6 +20,7 @@
     "test:announcement-links": "tsx scripts/announcement-links-smoke.mjs",
     "test:event-appearance": "tsx scripts/event-appearance-smoke.ts",
     "test:rsvp-access": "tsx scripts/rsvp-access-smoke.ts",
+    "test:prayer-attendance": "tsx --test scripts/prayer-attendance.test.ts",
     "test:prayer-reminders": "tsx --test scripts/prayer-reminders.test.ts",
     "test:admissions": "tsx --test scripts/admissions-center.test.ts && node --test scripts/admission-profile-photo.test.mjs scripts/admission-duplicates.test.mjs"
   },

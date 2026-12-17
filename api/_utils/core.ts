@@ -11616,6 +11616,10 @@ const handleSettings = async (req: any, res: any) => {
                 const { handlePush } = await import('./pushAlerts.js');
                 return handlePush(req, res);
             }
+            case 'prayer-attendance': {
+                const { handlePrayerAttendance } = await import('./prayerAttendance.js');
+                return handlePrayerAttendance(req, res);
+            }
             case 'celebrations': {
                 const { handleCelebrations } = await import('./celebrations.js');
                 return handleCelebrations(req, res);

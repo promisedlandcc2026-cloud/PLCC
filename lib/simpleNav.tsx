@@ -79,6 +79,12 @@ export const SIMPLE_NAV_GROUPS: SimpleNavGroup[] = [
         section: Section.Attendance,
       },
       {
+        label: 'Prayer attendance',
+        path: '/attendance/prayer',
+        icon: <BarChart3 size={18} />,
+        section: Section.Attendance,
+      },
+      {
         label: "Today's check-ins",
         path: '/events/who-checked-in',
         icon: <ListChecks size={18} />,

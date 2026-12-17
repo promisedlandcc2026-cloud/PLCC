@@ -96,6 +96,7 @@ export const NAV_BY_SECTION: Record<string, NavItem[]> = {
   [Section.Attendance]: [
     { label: 'Sessions', path: '/attendance/sessions', icon: <ClipboardList size={18} /> },
     { label: 'Dashboard', path: '/attendance/dashboard', icon: <BarChart size={18} /> },
+    { label: 'Prayer attendance', path: '/attendance/prayer', icon: <BarChart size={18} /> },
     { label: "Today's check-ins", path: '/events/who-checked-in', icon: <ListChecks size={18} /> },
   ],
   [Section.Events]: [

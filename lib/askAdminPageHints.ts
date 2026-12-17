@@ -15,6 +15,7 @@ export const ASK_ADMIN_PAGE_HINTS: Record<string, string> = {
   '/households': 'How do I manage households?',
   '/attendance/sessions': 'How do I open an attendance session and check people in?',
   '/attendance/dashboard': 'How do I read the Attendance Dashboard?',
+  '/attendance/prayer': 'How do I read Prayer Attendance and follow up new members?',
   '/events/who-checked-in': 'How do I see who checked in today?',
   '/events/overview': 'How do I use the Events calendar and request or approve an event?',
   '/events/serve': 'What are Serve opportunities, and where do members sign up?',
