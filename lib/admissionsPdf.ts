@@ -1,19 +1,19 @@
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
 
-type PendingVerificationRow = {
+type AdmissionsRow = {
   name: string;
   contact: string;
   signupDate: string;
   status: string;
 };
 
-export function createPendingVerificationPdf(
-  rows: PendingVerificationRow[],
+export function createAdmissionsPdf(
+  title: string,
+  rows: AdmissionsRow[],
   dateRange: string,
   logo: Uint8Array,
 ) {
-  const title = 'Pending Contact Verification';
   const doc = new jsPDF({ unit: 'pt', format: 'a4', compress: true });
   const width = doc.internal.pageSize.getWidth();
   const height = doc.internal.pageSize.getHeight();
@@ -42,7 +42,7 @@ export function createPendingVerificationPdf(
       doc.text(title, margin + 64, 56);
       doc.setTextColor(30, 58, 43);
       doc.setFontSize(10);
-      doc.text(`${rows.length} awaiting verification`, margin, 103);
+      doc.text(`${rows.length} ${rows.length === 1 ? 'applicant' : 'applicants'}`, margin, 103);
       doc.text(dateRange, width - margin, 103, { align: 'right' });
     },
   });

@@ -115,9 +115,10 @@ ok('PLCC (Nov 25 2026): every Ka Link starts with mics open; only an explicit lo
   // PLCC ONE Sanctum tile check must not be renamed to 'chat' by the community normalizer.
   assert.match(core, /subResource === 'my-ka-link-rights' && req\.method === 'GET'/);
   assert.doesNotMatch(core, /subResource === 'unread-count' \|\| subResource === 'my-ka-link-rights'/);
-  // Admit new members: only PENDING -> MEMBER, only Super Admin or the Admissions right.
-  assert.match(core, /\.update\(\{ role: 'MEMBER' \}\)\s*\.eq\('id', targetId\)\s*\.eq\('role', 'PENDING'\)/);
-  assert.match(core, /Only the Admissions team can admit new members\./);
+  // Member Admissions Center: only PENDING -> MEMBER, only Super Admin or the Admissions right.
+  const admissions = readFileSync('api/_utils/admissionsHandler.ts', 'utf8');
+  assert.match(admissions, /\.update\(\{ role: 'MEMBER' \}\)\.eq\('id', id\)\.eq\('role', 'PENDING'\)/);
+  assert.match(admissions, /Only the Admissions team can admit new members\./);
   assert.match(core, /restoreTeamRole === 'admin' \|\| restoreTeamRole === 'leader'/);
 });
 

@@ -33,6 +33,18 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     if (secret && req.headers.authorization !== `Bearer ${secret}`) {
       return res.status(401).json({ ok: false, error: 'Unauthorized' });
     }
+    // Admissions Center: permanently remove applicants deleted more than 30 days ago.
+    // Destructive, so it runs only when the cron secret is set and matched.
+    if (secret) {
+      try {
+        const admin = getSupabaseAdmin();
+        const { purgeDeletedApplicants } = await import('./_utils/admissionsHandler.js');
+        const { logAudit } = await import('./_utils/audit.js');
+        if (admin) await purgeDeletedApplicants(admin, (entry) => logAudit({ resourceType: 'user', ...entry } as any));
+      } catch (err: any) {
+        console.error('[admissions purge]', err?.message || err);
+      }
+    }
     // Birthday & anniversary greetings ride the same 7 AM run (each sent once per year).
     let celebrations: Record<string, unknown> = {};
     try {

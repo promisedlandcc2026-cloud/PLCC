@@ -1,4 +1,3 @@
-import { admissionPhotoStatus } from '../../lib/admissionPhoto.js';
 import { canSendUrgentAnnouncement, URGENT_ANNOUNCEMENT_LINK } from '../../lib/priorityAlerts.js';
 import { isIntercessorsRoom, isInviteOnlyPrayerChannel, isPrayerInviteHost } from './kaLinkGatherings.js';
 import { signupEmailProblem, saveSignupVerification, notifyApplicantReady } from './signupVerification.js';
@@ -963,7 +962,9 @@ const handleUsers = async (req: any, res: any) => {
         } catch (syncErr: any) {
             console.warn('[Vault API] phone member sync:', syncErr?.message || syncErr);
         }
-        return res.status(200).json({ ok: true, users: data });
+        const { deletedApplicantIds } = await import('./admissionsHandler.js');
+        const deletedIds = await deletedApplicantIds(supabaseAdmin);
+        return res.status(200).json({ ok: true, users: (data || []).filter((u: any) => !deletedIds.has(String(u.id))) });
     }
     if (req.method === 'POST') {
         if (!isAdmin) return res.status(403).json({ error: 'Unauthorized: Only admins can manage users' });
@@ -1233,7 +1234,7 @@ const handleUsers = async (req: any, res: any) => {
                 error = res.error;
             }
         }
-        if (error?.code === '23514' && /profile photo|applicant profile|verification needed before submitting/i.test(error.message)) {
+        if (error?.code === '23514' && /profile photo|applicant profile|verification needed before submitting|application was deleted/i.test(error.message)) {
             return res.status(409).json({ok:false,error:error.message});
         }
         if (signupVerificationNeeded(error)) {
@@ -4883,134 +4884,18 @@ const handleCommunity = async (req: any, res: any) => {
     }
 
     if (subResource === 'admissions') {
-        // PLCC ONE "Admit new members" (Nov 26 2026): Super Admins and the Admissions team can move
-        // a PENDING sign-up to MEMBER. Nothing else: no other roles, no rights, no deleting.
-        const allowed = authRole === 'SUPER_ADMIN' || (await myPlccRights()).admissions;
-        if (!allowed) return res.status(403).json({ ok: false, error: 'Only the Admissions team can admit new members.' });
-        if (req.method === 'GET') {
-            const { data, error } = await supabaseAdmin
-                .from('users')
-                .select('*')
-                .eq('role', 'PENDING')
-                .order('created_at', { ascending: false })
-                .limit(300);
-            if (error) return res.status(500).json({ ok: false, error: 'Could not load new sign-ups.' });
-            const applicants = data || [];
-            const verificationByUser = new Map<string, { method: string; contact: string }[]>();
-            for (let offset = 0; offset < applicants.length; offset += 75) {
-                const { data: proofs, error: proofError } = await supabaseAdmin.from('signup_contact_verifications')
-                    .select('user_id, method, contact')
-                    .in('user_id', applicants.slice(offset, offset + 75).map((u: any) => u.id));
-                if (proofError) return res.status(503).json({ ok: false, error: 'Could not load contact verification. Try again shortly.' });
-                for (const proof of proofs || []) {
-                    const records = verificationByUser.get(proof.user_id) || [];
-                    records.push(proof);
-                    verificationByUser.set(proof.user_id, records);
-                }
-            }
-            // Dec 3 2026: flag people who signed up twice (typo email, email + phone, swapped names).
-            const { findDuplicates } = await import('../../lib/admissionDuplicates.js');
-            const { data: everyoneRows } = await supabaseAdmin
-                .from('users')
-                .select('id, name, email, phone, role')
-                .limit(10000);
-            const everyone = (everyoneRows || []).map((u: any) => ({
-                id: String(u.id), name: String(u.name || ''), email: String(u.email || '').toLowerCase(),
-                phone: String(u.phone || ''), role: String(u.role || ''),
-            }));
-            const verifiedFor = (id: string) => {
-                const applicant = applicants.find((a: any) => a.id === id);
-                return (verificationByUser.get(id) || []).some((proof) =>
-                    proof.method === 'email'
-                        ? proof.contact === String(applicant?.email || '').trim().toLowerCase()
-                        : String(proof.contact).replace(/\D/g, '') === String(applicant?.phone || '').replace(/\D/g, '')
-                );
-            };
-            const people = applicants
-                .filter((u: any) => {
-                    const email = String(u.email || '').toLowerCase();
-                    const name = String(u.name || '');
-                    if (/@awc-vault\.local$/i.test(email) || /^TEST\s*[—-]/.test(name) || /Phase 2\.\d/i.test(name)) return false;
-                    return true;
-                })
-                .map((u: any) => {
-                    const onboard = u.notification_prefs?.onboarding;
-                    const path = onboard && (onboard.path === 'new' || onboard.path === 'current') ? onboard.path : null;
-                    const phoneEmail = /@phone\.awcvault\.invalid$/i.test(String(u.email || ''));
-                    return {
-                        id: u.id,
-                        name: String(u.name || '').trim() || 'New member',
-                        contact: phoneEmail ? (u.phone ? String(u.phone) : String(u.email).split('@')[0]) : (u.email || u.phone || ''),
-                        verification: (verificationByUser.get(u.id) || []).filter((proof) =>
-                            proof.method === 'email'
-                                ? proof.contact === String(u.email || '').trim().toLowerCase()
-                                : String(proof.contact).replace(/\D/g, '') === String(u.phone || '').replace(/\D/g, '')
-                        ).map((proof) => proof.method),
-                        signedUpAt: u.created_at || null,
-                        path,
-                        photo: admissionPhotoStatus(u),
-                        duplicates: findDuplicates(
-                            { id: String(u.id), name: String(u.name || ''), email: String(u.email || '').toLowerCase(), phone: String(u.phone || ''), role: 'PENDING' },
-                            everyone,
-                            verifiedFor,
-                        ),
-                    };
-                });
-            return res.status(200).json({ ok: true, people });
-        }
-        if (req.method === 'POST') {
-            const targetId = String(req.body?.userId || '').trim();
-            if (!/^[0-9a-f-]{36}$/i.test(targetId)) return res.status(400).json({ ok: false, error: 'Pick a person to admit.' });
-            const action = req.body?.action || 'admit';
-            if (action === 'replace_photo' || action === 'waive_photo') {
-                const reason = typeof req.body?.reason === 'string' ? req.body.reason.trim() : '';
-                if (reason.length < 3 || reason.length > 300) {
-                    return res.status(400).json({ok:false,error:'Enter a short reason (3–300 characters).'});
-                }
-                const replace = action === 'replace_photo';
-                const photoUrl = typeof req.body?.photoUrl === 'string' ? req.body.photoUrl : '';
-                if (replace && !photoUrl) return res.status(400).json({ok:false,error:'Choose a submitted photo.'});
-                let query = supabaseAdmin.from('users').update({
-                    admission_photo_reason:replace ? reason : null,
-                    admission_photo_waived:!replace,
-                }).eq('id',targetId).eq('role','PENDING').eq('admission_photo_required',true);
-                if (replace) query = query.eq('admission_photo_url',photoUrl).eq('admission_photo_waived',false);
-                const reviewed = await query.select('id').maybeSingle();
-                if (reviewed.error) return res.status(503).json({ok:false,error:'Could not save the photo review.'});
-                if (!reviewed.data) return res.status(409).json({ok:false,error:'The application changed. Reload the list and try again.'});
-                try {
-                    const logAudit = await getAudit();
-                    await logAudit({action:replace ? 'Admission photo replacement requested' : 'Admission photo exception granted',
-                        details:{reason}, resourceType:'user', resourceId:targetId, severity:'info', req});
-                } catch { /* audit is best-effort */ }
-                if (!replace) await notifyApplicantReady(supabaseAdmin, targetId);
-                return res.status(200).json({ok:true});
-            }
-            if (action !== 'admit') return res.status(400).json({ok:false,error:'Unknown admissions action.'});
-            let admission = supabaseAdmin.from('users').update({ role:'MEMBER' }).eq('id',targetId).eq('role','PENDING');
-            if (typeof req.body?.photoUrl === 'string' && req.body.photoUrl) {
-                admission = admission.eq('admission_photo_url', req.body.photoUrl);
-            }
-            const {data:updated,error} = await admission.select('id,name').maybeSingle();
-            if (error?.code === '23514' && /profile photo|applicant profile/i.test(error.message)) {
-                return res.status(409).json({ok:false,error:error.message});
-            }
-            if (signupVerificationNeeded(error)) return res.status(409).json({ ok: false, error: signupVerificationMessage });
-            if (error) return res.status(500).json({ ok: false, error: 'Could not admit this person. Please try again.' });
-            if (!updated) return res.status(409).json({ ok: false, error: 'The application changed or was already admitted. Reload the list and try again.' });
-            forgetCachedAppUser(targetId);
-            // Dec 3 2026: lift their Members directory entry from "Visitor" to "Active" too.
-            try {
-                const { data: fullRow } = await supabaseAdmin.from('users').select('*').eq('id', targetId).maybeSingle();
-                if (fullRow) await ensureMemberForUser(supabaseAdmin, fullRow);
-            } catch { /* directory sync is best-effort */ }
-            try {
-                const logAudit = await getAudit();
-                await logAudit({ action: 'New Member Admitted', details: { name: updated.name, by: authDisplayName }, resourceType: 'user', resourceId: targetId, severity: 'info', req });
-            } catch { /* audit is best-effort */ }
-            return res.status(200).json({ ok: true, admitted: { id: updated.id, name: updated.name } });
-        }
-        return res.status(405).json({ ok: false, error: 'Method not allowed' });
+        // PLCC ONE Member Admissions Center: all rules live in admissionsHandler.ts.
+        const { handleAdmissions } = await import('./admissionsHandler.js');
+        const logAudit = await getAudit();
+        return handleAdmissions(req, res, supabaseAdmin, {
+            actor: { id: authUserId, name: authDisplayName, role: authRole, admissions: (await myPlccRights()).admissions },
+            audit: (entry) => Promise.resolve(logAudit({ resourceType: 'user', ...entry, userId: authUserId, req } as any)).catch(() => null),
+            forget: forgetCachedAppUser,
+            ensureMember: (row) => ensureMemberForUser(supabaseAdmin, row),
+            notifyReady: (id) => notifyApplicantReady(supabaseAdmin, id),
+            getResend,
+            from: vaultFrom('PLCC Admissions'),
+        });
     }
 
     if (subResource === 'intercessors') {
@@ -12546,7 +12431,9 @@ const handleSettings = async (req: any, res: any) => {
                         );
                         return res.status(200).json({ ok: true, members: await enrichMemberRosterAvatars(supabaseAdmin, enrichedFallback) });
                     }
-                    let enriched = await enrichMembersBirthdayFromUsers(supabaseAdmin, data || []);
+                    const { deletedApplicantIds } = await import('./admissionsHandler.js');
+                    const deletedIds = await deletedApplicantIds(supabaseAdmin);
+                    let enriched = await enrichMembersBirthdayFromUsers(supabaseAdmin, (data || []).filter((m: any) => !deletedIds.has(String(m.id))));
                     // Multi-word: keep rows where every token appears somewhere in the member identity text.
                     if (rawQuery) {
                         const tokens = rawQuery.toLowerCase().split(' ').filter(Boolean);

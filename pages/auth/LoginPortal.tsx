@@ -178,6 +178,11 @@ const ResendTimer: React.FC<{ onResend: () => void; startSecs?: number; resetKey
 
 // ─── Main Component ───────────────────────────────────────────────────────────
 
+/** Supabase says "User is banned" for an applicant Admissions deleted. Say what to do instead. */
+const signInProblem = (err: any): string => /user[ _]is[ _]banned|user_banned/i.test(`${err?.message || ''} ${err?.code || ''}`)
+  ? 'This account is not active. If you think this is a mistake, please contact PLCC Admissions.'
+  : String(err?.message || '');
+
 const LoginPortal: React.FC = () => {
   const { login, setActiveSection } = useNav();
   const navigate = useNavigate();
@@ -377,7 +382,7 @@ const LoginPortal: React.FC = () => {
       }
       await handleAuthSuccess(session.user, session.access_token);
     } catch (err: any) {
-      setError(err.message || 'That login or password is incorrect.');
+      setError(signInProblem(err) || 'That login or password is incorrect.');
       setOtpLoading(false);
     }
   };
@@ -435,7 +440,7 @@ const LoginPortal: React.FC = () => {
         setResendKey((k) => k + 1);
         return;
       }
-      setError(err.message || 'Failed to send verification code');
+      setError(signInProblem(err) || 'Failed to send verification code');
     } finally {
       setOtpLoading(false);
     }
@@ -475,7 +480,7 @@ const LoginPortal: React.FC = () => {
 
       await handleAuthSuccess(session.user, session.access_token);
     } catch (err: any) {
-      setError(err.message || 'Invalid verification code');
+      setError(signInProblem(err) || 'Invalid verification code');
       setOtpLoading(false);
       verifyInFlightRef.current = false;
     }
@@ -516,7 +521,7 @@ const LoginPortal: React.FC = () => {
       });
       await dispatchOtp('email', regData.email);
     } catch (err: any) {
-      setError(err.message || 'Signup failed');
+      setError(signInProblem(err) || 'Signup failed');
       setOtpLoading(false);
     }
   };
