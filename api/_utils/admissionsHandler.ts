@@ -359,7 +359,9 @@ export async function handleAdmissions(req: any, res: any, admin: any, ctx: Admi
       }
       const { people, records } = await loadPending(admin);
       const deletedCount = can.delete && records ? [...records.values()].filter((r) => r.deleted_at).length : 0;
-      return res.status(200).json({ ok: true, people, can, setupNeeded: !records, deletedCount });
+      // Dec 17: tell the page whether reminder emails can actually be sent.
+      const emailReady = Boolean(process.env.RESEND_API_KEY || process.env.VITE_RESEND_API_KEY);
+      return res.status(200).json({ ok: true, people, can, setupNeeded: !records, deletedCount, emailReady });
     }
     if (req.method !== 'POST') return res.status(405).json({ ok: false, error: 'Method not allowed' });
     const action = String(req.body?.action || 'admit');

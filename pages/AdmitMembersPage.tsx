@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ArrowLeft, BarChart3, Check, ChevronLeft, ChevronRight, Download, Eye, FileText, Image as ImageIcon, Info, Layers,
+  ArrowLeft, BarChart3, Check, ChevronLeft, ChevronRight, Copy, Download, Eye, FileText, Image as ImageIcon, Info, Layers,
   Loader2, Mail, RotateCcw, Search, Send, ShieldCheck, Trash2, UserCheck, UserPlus, UserRound, Users, X,
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
@@ -139,6 +139,9 @@ const AdmitMembersPage: React.FC = () => {
   const [people, setPeople] = useState<Person[]>([]);
   const [can, setCan] = useState<AdmissionPermissions>({ admit: true, delete: false, bulkDelete: false });
   const [setupNeeded, setSetupNeeded] = useState(false);
+  /** Dec 17: false when the server can't send email (no Resend key). */
+  const [emailReady, setEmailReady] = useState(true);
+  const [copiedFor, setCopiedFor] = useState<string | null>(null);
   const [deleted, setDeleted] = useState<DeletedPerson[] | null>(null);
   const [deletedCount, setDeletedCount] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -171,6 +174,7 @@ const AdmitMembersPage: React.FC = () => {
       setPeople(next);
       setCan(data.can);
       setSetupNeeded(Boolean(data.setupNeeded));
+      if (typeof data.emailReady === 'boolean') setEmailReady(data.emailReady);
       setDeletedCount(data.deletedCount || 0);
       const ids = new Set(next.map((p) => p.id));
       setSelected((prev) => new Set([...prev].filter((id) => ids.has(id))));
@@ -337,6 +341,12 @@ const AdmitMembersPage: React.FC = () => {
     const link = whatsApp(p);
     const style = wide ? outline : 'inline-flex h-10 w-10 items-center justify-center rounded-lg border border-[#b9c9bf] bg-white text-[#123f2b] hover:bg-[#f3f7f4] disabled:cursor-not-allowed disabled:opacity-40';
     if (link) return <a href={link} target="_blank" rel="noreferrer" className={style} aria-label={`Send a WhatsApp reminder to ${p.name}`} title="Send a WhatsApp reminder"><Send size={17} aria-hidden />{wide && 'WhatsApp reminder'}</a>;
+    // Email isn't set up on the server: send it from your own phone or computer instead.
+    if (p.canEmail && !emailReady) {
+      const msg = reminderText(p.name, p.need as 'verify' | 'photo', p.photo.reason);
+      const mail = `mailto:${encodeURIComponent(p.contact)}?subject=${encodeURIComponent(msg.subject)}&body=${encodeURIComponent(msg.text)}`;
+      return <a href={mail} className={style} aria-label={`Email ${p.name} from your own email app`} title="Opens your email app with the message ready"><Mail size={17} aria-hidden />{wide && 'Email from my phone'}</a>;
+    }
     const why = setupNeeded ? 'Needs the database update' : !p.canRemind ? `Reminded ${day(p.remindedAt)}. Try again after 24 hours.` : 'Send reminder';
     return <button type="button" disabled={busy || !p.canRemind || !p.canEmail} onClick={() => open({ kind: 'remind', people: [p] })} className={style}
       aria-label={`Send a reminder to ${p.name}`} title={why}><Send size={17} aria-hidden />{wide && 'Send reminder'}</button>;
@@ -556,7 +566,7 @@ const AdmitMembersPage: React.FC = () => {
             <p className="mr-auto font-extrabold">{chosen.length} selected</p>
             <button type="button" className="min-h-11 px-3 text-sm font-bold underline" onClick={() => setSelected(new Set())}>Clear</button>
             <button type="button" disabled={busy || !admittable.length} onClick={() => open({ kind: 'admit', people: admittable })} className={primary}><Check size={17} aria-hidden /> Admit ({admittable.length})</button>
-            <button type="button" disabled={busy || !remindable.length} onClick={() => open({ kind: 'remind', people: remindable.slice(0, MAX_BULK_REMIND) })} className={outline}><Send size={17} aria-hidden /> Remind ({remindable.length})</button>
+            {emailReady && <button type="button" disabled={busy || !remindable.length} onClick={() => open({ kind: 'remind', people: remindable.slice(0, MAX_BULK_REMIND) })} className={outline}><Send size={17} aria-hidden /> Remind ({remindable.length})</button>}
             {canDelete && (can.bulkDelete || chosen.length === 1) && <button type="button" disabled={busy || chosen.length > MAX_BULK_DELETE} title={chosen.length > MAX_BULK_DELETE ? `Up to ${MAX_BULK_DELETE} at a time` : undefined}
               onClick={() => open({ kind: 'delete', people: chosen })} className={`${outline} !border-[#e3aaa5] !text-[#b3261e]`}><Trash2 size={17} aria-hidden /> Delete ({chosen.length})</button>}
           </div>
@@ -614,11 +624,29 @@ const AdmitMembersPage: React.FC = () => {
                 <button type="button" disabled={busy} className={outline} onClick={() => open({ kind: 'photo', person: viewing, action: 'waive_photo' })}>Grant photo exception</button>
               </div></section>
           )}
+          {(viewing.status === 'verify' || viewing.status === 'photo') && (
+            <section className="mt-5 border-t border-[#e3eae5] pt-4">
+              <h3 className="text-sm font-extrabold">Let them know</h3>
+              <p className="mt-1 text-sm text-[#3f4f46]">
+                {viewing.status === 'photo' && viewing.photo.reason
+                  ? 'They will see your note on the photo step as soon as they sign in to PLCC ONE.'
+                  : 'They will see what is still needed as soon as they sign in to PLCC ONE.'}
+                {!emailReady && ' Email from the server is not set up yet, so send the message yourself:'}
+              </p>
+              <div className="mt-2 flex flex-wrap gap-3">
+                {!emailReady && viewing.canEmail && reminderButton(viewing, true)}
+                <button type="button" className={outline} onClick={() => {
+                  const msg = reminderText(viewing.name, viewing.need as 'verify' | 'photo', viewing.photo.reason);
+                  void navigator.clipboard?.writeText(`${msg.subject}\n\n${msg.text}`).then(() => setCopiedFor(viewing.id), () => setCopiedFor(null));
+                }}><Copy size={17} aria-hidden /> {copiedFor === viewing.id ? 'Copied' : 'Copy message'}</button>
+              </div>
+            </section>
+          )}
           {error && <p role="alert" className="mt-4 text-sm font-bold text-[#b3261e]">{error}</p>}
           <div className="mt-6 flex flex-wrap items-center justify-end gap-3 border-t border-[#e3eae5] pt-4">
             {!viewing.canAdmit && <p className="mr-auto text-sm font-semibold text-[#52645a]">{blockedBy(viewing)}</p>}
             {canDelete && <button type="button" disabled={busy} onClick={() => open({ kind: 'delete', people: [viewing] })} className={`${outline} !border-[#e3aaa5] !text-[#b3261e]`}><Trash2 size={17} aria-hidden /> Delete</button>}
-            {reminderButton(viewing, true)}
+            {(emailReady || !viewing.canEmail) && reminderButton(viewing, true)}
             <button type="button" disabled={busy || !viewing.canAdmit} onClick={() => open({ kind: 'admit', people: [viewing] })} className={primary}><Check size={17} aria-hidden /> Admit</button>
           </div>
         </Modal>
