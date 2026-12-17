@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createAdmissionsDb } from './admissions-test-db.mjs';
+import { duplicateVerdict } from '../lib/admissionRules.ts';
 import { admissionsCsv } from '../lib/admissionsExport.ts';
 import { handleAdmissions, purgeDeletedApplicants, deletedApplicantIds } from '../api/_utils/admissionsHandler.ts';
 
@@ -67,6 +68,29 @@ test('duplicates need a review first, and a new match is flagged again', async (
   assert.match((await t.call(TEAM, 'POST', { userId: copy, photoUrl: PHOTO })).error, /duplicate/);
   await t.call(SUPER, 'POST', { action: 'delete', userIds: [later], reason: 'Duplicate registration' });
   assert.equal((await t.call(TEAM, 'POST', { userId: copy, photoUrl: PHOTO })).status, 200, 'deleting the other copy settles it');
+});
+
+test('each duplicate says whether the other account is Active in Canaan, verified, or neither', async () => {
+  const t = await setup();
+  const active = await t.add({ name: 'Active Person', email: 'active.person@one.test', role: 'MEMBER' });
+  const a = await t.add({ name: 'Person Active', email: 'second@two.test' });
+  const linked = await t.add({ name: 'Linked Person', email: 'linked@one.test', role: 'MEMBER' });
+  // This sign-in belongs to a different directory entry, and that entry is Inactive.
+  const entry = await t.add({ name: 'Zed Directoryonly', email: 'zed@nine.test', role: 'MEMBER' });
+  await t.db.query("UPDATE members SET status='Inactive' WHERE id=$1", [entry]);
+  await t.db.query('INSERT INTO user_member_links VALUES ($1,$2)', [linked, entry]);
+  const b = await t.add({ name: 'Person Linked', email: 'linkcopy@two.test' });
+  const c1 = await t.add({ name: 'Neither Verified', email: 'neither@one.test' });
+  const c2 = await t.add({ name: 'Verified Neither', email: 'copy@two.test' });
+  const d1 = await t.add({ name: 'Onlyone Proven', email: 'proven@one.test', verified: true });
+  const d2 = await t.add({ name: 'Proven Onlyone', email: 'unproven@two.test' });
+  const people = Object.fromEntries((await t.call(TEAM, 'GET')).people.map((p: any) => [p.id, p]));
+  const verdict = (id: string) => duplicateVerdict(people[id].verification.length > 0, people[id].duplicates);
+  assert.deepEqual([a, b, c1, c2, d1, d2].map(verdict), ['active', 'member', 'none', 'none', 'this_verified', 'other_verified']);
+  assert.deepEqual([people[a].duplicates[0].id, people[a].duplicates[0].directory], [active, 'Active']);
+  assert.equal(people[b].duplicates[0].directory, 'Inactive');
+  assert.equal(people[c1].duplicates[0].directory, 'Visitor');
+  assert.equal(duplicateVerdict(false, [{ status: 'member', verified: true, directory: null }]), 'member', 'never claims Active when it could not be confirmed');
 });
 
 test('deleting needs authority, a reason, and a typed count for bulk; members are never deleted', async () => {

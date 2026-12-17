@@ -7,8 +7,8 @@ import { useNavigate } from 'react-router-dom';
 import { authedFetch } from '../lib/authedFetch';
 import { admissionsCsv } from '../lib/admissionsExport';
 import {
-  DAY_MS, DELETE_REASONS, MAX_BULK_DELETE, MAX_BULK_REMIND, RECOVERY_DAYS, STATUS_LABEL, photoSatisfied, reminderText,
-  type AdmissionPermissions, type AdmissionStatus, type PhotoState,
+  DAY_MS, DELETE_REASONS, MAX_BULK_DELETE, MAX_BULK_REMIND, RECOVERY_DAYS, STATUS_LABEL, duplicateVerdict, photoSatisfied, reminderText,
+  type AdmissionPermissions, type AdmissionStatus, type DuplicateVerdict, type PhotoState,
 } from '../lib/admissionRules';
 
 /**
@@ -16,7 +16,7 @@ import {
  * For Super Admins and anyone with the "Admit new members" right. Every rule shown here is enforced
  * again by api/_utils/admissionsHandler.ts and the database; this page only reflects the answers.
  */
-type Duplicate = { id: string; name: string; contact: string; status: 'member' | 'waiting'; verified: boolean; reason: 'name' | 'email' | 'phone' };
+type Duplicate = { id: string; name: string; contact: string; status: 'member' | 'waiting'; verified: boolean; reason: 'name' | 'email' | 'phone'; directory: string | null; signedUpAt: string | null };
 type Person = {
   id: string; name: string; contact: string; canEmail: boolean; phone: string | null; signedUpAt: string | null; path: 'new' | 'current' | null;
   verification: ('email' | 'phone')[]; photo: PhotoState; duplicates: Duplicate[];
@@ -68,13 +68,27 @@ function photoText(p: Person) {
 const blockedBy = (p: Person) => p.status === 'duplicate' ? 'Review the possible duplicate first'
   : p.need === 'verify' ? 'Email or phone not verified yet' : p.need === 'photo' ? 'Profile photo still needed' : '';
 
-function duplicateAdvice(p: Person, d: Duplicate) {
-  if (d.status === 'member') return 'Already a member. This is probably a second account and does not need admitting.';
-  if (d.verified && !p.verification.length) return 'That account is verified and this one is not. Keep the verified one.';
-  if (p.verification.length && !d.verified) return 'This account is verified and the other is not. Keep this one.';
-  if (p.verification.length) return 'Both are verified. Ask which one they use and keep only that one.';
-  return 'Neither is verified yet. Ask which email or phone they use and keep that one.';
-}
+const verdictOf = (p: Person): DuplicateVerdict => duplicateVerdict(p.verification.length > 0, p.duplicates);
+/** The account the verdict is about: the Active one, else an admitted one, else the verified one. */
+const keyMatch = (p: Person) => p.duplicates.find((d) => d.status === 'member' && d.directory === 'Active')
+  || p.duplicates.find((d) => d.status === 'member') || p.duplicates.find((d) => d.verified) || p.duplicates[0];
+const VERDICT: Record<DuplicateVerdict, { short: (p: Person) => string; advice: string; tone: string }> = {
+  active: { short: (p) => `Active as ${keyMatch(p).contact}`, advice: 'This person already has an Active account, so this copy can be deleted.', tone: 'bg-[#e0f0e4] text-[#14532d]' },
+  member: { short: (p) => `Admitted as ${keyMatch(p).contact}, not Active`, advice: 'The other account was admitted but is not Active in Canaan. Check it there before deleting this one.', tone: 'bg-[#fdf1d3] text-[#6f4a05]' },
+  other_verified: { short: (p) => `${keyMatch(p).contact} is verified, this is not`, advice: 'Neither is Active. The other account is verified, so keep that one and delete this copy.', tone: 'bg-[#fdf1d3] text-[#6f4a05]' },
+  this_verified: { short: () => 'This one is verified, the other is not', advice: 'Neither is Active. This account is verified, so keep this one and delete the other.', tone: 'bg-[#fdf1d3] text-[#6f4a05]' },
+  both_verified: { short: () => 'Both verified, neither Active', advice: 'Neither is Active and both are verified. Ask which one they use and keep only that one.', tone: 'bg-[#fdf1d3] text-[#6f4a05]' },
+  none: { short: () => 'Neither is Active or verified', advice: 'Neither account is Active or verified. Ask which email or phone they use, keep that one and delete the other.', tone: 'bg-[#fdecea] text-[#8e231c]' },
+};
+type DuplicateFilter = 'all' | 'active' | 'verified' | 'none' | 'member';
+const DUPLICATE_FILTERS: { id: DuplicateFilter; label: string }[] = [
+  { id: 'all', label: 'All' }, { id: 'active', label: 'Active on another account' }, { id: 'verified', label: 'Not Active, one or both verified' },
+  { id: 'none', label: 'Neither Active nor verified' }, { id: 'member', label: 'Admitted, not Active' },
+];
+const filterOf = (p: Person): DuplicateFilter => {
+  const verdict = verdictOf(p);
+  return verdict === 'active' || verdict === 'none' || verdict === 'member' ? verdict : 'verified';
+};
 
 function download(content: BlobPart, type: string, name: string) {
   const url = URL.createObjectURL(new Blob([content], { type }));
@@ -138,6 +152,7 @@ const AdmitMembersPage: React.FC = () => {
   const [since, setSince] = useState('any');
   const [sort, setSort] = useState('newest');
   const [page, setPage] = useState(0);
+  const [duplicateFilter, setDuplicateFilter] = useState<DuplicateFilter>('all');
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [viewId, setViewId] = useState<string | null>(null);
   const [dialog, setDialog] = useState<Dialog | null>(null);
@@ -184,6 +199,7 @@ const AdmitMembersPage: React.FC = () => {
 
   const chooseTab = (next: Tab) => {
     setTab(next);
+    setDuplicateFilter('all');
     setPage(0);
     setSelected(new Set());
     setError(null);
@@ -263,9 +279,9 @@ const AdmitMembersPage: React.FC = () => {
   }, [search, since]);
 
   const rows = useMemo(() => people
-    .filter((p) => (tab === 'all' || p.status === tab) && matches(p))
+    .filter((p) => (tab === 'all' || p.status === tab) && (tab !== 'duplicate' || duplicateFilter === 'all' || filterOf(p) === duplicateFilter) && matches(p))
     .sort((a, b) => sort === 'name' ? a.name.localeCompare(b.name)
-      : (Date.parse(b.signedUpAt || '') - Date.parse(a.signedUpAt || '') || 0) * (sort === 'oldest' ? -1 : 1)), [people, tab, matches, sort]);
+      : (Date.parse(b.signedUpAt || '') - Date.parse(a.signedUpAt || '') || 0) * (sort === 'oldest' ? -1 : 1)), [people, tab, duplicateFilter, matches, sort]);
   const deletedRows = (deleted || []).filter(matches);
   const pageCount = Math.max(1, Math.ceil(rows.length / PAGE_SIZE));
   const current = Math.min(page, pageCount - 1);
@@ -291,8 +307,8 @@ const AdmitMembersPage: React.FC = () => {
   const exportTitle = tab === 'all' || tab === 'deleted' ? 'Pending Applicants' : tab === 'verify' ? 'Pending Contact Verification' : STATUS_LABEL[tab];
   const exportName = `plcc-${exportTitle.toLowerCase().replace(/\s+/g, '-')}`;
   const exportCsv = () => download(admissionsCsv([
-    ['Member', 'Email or phone', 'Date signed up', 'Verification', 'Profile photo', 'Status'],
-    ...rows.map((p) => [p.name, p.contact, p.signedUpAt || '', verifiedText(p), photoText(p), STATUS_LABEL[p.status]]),
+    ['Member', 'Email or phone', 'Date signed up', 'Verification', 'Profile photo', 'Status', 'Other account'],
+    ...rows.map((p) => [p.name, p.contact, p.signedUpAt || '', verifiedText(p), photoText(p), STATUS_LABEL[p.status], p.duplicates.length ? VERDICT[verdictOf(p)].short(p) : '']),
   ]), 'text/csv;charset=utf-8', `${exportName}.csv`);
   const exportPdf = async () => {
     setBusy(true);
@@ -339,6 +355,10 @@ const AdmitMembersPage: React.FC = () => {
     </div>
   );
 
+  const duplicateNote = (p: Person) => p.status === 'duplicate' && (
+    <p className={`mt-2 w-fit max-w-[17rem] rounded-lg px-2.5 py-1 text-xs font-bold [overflow-wrap:anywhere] ${VERDICT[verdictOf(p)].tone}`}>{VERDICT[verdictOf(p)].short(p)}</p>
+  );
+
   const checkbox = (p: Person) => <input type="checkbox" className="h-5 w-5 accent-[#0f4a30]" aria-label={`Select ${p.name}`} checked={selected.has(p.id)} onChange={(e) => toggle([p.id], e.target.checked)} />;
 
   const list = rows.length === 0 ? (
@@ -368,7 +388,7 @@ const AdmitMembersPage: React.FC = () => {
                 <td className="whitespace-nowrap px-3 py-3">{day(p.signedUpAt)}</td>
                 <td className="px-3 py-3"><Fact ok={p.verification.length > 0} Icon={p.verification.length ? Check : Mail} text={p.verification.length ? 'Verified' : 'Not verified'} /></td>
                 <td className="px-3 py-3"><Fact ok={photoSatisfied(p.photo)} Icon={ImageIcon} text={photoText(p)} /></td>
-                <td className="px-3 py-3"><StatusPill status={p.status} /></td>
+                <td className="px-3 py-3"><StatusPill status={p.status} />{duplicateNote(p)}</td>
                 <td className="px-3 py-3 pr-5">{rowActions(p)}</td>
               </tr>
             ))}
@@ -388,6 +408,7 @@ const AdmitMembersPage: React.FC = () => {
               <Fact ok={photoSatisfied(p.photo)} Icon={ImageIcon} text={`Photo: ${photoText(p).toLowerCase()}`} />
               <span className="text-[#52645a]">{day(p.signedUpAt)}</span>
             </div>
+            {duplicateNote(p)}
             <div className="mt-3">{rowActions(p)}</div>
           </li>
         ))}
@@ -493,6 +514,16 @@ const AdmitMembersPage: React.FC = () => {
               {notice && <p role="status" className="mt-4 flex items-start justify-between gap-3 rounded-xl border border-[#b7dcc2] bg-[#eef8f1] px-4 py-2 text-sm font-bold text-[#14532d]"><span className="py-2">{notice}</span><button type="button" aria-label="Dismiss" onClick={() => setNotice(null)} className="inline-flex h-10 w-10 shrink-0 items-center justify-center"><X size={16} aria-hidden /></button></p>}
               {error && <p role="alert" className="mt-4 rounded-xl border border-[#efc1bd] bg-[#fdf3f2] px-4 py-3 text-sm font-bold text-[#8e231c]">{error}</p>}
 
+              {tab === 'duplicate' && counts.duplicate > 0 && (
+                <div role="group" aria-label="Other account" className="mt-4 flex flex-wrap gap-2">
+                  {DUPLICATE_FILTERS.map(({ id, label }) => {
+                    const n = id === 'all' ? counts.duplicate : people.filter((p) => p.status === 'duplicate' && filterOf(p) === id).length;
+                    if (id !== 'all' && !n) return null;
+                    return <button key={id} type="button" aria-pressed={duplicateFilter === id} onClick={() => { setDuplicateFilter(id); setPage(0); setSelected(new Set()); }}
+                      className={`min-h-11 rounded-full border px-4 text-sm font-bold ${duplicateFilter === id ? 'border-[#0f4a30] bg-[#0f4a30] text-white' : 'border-[#b9c9bf] bg-white text-[#123f2b] hover:bg-[#f3f7f4]'}`}>{label} ({n})</button>;
+                  })}
+                </div>
+              )}
               <div className="mt-4 overflow-hidden rounded-xl border border-[#dde6e0] bg-white" data-testid="admit-list" aria-busy={loading}>{tab === 'deleted' ? deletedList : list}</div>
             </section>
 
@@ -550,13 +581,26 @@ const AdmitMembersPage: React.FC = () => {
           {viewing.duplicates.length > 0 && (
             <section className="mt-5 rounded-xl border border-[#d5d0ee] bg-[#f7f6fd] p-4 text-sm" aria-labelledby="duplicate-review">
               <h3 id="duplicate-review" className="flex items-center gap-2 font-extrabold text-[#463a86]"><Layers size={18} aria-hidden /> Accounts that look like the same person</h3>
-              <ul className="mt-3 space-y-3">
-                {viewing.duplicates.map((d) => (
-                  <li key={d.id} data-testid="possible-duplicate"><p className="font-bold [overflow-wrap:anywhere]">{d.name} · {d.contact}</p>
-                    <p>{d.status === 'member' ? 'Member' : `Waiting, ${d.verified ? 'verified' : 'not verified'}`} · Same {d.reason}. {duplicateAdvice(viewing, d)}</p></li>
-                ))}
+              <p data-testid="duplicate-verdict" className={`mt-3 rounded-lg px-3 py-2 font-bold ${VERDICT[verdictOf(viewing)].tone}`}>{VERDICT[verdictOf(viewing)].advice}</p>
+              <ul className="mt-3 divide-y divide-[#d5d0ee]">
+                {[{ ...viewing, self: true, directory: 'Visitor' as string | null, verified: viewing.verification.length > 0, reason: null, waiting: true },
+                  ...viewing.duplicates.map((d) => ({ ...d, self: false, waiting: d.status === 'waiting' }))].map((d) => {
+                  const copy = !d.self && canDelete ? people.find((p) => p.id === d.id) : undefined;
+                  return (
+                    <li key={d.id} data-testid={d.self ? undefined : 'possible-duplicate'} className="flex flex-wrap items-center justify-between gap-3 py-3">
+                      <div className="min-w-0"><p className="font-bold [overflow-wrap:anywhere]">{d.contact || '—'}</p>
+                        <p className="text-xs text-[#52645a]">{d.self ? 'This account' : `${d.name} · same ${d.reason}`} · signed up {day(d.signedUpAt)}</p></div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className={`rounded-full px-3 py-1 text-xs font-bold ${d.directory === 'Active' ? 'bg-[#14532d] text-white' : 'bg-[#e8ebe9] text-[#3f4f46]'}`}>{d.directory === 'Active' ? 'Active' : d.waiting ? 'Not active' : d.directory ? `Admitted · ${d.directory}` : 'Admitted · status unknown'}</span>
+                        {d.waiting && <span className={`rounded-full px-3 py-1 text-xs font-bold ${d.verified ? 'bg-[#e0f0e4] text-[#14532d]' : 'bg-[#fdecea] text-[#8e231c]'}`}>{d.verified ? 'Verified' : 'Not verified'}</span>}
+                        {copy && <button type="button" disabled={busy} onClick={() => open({ kind: 'delete', people: [copy] })} aria-label={`Delete the copy with ${d.contact}`} className="min-h-11 px-2 text-sm font-bold text-[#b3261e] underline">Delete this copy</button>}
+                      </div>
+                    </li>
+                  );
+                })}
               </ul>
-              {!setupNeeded && <><p className="mt-3 text-[#3f4f46]">If this application should go ahead, confirm it here. If not, delete it.</p>
+              {viewing.duplicates.every((d) => d.reason === 'name') && <p className="text-[#3f4f46]">Only the name matches, so make sure it is the same person.</p>}
+              {!setupNeeded && <><p className="mt-3 text-[#3f4f46]">If this account is a different person or the one to keep, confirm it here.</p>
                 <button type="button" disabled={busy} className={`${outline} mt-3`} onClick={() => void act(async () => {
                   await post({ action: 'clear_duplicates', userId: viewing.id, reviewedIds: viewing.duplicates.map((d) => d.id) });
                   return `Duplicate review saved for ${viewing.name}.`;
@@ -582,6 +626,9 @@ const AdmitMembersPage: React.FC = () => {
 
       {dialog?.kind === 'delete' && (() => {
         const one = dialog.people.length === 1 ? dialog.people[0] : null;
+        // Deleting every copy of someone who is not already admitted would leave them with no account at all.
+        const going = new Set(dialog.people.map((p) => p.id));
+        const lost = dialog.people.filter((p) => p.duplicates.length > 0 && p.duplicates.every((d) => d.status === 'waiting' && going.has(d.id)));
         const ready = reason && (reason !== 'Other' || note.trim().length >= 3) && (one || Number(confirmCount) === dialog.people.length);
         return (
           <Modal title={one ? 'Delete pending applicant?' : `Delete ${dialog.people.length} pending applicants?`} onClose={() => setDialog(null)} busy={busy}>
@@ -593,6 +640,8 @@ const AdmitMembersPage: React.FC = () => {
                 Deleting {one ? 'this account will remove their pending application and prevent them' : 'these accounts will remove their pending applications and prevent them'} from continuing their current registration.
               </p>
               <p className="mt-2 text-sm leading-relaxed">An administrator can restore {one ? 'it' : 'them'} from Recently Deleted for {RECOVERY_DAYS} days. After that, {one ? 'it is' : 'they are'} permanently removed.</p>
+              {one && one.duplicates.length > 0 && <p className={`mt-3 rounded-lg px-3 py-2 text-sm font-bold [overflow-wrap:anywhere] ${VERDICT[verdictOf(one)].tone}`}>{VERDICT[verdictOf(one)].short(one)}</p>}
+              {lost.length > 0 && <p role="alert" className="mt-3 rounded-lg bg-[#fdecea] px-3 py-2 text-sm font-bold text-[#8e231c]">You selected every copy for some people, so they would have no account left: {[...new Set(lost.map((p) => p.name))].join(', ')}.</p>}
               <label className="mt-4 block text-sm font-bold">Reason for deletion
                 <select required value={reason} onChange={(e) => setReason(e.target.value)} className={`${field} mt-1 font-normal`}><option value="" disabled>Choose a reason</option>{DELETE_REASONS.map((r) => <option key={r}>{r}</option>)}</select></label>
               <label className="mt-3 block text-sm font-bold">{reason === 'Other' ? 'Explain the reason' : 'Note (optional)'}

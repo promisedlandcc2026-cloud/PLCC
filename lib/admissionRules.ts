@@ -66,3 +66,15 @@ export function reminderText(name: string, need: 'verify' | 'photo', photoReason
     text: [hello, ...body, 'If you did not sign up for PLCC ONE, you can ignore this message.', 'Thank you,\nPLCC Admissions'].join('\n\n'),
   };
 }
+
+/** One account that looks like the same person. `directory` is the status shown in Canaan → Members. */
+export type DuplicateFacts = { status: 'member' | 'waiting'; verified: boolean; directory: string | null };
+export type DuplicateVerdict = 'active' | 'member' | 'this_verified' | 'other_verified' | 'both_verified' | 'none';
+
+/** Which copy is the real one? An Active account settles it; after that, a verified contact. */
+export function duplicateVerdict(thisVerified: boolean, matches: DuplicateFacts[]): DuplicateVerdict {
+  if (matches.some((d) => d.status === 'member' && d.directory === 'Active')) return 'active';
+  if (matches.some((d) => d.status === 'member')) return 'member';
+  const otherVerified = matches.some((d) => d.verified);
+  return thisVerified ? (otherVerified ? 'both_verified' : 'this_verified') : otherVerified ? 'other_verified' : 'none';
+}

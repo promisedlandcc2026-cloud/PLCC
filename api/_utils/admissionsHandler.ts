@@ -85,12 +85,31 @@ const asAccount = (u: any): DupAccount => ({
   id: String(u.id), name: String(u.name || ''), email: String(u.email || '').toLowerCase(), phone: String(u.phone || ''), role: String(u.role || ''),
 });
 
+/** Active / Visitor / Inactive, exactly as Canaan → Members shows it. Missing means it could not be confirmed. */
+async function directoryStatus(admin: any, userIds: string[]): Promise<Map<string, string>> {
+  const found = new Map<string, string>();
+  for (let at = 0; at < userIds.length; at += 75) {
+    const ids = userIds.slice(at, at + 75);
+    const links = await admin.from('user_member_links').select('user_id, member_id').in('user_id', ids);
+    const memberOf = new Map<string, string>(ids.map((id) => [id, id]));
+    for (const link of links.data || []) if (link.member_id) memberOf.set(link.user_id, link.member_id);
+    const members = await admin.from('members').select('id, status').in('id', [...new Set(memberOf.values())]);
+    if (links.error || members.error) {
+      console.warn('[admissions] directory status unavailable:', (links.error || members.error)?.message);
+      continue;
+    }
+    const status = new Map<string, string>((members.data || []).map((m: any) => [m.id, m.status]));
+    for (const [userId, memberId] of memberOf) if (status.get(memberId)) found.set(userId, status.get(memberId)!);
+  }
+  return found;
+}
+
 /** Everyone waiting, with the facts the rules need. Pass ids to check particular people before acting. */
 async function loadPending(admin: any, onlyIds?: string[]) {
   const [records, pending, everyoneRows] = await Promise.all([
     readRecords(admin),
     readAll(() => admin.from('users').select('*').eq('role', 'PENDING').order('created_at', { ascending: false }).order('id')),
-    readAll(() => admin.from('users').select('id, name, email, phone, role').order('id')),
+    readAll(() => admin.from('users').select('id, name, email, phone, role, created_at').order('id')),
   ]);
   const isDeleted = (id: string) => Boolean(records?.get(id)?.deleted_at);
   const applicants = pending.filter((u) => !isSystemAccount(u) && !isDeleted(u.id));
@@ -106,13 +125,16 @@ async function loadPending(admin: any, onlyIds?: string[]) {
   const everyone = everyoneRows.filter((u) => !isSystemAccount(u) && !isDeleted(u.id)).map(asAccount);
   const wanted = onlyIds ? applicants.filter((u) => onlyIds.includes(u.id)) : applicants;
 
+  const signedUp = new Map<string, string | null>(everyoneRows.map((u) => [String(u.id), u.created_at || null]));
   const people = wanted.map((u) => {
     const verification = verifiedBy.get(u.id) || [];
     const photo = admissionPhotoStatus(u);
     const record = records?.get(u.id);
     const cleared = new Set(record?.duplicates_cleared || []);
     const duplicates = findDuplicates({ ...asAccount(u), role: 'PENDING' }, everyone.filter((other) => !cleared.has(other.id)),
-      (id) => Boolean(verifiedBy.get(id)?.length));
+      (id) => Boolean(verifiedBy.get(id)?.length))
+      // Everyone still waiting is a Visitor in Canaan; admitted matches are looked up below.
+      .map((d) => ({ ...d, signedUpAt: signedUp.get(d.id) || null, directory: (d.status === 'waiting' ? 'Visitor' : null) as string | null }));
     const need = outstanding(verification.length > 0, photo);
     const status = admissionStatus(verification.length > 0, photo, duplicates.length > 0);
     const remindedAt = record?.reminded_at || null;
@@ -132,6 +154,8 @@ async function loadPending(admin: any, onlyIds?: string[]) {
         (!remindedAt || Date.now() - Date.parse(remindedAt) >= REMINDER_HOURS * 3_600_000),
     };
   });
+  const directory = await directoryStatus(admin, [...new Set(people.flatMap((p) => p.duplicates.filter((d) => d.status === 'member').map((d) => d.id)))]);
+  for (const p of people) for (const d of p.duplicates) if (d.status === 'member') d.directory = directory.get(d.id) || null;
   return { people, records };
 }
 

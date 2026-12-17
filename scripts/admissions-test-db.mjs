@@ -15,7 +15,7 @@ export async function createAdmissionsDb({ center = true } = {}) {
     CREATE TABLE public.users(id uuid PRIMARY KEY, name text, role text DEFAULT 'PENDING', email text, phone text, avatar_url text,
       notification_prefs jsonb, created_at timestamptz DEFAULT now());
     CREATE TABLE public.members(id uuid PRIMARY KEY, status text);
-    CREATE TABLE public.plcc_rights(user_id uuid); CREATE TABLE public.ka_link_team(user_id uuid); CREATE TABLE public.user_member_links(user_id uuid);
+    CREATE TABLE public.plcc_rights(user_id uuid); CREATE TABLE public.ka_link_team(user_id uuid); CREATE TABLE public.user_member_links(user_id uuid, member_id uuid);
     GRANT USAGE ON SCHEMA public TO service_role, authenticated; GRANT ALL ON ALL TABLES IN SCHEMA public TO service_role, authenticated;`);
   for (const file of center ? MIGRATIONS : MIGRATIONS.slice(0, 3)) {
     await db.exec(await readFile(new URL(`../supabase/migrations/${file}`, import.meta.url), 'utf8'));
