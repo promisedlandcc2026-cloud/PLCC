@@ -28,6 +28,14 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     }
     return res.status(200).json({ok:true,queued:queued.data,delivered:delivered.data});
   }
+  if (task === 'prayer-reminders') {
+    const secret = process.env.CRON_SECRET;
+    if (!secret || req.headers.authorization !== `Bearer ${secret}`) return res.status(401).json({ ok: false, error: 'Unauthorized' });
+    const admin = getSupabaseAdmin();
+    if (!admin) return res.status(503).json({ ok: false, error: 'Unavailable' });
+    const { runPrayerReminders } = await import('./_utils/prayerReminders.js');
+    return res.status(200).json(await runPrayerReminders(admin));
+  }
   if (task === 'daily-reminder') {
     const secret = process.env.CRON_SECRET;
     if (secret && req.headers.authorization !== `Bearer ${secret}`) {

@@ -47,6 +47,10 @@
             "schedule": "*/15 * * * *"
         },
         {
+            "path": "/api/warm?task=prayer-reminders",
+            "schedule": "*/5 * * * *"
+        },
+        {
             "path": "/api/warm",
             "schedule": "0 12 * * *"
         },

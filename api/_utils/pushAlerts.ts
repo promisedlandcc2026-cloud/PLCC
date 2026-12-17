@@ -22,9 +22,13 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import webpush from 'web-push';
 import { getSupabaseAdmin, requireAuth } from './auth.js';
 
-/** 'chat' = new messages in Ka Link (only Ka Link subscribes to it). */
-export type PushTopic = 'church' | 'prayer' | 'community' | 'daily' | 'chat';
-export const PUSH_TOPICS: PushTopic[] = ['church', 'prayer', 'community', 'daily', 'chat'];
+/**
+ * 'chat' = new messages in Ka Link; 'gathering' = prayer reminders (see prayerReminders.ts).
+ * Only Ka Link phones subscribe to these two.
+ */
+export type PushTopic = 'church' | 'prayer' | 'community' | 'daily' | 'chat' | 'gathering';
+export const PUSH_TOPICS: PushTopic[] = ['church', 'prayer', 'community', 'daily', 'chat', 'gathering'];
+const KA_LINK_TOPICS: PushTopic[] = ['chat', 'gathering'];
 /** New phones get these; the 7 AM devotional reminder ('daily') is opt-in from the Daily page. */
 export const DEFAULT_TOPICS: PushTopic[] = ['church', 'prayer', 'community'];
 
@@ -342,8 +346,8 @@ export function parseSubscription(raw: any): { endpoint: string; p256dh: string;
 export function cleanTopics(raw: unknown): PushTopic[] {
   if (!Array.isArray(raw)) return [...DEFAULT_TOPICS];
   const set = new Set(raw.map((t) => String(t)).filter((t): t is PushTopic => (PUSH_TOPICS as string[]).includes(t)));
-  // Ka Link phones subscribe to chat messages only (church alerts already go to Connect).
-  if (set.size === 1 && set.has('chat')) return ['chat'];
+  // Ka Link phones subscribe to chat messages and prayer reminders only (church alerts already go to Connect).
+  if (set.size && [...set].every((t) => KA_LINK_TOPICS.includes(t))) return KA_LINK_TOPICS.filter((t) => set.has(t));
   set.add('church'); // church alerts are the reason to turn this on; always included
   return PUSH_TOPICS.filter((t) => set.has(t));
 }
@@ -362,6 +366,11 @@ export async function handlePush(req: any, res: any) {
   const userId = String(auth.user.id);
   const action = q(req, 'action').toLowerCase();
   const enabled = pushConfigured();
+
+  if (action === 'reminders' || action === 'schedule') {
+    const { handlePrayerReminders } = await import('./prayerReminders.js');
+    return handlePrayerReminders(req, res, supabase, userId, String(auth.role || '').toUpperCase(), action);
+  }
 
   if (req.method === 'GET' && (action === 'status' || !action)) {
     const endpoint = validEndpoint(q(req, 'endpoint'));
