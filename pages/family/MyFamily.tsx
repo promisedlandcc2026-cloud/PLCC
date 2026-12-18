@@ -2,7 +2,6 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   Baby,
-  BarChart3,
   BookOpen,
   CalendarCheck,
   Award,
@@ -294,7 +293,12 @@ function KidCard({
       value: stats?.bucks ? stats.bucks.balance : typeof kid?.bucksBalance === 'number' ? kid.bucksBalance : '–',
       icon: <img src="/images/awc-bucks/coin-64.png" width={18} height={18} alt="" />,
     },
-    { label: 'Level', value: stats ? stats.level.level : '–', icon: <BarChart3 size={18} className="text-violet-500" aria-hidden /> },
+    {
+      label: 'Bible',
+      hint: 'Bible stars from stories, quizzes, verses and the map in My Bible',
+      value: stats ? (stats.bibleStars ?? 0) : '–',
+      icon: <BookOpen size={18} className="text-violet-500" aria-hidden />,
+    },
   ];
 
   return (
@@ -335,10 +339,11 @@ function KidCard({
 
         <dl className="mt-4 grid grid-cols-4 gap-2">
           {tiles.map((t) => (
-            <div key={t.label} className="rounded-2xl px-1.5 py-2.5 text-center" style={{ background: FAM.page }}>
+            <div key={t.label} className="rounded-2xl px-1.5 py-2.5 text-center" style={{ background: FAM.page }} title={'hint' in t ? t.hint : undefined}>
               <dt className="flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-1 text-[12px] sm:text-[13px] font-medium" style={{ color: FAM.ink }}>
                 {t.icon}
                 <span>{t.label}</span>
+                {'hint' in t ? <span className="sr-only"> stars</span> : null}
               </dt>
               <dd className="mt-0.5 text-xl font-semibold tabular-nums" style={{ color: FAM.ink }}>
                 {t.value}

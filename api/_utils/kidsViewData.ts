@@ -77,6 +77,9 @@ export type KidsViewPayload = {
   badges: KidsBadge[];
   level: KidsLevel;
   themeReady: boolean;
+  /** Stars earned in My Bible (stories, quizzes, verses, map). Separate from church
+      check-in points. null when the kids_bible_progress table isn't set up yet. */
+  bibleStars: number | null;
 };
 
 export async function buildKidsView(
@@ -135,6 +138,14 @@ export async function buildKidsView(
     supabase.rpc('awc_bucks_wallet', { p_child_member_id: childId, p_limit: 10 }),
   ]);
 
+  // My Bible stars (own table; missing table just means "not set up yet").
+  const bibleRes = await supabase.from('kids_bible_progress').select('earned').eq('child_member_id', childId).maybeSingle();
+  let bibleStars: number | null = null;
+  if (!bibleRes.error) {
+    const earned = (bibleRes.data?.earned || {}) as Record<string, unknown>;
+    bibleStars = Object.values(earned).reduce<number>((sum, v) => sum + (Number.isFinite(Number(v)) ? Math.max(0, Number(v)) : 0), 0);
+  }
+
   const checkins: string[] = [
     ...((att.data || []) as any[]).map((r) => r.checked_in_at),
     ...((custody.data || []) as any[]).map((r) => r.checked_in_at),
@@ -186,5 +197,6 @@ export async function buildKidsView(
     badges: game.badges,
     level: game.level,
     themeReady,
+    bibleStars,
   };
 }

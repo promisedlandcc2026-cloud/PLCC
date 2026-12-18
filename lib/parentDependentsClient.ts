@@ -71,6 +71,8 @@ export type KidsViewData = {
   badges: KidsBadge[];
   level: KidsLevel;
   themeReady: boolean;
+  /** Stars from My Bible; separate from church check-in points. null if not set up yet. */
+  bibleStars?: number | null;
 };
 
 export type ParentDependent = {
