@@ -118,12 +118,65 @@ function SyncNote({ look, sync, name }: { look: Look; sync: 'checking' | 'accoun
 }
 const JOURNEY = ['spies', 'jordan', 'jericho', 'caleb'];
 
-function SectionHeading({ look, section }: { look: Look; section: BibleSection }) {
+type ListKind = 'Stories' | 'Quizzes' | 'Verses';
+
+const JOURNEY_BLURB: Record<ListKind, string> = {
+  Stories: 'Follow Joshua and Caleb from the wilderness all the way into the Promised Land.',
+  Quizzes: 'Check your understanding as you follow Joshua and Caleb to the Promised Land.',
+  Verses: 'Hide God’s promises for brave hearts in your heart, just like Joshua did.',
+};
+
+/** Group heading in the Stories, Quizzes and Memory Verses lists. The Promised Land
+    group gets the Joshua and Caleb banner; Bible Favorites a small label. */
+function SectionHeading({ look, section, kind }: { look: Look; section: BibleSection; kind: ListKind }) {
+  if (section === 'promised') {
+    return (
+      <section className="relative overflow-hidden rounded-[26px] min-h-[170px] sm:min-h-[190px]" style={{ boxShadow: CLAY, border: '3px solid rgba(255,255,255,.95)', background: '#0F766E', color: '#FFFFFF' }}>
+        <img
+          src="/kids-bible/journey-hero-1200.webp"
+          alt=""
+          aria-hidden
+          className="absolute inset-y-0 right-0 h-full w-[70%] sm:w-[52%] object-cover"
+          style={{ objectPosition: '92% 30%' }}
+        />
+        <span
+          aria-hidden
+          className="absolute inset-0"
+          style={{ background: 'linear-gradient(90deg, #17A398 0%, #12857A 30%, #0F766E 46%, rgba(15,118,110,.75) 58%, rgba(15,118,110,0) 74%)' }}
+        />
+        <div className="relative p-5 sm:p-7 max-w-[86%] sm:max-w-[72%]">
+          <span className="inline-block rounded-full px-3.5 sm:px-4 py-1 text-xs sm:text-[15px] font-bold uppercase tracking-wide" style={{ background: 'linear-gradient(180deg,#FFD84D,#F5B323)', color: '#1F1A0A', boxShadow: BTN }}>
+            {SECTION_LABEL[section]}
+          </span>
+          <h3 className="mt-3 text-[1.5rem] sm:text-[2.15rem] leading-tight font-bold" style={{ textShadow: '0 2px 8px rgba(0,0,0,.2)' }}>
+            Journey to the Promised Land {kind === 'Verses' ? 'Memory Verses' : kind}
+          </h3>
+          <p className="mt-1.5 text-[15px] sm:text-lg leading-snug text-white/95">{JOURNEY_BLURB[kind]}</p>
+        </div>
+      </section>
+    );
+  }
   return (
-    <h3 className="text-sm font-semibold uppercase tracking-wider pt-2" style={{ color: look.dark ? 'rgba(255,255,255,.8)' : look.muted }}>
-      {section === 'promised' ? '🏜️ ' : '📖 '}
+    <h3 className="pt-3 flex items-center gap-2 text-[15px] sm:text-base font-bold uppercase tracking-wide" style={{ color: look.dark ? 'rgba(255,255,255,.85)' : '#6A5880' }}>
+      <span aria-hidden>📖</span>
       {SECTION_LABEL[section]}
     </h3>
+  );
+}
+
+/** Title for a list screen: 3D icon, name and a short line underneath. */
+function ListHeader({ look, icon, title, subtitle }: { look: Look; icon: string; title: string; subtitle: string }) {
+  const onDark = look.dark;
+  return (
+    <div>
+      <h2 className="flex items-center gap-3 text-3xl sm:text-[2.4rem] font-bold leading-tight" style={{ color: onDark ? '#FFFFFF' : look.heading }}>
+        <img src={icon} alt="" className="w-12 h-12 sm:w-14 sm:h-14 object-contain shrink-0" />
+        {title}
+      </h2>
+      <p className="mt-1 text-base sm:text-lg sm:pl-[68px]" style={{ color: onDark ? 'rgba(255,255,255,.85)' : look.muted }}>
+        {subtitle}
+      </p>
+    </div>
   );
 }
 
@@ -183,24 +236,26 @@ function ListRow({ look, emoji, title, sub, done, onClick }: { look: Look; emoji
       <button
         type="button"
         onClick={onClick}
-        className="w-full min-h-[76px] flex items-center gap-4 rounded-[22px] px-4 py-3 text-left transition-transform hover:-translate-y-0.5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2"
-        style={{ background: look.card, boxShadow: CLAY, border: '2px solid rgba(255,255,255,.9)', color: look.ink }}
+        className="w-full min-h-[80px] flex items-center gap-3 sm:gap-4 rounded-[22px] pl-3 sm:pl-4 pr-4 sm:pr-5 py-3 text-left transition-transform hover:-translate-y-0.5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2"
+        style={{ background: look.card, boxShadow: CLAY, border: '2px solid rgba(255,255,255,.95)', color: look.ink }}
       >
-        <span className="w-14 h-14 rounded-2xl bg-white/80 flex items-center justify-center text-3xl shrink-0" aria-hidden>
+        <span className="w-[54px] h-[54px] sm:w-[60px] sm:h-[60px] rounded-full bg-white flex items-center justify-center text-[28px] sm:text-[32px] shrink-0" style={{ boxShadow: '0 3px 10px rgba(60,30,90,.10)' }} aria-hidden>
           {emoji}
         </span>
         <span className="flex-1 min-w-0">
-          <span className="block text-lg font-semibold leading-tight" style={{ color: look.heading }}>
+          <span className="block text-lg sm:text-xl font-bold leading-tight" style={{ color: look.heading }}>
             {title}
           </span>
-          <span className="block text-sm truncate" style={{ color: look.muted }}>
+          <span className="block text-[15px] font-medium truncate mt-0.5" style={{ color: look.muted }}>
             {sub}
           </span>
         </span>
         {done ? (
-          <span className="shrink-0 rounded-full bg-amber-100 px-3 py-1 text-sm font-semibold text-amber-800">⭐ Done</span>
+          <span className="shrink-0 inline-flex items-center gap-1 rounded-full px-3.5 py-1.5 text-[15px] font-bold" style={{ background: '#FDEFC2', color: '#5A3E00' }}>
+            <span aria-hidden>⭐</span> Done
+          </span>
         ) : (
-          <ChevronRight size={22} aria-hidden style={{ color: look.muted }} />
+          <ChevronRight size={26} strokeWidth={2.5} aria-hidden style={{ color: look.heading }} className="shrink-0" />
         )}
       </button>
     </li>
@@ -735,10 +790,10 @@ export default function KidsBiblePage() {
         {/* ------------------------------- Stories ------------------------------ */}
         {screen.name === 'stories' ? (
           <>
-            <ScreenTitle look={look}>📚 Bible Stories</ScreenTitle>
+            <ListHeader look={look} icon="/kids-bible/books.webp" title="Bible Stories" subtitle="Read God’s Word one page at a time, and listen along." />
             {SECTIONS.map((sec) => (
               <div key={sec} className="space-y-3">
-                <SectionHeading look={look} section={sec} />
+                <SectionHeading look={look} section={sec} kind="Stories" />
                 <ul className="space-y-3">
                   {STORIES.filter((s) => s.section === sec).map((s) => (
                     <ListRow
@@ -805,10 +860,10 @@ export default function KidsBiblePage() {
         {/* ------------------------------- Quizzes ------------------------------ */}
         {screen.name === 'quizzes' ? (
           <>
-            <ScreenTitle look={look}>🧠 Fun Quizzes</ScreenTitle>
+            <ListHeader look={look} icon="/kids-bible/brain.webp" title="Fun Quizzes" subtitle="Test what you know from each Bible adventure!" />
             {SECTIONS.map((sec) => (
               <div key={sec} className="space-y-3">
-                <SectionHeading look={look} section={sec} />
+                <SectionHeading look={look} section={sec} kind="Quizzes" />
                 <ul className="space-y-3">
                   {QUIZZES.filter((q) => q.section === sec).map((q) => (
                     <ListRow
@@ -901,13 +956,13 @@ export default function KidsBiblePage() {
         {/* ---------------------------- Memory verses --------------------------- */}
         {screen.name === 'verses' ? (
           <>
-            <ScreenTitle look={look}>✨ Memory Verses</ScreenTitle>
+            <ListHeader look={look} icon="/kids-bible/sparkles.webp" title="Memory Verses" subtitle="Hide God’s Word in your heart, one verse at a time." />
             {SECTIONS.map((sec) => (
               <div key={sec} className="space-y-3">
-                <SectionHeading look={look} section={sec} />
+                <SectionHeading look={look} section={sec} kind="Verses" />
                 <ul className="space-y-3">
                   {MEMORY_VERSES.filter((v) => v.section === sec).map((v) => (
-                    <ListRow key={v.id} look={look} emoji="✨" title={v.ref} sub={v.text} done={progress.versesMemorized.includes(v.id)} onClick={() => go({ name: 'verse', verse: v })} />
+                    <ListRow key={v.id} look={look} emoji={v.section === 'promised' ? '📜' : '✨'} title={v.ref} sub={v.text} done={progress.versesMemorized.includes(v.id)} onClick={() => go({ name: 'verse', verse: v })} />
                   ))}
                 </ul>
               </div>
@@ -1100,9 +1155,9 @@ export default function KidsBiblePage() {
             const linked = sel?.storyId ? STORIES.find((st) => st.id === sel.storyId) : undefined;
             return (
               <>
-                <ScreenTitle look={look}>🗺️ The Promised Land</ScreenTitle>
+                <ListHeader look={look} icon="/kids-bible/map.webp" title="The Promised Land" subtitle="Tap a place on the map to learn what happened there." />
                 <p className="-mt-2" style={{ color: look.dark ? 'rgba(255,255,255,.85)' : look.muted }}>
-                  Tap a place to learn what happened there. {progress.placesVisited.length} of {MAP_PLACES.length} explored.
+                  🧭 {progress.placesVisited.length} of {MAP_PLACES.length} places explored
                 </p>
                 <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_280px] items-start">
                   <div className="rounded-[28px] p-2" style={{ background: '#FFFFFF', boxShadow: CLAY }}>
@@ -1150,7 +1205,7 @@ export default function KidsBiblePage() {
         {/* ------------------------------ Progress ------------------------------ */}
         {screen.name === 'progress' ? (
           <>
-            <ScreenTitle look={look}>🏆 My Progress</ScreenTitle>
+            <ListHeader look={look} icon="/kids-bible/trophy.webp" title="My Progress" subtitle="Every story, quiz and verse earns stars and badges." />
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
               {[
                 { n: progress.storiesCompleted.length, l: 'Stories', e: '📚' },
