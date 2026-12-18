@@ -43,6 +43,7 @@ import MyFamilyPage from './pages/family/MyFamily';
 import FamilyHuddleJoinPage from './pages/family/FamilyHuddleJoin';
 import KidsViewPage from './pages/family/KidsView';
 import KidsBiblePage from './pages/family/KidsBible';
+import KidsThemeStudioPage from './pages/family/KidsThemeStudio';
 import KidsBucksPage from './pages/events/KidsBucks';
 import AttendanceSessionsPage from './pages/attendance/AttendanceSessions';
 import AttendanceSessionAttendancePage from './pages/attendance/AttendanceSessionAttendance';
@@ -736,6 +737,7 @@ const App: React.FC = () => {
           <Route path="/family" element={<ProtectedRoute><AppShell><MyFamilyPage /></AppShell></ProtectedRoute>} />
           <Route path="/family/kids/:childId" element={<ProtectedRoute><KidsViewPage /></ProtectedRoute>} />
           <Route path="/family/kids/:childId/bible" element={<ProtectedRoute><KidsBiblePage /></ProtectedRoute>} />
+          <Route path="/family/kids/:childId/theme" element={<ProtectedRoute><KidsThemeStudioPage /></ProtectedRoute>} />
           <Route path="/members" element={<ProtectedRoute><AppShell><MembersPage /></AppShell></ProtectedRoute>} />
           <Route path="/church-profile" element={<ProtectedRoute><ChurchProfilePage /></ProtectedRoute>} />
           <Route path="/households" element={<ProtectedRoute><AppShell><HouseholdsPage /></AppShell></ProtectedRoute>} />

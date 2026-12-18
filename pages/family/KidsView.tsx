@@ -459,8 +459,7 @@ export default function KidsViewPage() {
     } else if (key === 'bible') {
       navigate(`/family/kids/${childId}/bible`);
     } else if (key === 'theme') {
-      themeRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      themeRef.current?.querySelector<HTMLButtonElement>('button[aria-checked="false"]')?.focus();
+      navigate(`/family/kids/${childId}/theme`);
     } else {
       setPanel(key);
     }
