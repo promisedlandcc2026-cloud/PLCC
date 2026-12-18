@@ -159,8 +159,10 @@ export async function buildKidsView(
   const cardRow = card.data;
   const showCard = canViewCard && cardRow && cardRow.status === 'active' && cardRow.qr_token;
 
-  const firstName = String(child.first_name || '').trim() || 'Friend';
-  const name = `${child.first_name || ''} ${child.last_name || ''}`.trim() || firstName;
+  // Strip placeholder text like "(Last Name)" that sometimes gets typed into the name box.
+  const clean = (v: unknown) => String(v || '').replace(/\([^)]*\)?|\)/g, ' ').replace(/\s+/g, ' ').trim();
+  const firstName = clean(child.first_name).split(' ')[0] || 'Friend';
+  const name = clean(`${child.first_name || ''} ${child.last_name || ''}`) || firstName;
   const legacyNum = legacyAge != null && /^\d{1,2}$/.test(String(legacyAge).trim()) ? Number(legacyAge) : null;
 
   return {

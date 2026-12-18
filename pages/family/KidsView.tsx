@@ -550,6 +550,7 @@ export default function KidsViewPage() {
     { label: 'My Badges', value: `${earned}/${badgeTotal}`, hint: 'badges earned' },
   ];
 
+  const greetName = child.firstName.replace(/\([^)]*\)?|\)/g, ' ').trim().split(/\s+/)[0] || 'Friend';
   const sideInkMuted = look.dark ? 'rgba(255,255,255,.75)' : look.muted;
 
   return (
@@ -575,8 +576,8 @@ export default function KidsViewPage() {
               className="w-16 h-16 lg:w-[160px] lg:h-[160px] rounded-full object-cover shrink-0"
               style={{ border: `4px solid ${look.avatarRing}`, boxShadow: '0 10px 24px rgba(0,0,0,.18)' }}
             />
-            <div className="min-w-0 lg:text-center">
-              <h1 className="text-2xl lg:text-[28px] font-bold leading-tight truncate">Hi, {child.firstName}!</h1>
+            <div className="min-w-0 lg:w-full lg:text-center">
+              <h1 className="text-2xl lg:text-[28px] font-bold leading-tight break-words">Hi, {greetName}!</h1>
               <p className="text-xs font-medium" style={{ color: sideInkMuted }}>
                 {new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' })}
                 {child.age != null ? ` · Age ${child.age}` : ''}

@@ -246,7 +246,7 @@ export default function MyFamilyPage() {
         setErrorCode(null);
         return;
       }
-      const parts = name.split(/\s+/).filter(Boolean);
+      const parts = name.replace(/\([^)]*\)?|\)/g, ' ').split(/\s+/).filter(Boolean);
       const result = await createParentDependent({
         firstName: parts[0],
         lastName: parts.slice(1).join(' ') || undefined,
