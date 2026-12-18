@@ -140,6 +140,10 @@ export async function handleKidsBucks(req: any, res: any, deps: Deps = DEFAULT_D
       if (error && (error.code === 'PGRST202' || isMissingSchema(error))) {
         return fail(res, 503, 'reward_unavailable', 'The game reward is temporarily unavailable. You can try collecting it again.');
       }
+      if (error && /query returned no rows/i.test(String(error.message || ''))) {
+        console.error('[kids-bucks] reveal-word: awc_bucks_settings row is missing');
+        return fail(res, 503, 'settings_missing', 'PLCC Bucks limits are not set up yet. Ask a Canaan admin to finish the PLCC Bucks setup, then try collecting again.');
+      }
       if (error) return dbFail(res, error);
       if (!data?.ok && ['weekly_cap','daily_cap'].includes(data?.code)) {
         return res.status(200).json({ok:true,amount:0,capped:true});

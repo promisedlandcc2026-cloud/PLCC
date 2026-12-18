@@ -36,8 +36,13 @@ BEGIN
       'balance',public.awc_bucks_balance_of(p_child));
   END IF;
 
-  SELECT weekly_cap_per_child,daily_cap_per_issuer_per_child INTO STRICT v_cap,v_daily_cap
+  -- Limits live in a one-row settings table. If that row is ever missing, recreate it
+  -- with the standard limits instead of failing the child's reward (Dec 2026 fix).
+  INSERT INTO public.awc_bucks_settings (id) VALUES (true) ON CONFLICT (id) DO NOTHING;
+  SELECT weekly_cap_per_child,daily_cap_per_issuer_per_child INTO v_cap,v_daily_cap
   FROM public.awc_bucks_settings WHERE id;
+  v_cap := coalesce(v_cap,100);
+  v_daily_cap := coalesce(v_daily_cap,60);
   SELECT coalesce(sum(amount),0) INTO v_total
   FROM public.awc_bucks_ledger l
   WHERE l.child_member_id=p_child AND l.kind='award' AND l.created_at>=public.awc_bucks_week_start(now())
