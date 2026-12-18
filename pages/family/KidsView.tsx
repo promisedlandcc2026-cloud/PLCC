@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import QRCode from 'react-qr-code';
 import {
   BookOpen,
@@ -30,6 +30,7 @@ import { KidsBadgeGrid, NewBadgeCelebration } from '../../components/kids/KidsBa
 import BucksPrizeShop from '../../components/kids/BucksPrizeShop';
 import RevealTheWord from '../../components/kids/RevealTheWord';
 import BucksWalletCard from '../../components/kids/BucksWalletCard';
+import { BTN, CLAY, FONT, useKidsFont, verseOfTheWeek } from '../../lib/kidsLook';
 
 /* ------------------------------------------------------------------ */
 /* Two looks, one layout: Soft Garden (girls) and Adventure (boys).    */
@@ -172,12 +173,6 @@ const LOOKS: Record<KidsTheme, Look> = {
   },
 };
 
-const FONT = "'Fredoka', 'Manrope', ui-rounded, system-ui, sans-serif";
-const CLAY =
-  '0 14px 28px rgba(40,40,80,.12), 0 2px 4px rgba(40,40,80,.06), inset 0 2px 0 rgba(255,255,255,.75), inset 0 -5px 0 rgba(40,40,80,.05)';
-const BTN =
-  '0 6px 12px rgba(30,30,70,.22), inset 0 2px 0 rgba(255,255,255,.35), inset 0 -4px 0 rgba(0,0,0,.14)';
-
 /* Soft edges so cropped art melts into its card instead of showing a box. */
 const feather = (mask: string): React.CSSProperties => ({ maskImage: mask, WebkitMaskImage: mask });
 const ROUND = feather('radial-gradient(closest-side, #000 72%, transparent 100%)');
@@ -190,41 +185,10 @@ const FADE_TOP_LEFT: React.CSSProperties = {
 
 const LEVEL_TITLES = ['Seedling', 'Sprout', 'Explorer', 'Trailblazer', 'Champion', 'Hero', 'Legend'];
 
-/* KJV (public domain) — rotates by week of the year. */
-const VERSES: Array<{ text: string; ref: string }> = [
-  { text: 'This is the day which the Lord hath made; we will rejoice and be glad in it.', ref: 'Psalm 118:24' },
-  { text: 'Be strong and of a good courage… for the Lord thy God is with thee whithersoever thou goest.', ref: 'Joshua 1:9' },
-  { text: 'I can do all things through Christ which strengtheneth me.', ref: 'Philippians 4:13' },
-  { text: 'Thy word is a lamp unto my feet, and a light unto my path.', ref: 'Psalm 119:105' },
-  { text: 'Children, obey your parents in the Lord: for this is right.', ref: 'Ephesians 6:1' },
-  { text: 'The Lord is my shepherd; I shall not want.', ref: 'Psalm 23:1' },
-  { text: 'Be ye kind one to another, tenderhearted, forgiving one another.', ref: 'Ephesians 4:32' },
-  { text: 'What time I am afraid, I will trust in thee.', ref: 'Psalm 56:3' },
-];
-
-function verseOfTheWeek() {
-  const now = new Date();
-  const start = Date.UTC(now.getUTCFullYear(), 0, 1);
-  const week = Math.floor((now.getTime() - start) / (7 * 86_400_000));
-  return VERSES[week % VERSES.length];
-}
-
 function shortDate(iso: string | null): string {
   if (!iso) return '—';
   const d = new Date(iso.length === 10 ? `${iso}T12:00:00` : iso);
   return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
-}
-
-function useKidsFont() {
-  useEffect(() => {
-    const id = 'kids-view-font';
-    if (document.getElementById(id)) return;
-    const link = document.createElement('link');
-    link.id = id;
-    link.rel = 'stylesheet';
-    link.href = 'https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&display=swap';
-    document.head.appendChild(link);
-  }, []);
 }
 
 type Panel = 'checkin' | 'badges' | 'bucks' | 'challenge' | 'theme' | null;
@@ -447,6 +411,7 @@ function PointsHistory({ look, weeks, className, compact = false }: { look: Look
 export default function KidsViewPage() {
   useKidsFont();
   const { childId = '' } = useParams<{ childId: string }>();
+  const navigate = useNavigate();
   const [data, setData] = useState<KidsViewData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -492,7 +457,7 @@ export default function KidsViewPage() {
       setPanel(null);
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } else if (key === 'bible') {
-      scroll('kids-verse');
+      navigate(`/family/kids/${childId}/bible`);
     } else if (key === 'theme') {
       themeRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
       themeRef.current?.querySelector<HTMLButtonElement>('button[aria-checked="false"]')?.focus();
@@ -719,6 +684,14 @@ export default function KidsViewPage() {
                 >
                   {verse.ref}
                 </span>
+                <Link
+                  to={`/family/kids/${childId}/bible`}
+                  className="ml-2 inline-flex items-center gap-1 mt-3 min-h-[32px] rounded-full px-4 py-1 text-sm font-semibold bg-white/85 hover:bg-white"
+                  style={{ color: look.heading }}
+                >
+                  Open My Bible
+                  <ChevronRight size={16} aria-hidden />
+                </Link>
               </div>
             </Card>
             <Journey look={look} level={level} />
