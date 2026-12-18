@@ -92,6 +92,12 @@ body {
   .cp-profile h1 { font-size: 1.75rem !important; line-height: 2.125rem !important; }
 }
 
+/* Kids View > My Bible: the page title sits inside a slim top bar beside the back
+   and sound buttons, so the app-wide 30px phone size cuts the child's name off. */
+@media (max-width: 640px) {
+  .kids-bible-bar h1 { font-size: 1.25rem !important; line-height: 1.75rem !important; }
+}
+
 /* Prevent auto-zoom on iOS for inputs smaller than 16px */
 input, textarea, select {
   font-size: 16px !important;

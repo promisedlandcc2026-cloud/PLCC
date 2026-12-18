@@ -53,7 +53,7 @@ const LOOKS: Record<KidsTheme, Look> = {
     page: 'linear-gradient(160deg,#FBEAEA 0%,#F8EEF1 45%,#F3EDF6 100%)',
     bar: 'rgba(255,255,255,.85)',
     barInk: '#3B1F52',
-    heading: '#3B1F52',
+    heading: '#4A1366',
     ink: '#2B1C3D',
     muted: '#6A5880',
     card: 'linear-gradient(180deg,#FFFBFA 0%,#FCF1F1 100%)',
@@ -567,16 +567,17 @@ export default function KidsBiblePage() {
 
   return (
     <div className="min-h-screen p-2.5 sm:p-5" style={{ background: look.page, color: look.ink, fontFamily: FONT }}>
-      <div className="max-w-3xl mx-auto space-y-4 sm:space-y-5">
+      <div className="max-w-[1100px] mx-auto space-y-4 sm:space-y-5">
         {/* Top bar */}
-        <header className="flex items-center gap-2 rounded-full p-1.5" style={{ background: look.bar, boxShadow: CLAY, color: look.barInk }}>
+        <header className="kids-bible-bar flex items-center gap-2 rounded-full p-1.5" style={{ background: look.bar, boxShadow: CLAY, color: look.barInk }}>
           {back ? (
             <button type="button" onClick={back} className="min-h-[44px] inline-flex items-center gap-1 rounded-full px-3 font-semibold hover:bg-black/5">
               <ChevronLeft size={20} aria-hidden /> Back
             </button>
           ) : (
             <Link to={`/family/kids/${childId}`} className="min-h-[44px] inline-flex items-center gap-1 rounded-full px-3 font-semibold hover:bg-black/5">
-              <ChevronLeft size={20} aria-hidden /> Kids View
+              <ChevronLeft size={20} aria-hidden />
+              <span className="sr-only sm:not-sr-only">Kids View</span>
             </Link>
           )}
           <h1 className="flex-1 text-center text-lg sm:text-xl font-bold truncate">📖 {name}’s Bible</h1>
@@ -604,94 +605,124 @@ export default function KidsBiblePage() {
         {/* -------------------------------- Home -------------------------------- */}
         {screen.name === 'home' ? (
           <>
-            <Card look={look} className="min-h-[170px]">
-              <img src={look.scenery} alt="" aria-hidden className="absolute inset-y-0 right-0 h-full w-[55%] object-cover" style={{ maskImage: 'linear-gradient(90deg,transparent,#000 45%)', WebkitMaskImage: 'linear-gradient(90deg,transparent,#000 45%)' }} />
-              <div className="relative p-5 sm:p-7 flex items-center gap-4 max-w-[70%]">
-                <img src={look.avatar} alt="" className="hidden sm:block w-20 h-20 rounded-full object-cover border-4 border-white shadow-md shrink-0" />
-                <div>
-                  <h2 className="text-2xl sm:text-3xl font-bold" style={{ color: look.heading }}>
-                    Hello, {name}! 👋
-                  </h2>
-                  <p className="mt-1 text-base sm:text-lg" style={{ color: look.muted }}>
-                    Choose an adventure and grow in God’s Word.
-                  </p>
-                </div>
+            {/* Hello banner */}
+            <section
+              className="relative overflow-hidden rounded-[26px] min-h-[132px] sm:min-h-[176px]"
+              style={{ boxShadow: CLAY, border: '2px solid rgba(255,255,255,.95)', background: look.card }}
+            >
+              {theme === 'soft_garden' ? (
+                <img src="/kids-bible/hello-garden.webp" alt="" aria-hidden className="absolute inset-0 w-full h-full object-cover" style={{ objectPosition: '0% 50%' }} />
+              ) : (
+                <>
+                  <img
+                    src={look.scenery}
+                    alt=""
+                    aria-hidden
+                    className="hidden sm:block absolute inset-y-0 right-0 h-full w-[58%] object-cover"
+                    style={{ maskImage: 'linear-gradient(90deg,transparent,#000 40%)', WebkitMaskImage: 'linear-gradient(90deg,transparent,#000 40%)' }}
+                  />
+                  <img
+                    src={look.avatar}
+                    alt=""
+                    aria-hidden
+                    className="absolute left-3 sm:left-5 top-1/2 -translate-y-1/2 w-[92px] h-[92px] sm:w-[136px] sm:h-[136px] rounded-full object-cover border-4 border-white shadow-lg"
+                  />
+                </>
+              )}
+              <div className={`relative h-full min-h-[inherit] flex flex-col justify-center ${theme === 'soft_garden' ? 'pl-[150px]' : 'pl-[118px]'} sm:pl-[25%] pr-4 py-4 sm:max-w-[78%]`}>
+                <h2 className="text-[1.6rem] sm:text-[2.6rem] leading-tight font-bold" style={{ color: look.heading, textShadow: '0 1px 10px rgba(255,255,255,.7)' }}>
+                  Hello, {name}! <span aria-hidden>👋</span>
+                </h2>
+                <p className="mt-0.5 text-[15px] sm:text-xl font-medium" style={{ color: look.heading, textShadow: '0 1px 8px rgba(255,255,255,.8)' }}>
+                  Choose an adventure and grow in God’s Word.
+                </p>
               </div>
-            </Card>
+            </section>
 
+            {/* Journey to the Promised Land */}
             <button
               type="button"
               onClick={() => go({ name: 'journey' })}
               className="relative w-full overflow-hidden rounded-[26px] text-left transition-transform hover:-translate-y-1 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2"
-              style={{ background: `linear-gradient(135deg, ${PL_COLORS.teal} 0%, ${PL_COLORS.tealDeep} 100%)`, boxShadow: CLAY, color: '#FFFFFF' }}
+              style={{ background: 'linear-gradient(135deg, #0B766E 0%, #015F5A 55%, #01504E 100%)', boxShadow: CLAY, color: '#FFFFFF' }}
             >
-              <span
-                className="absolute right-4 sm:right-6 top-1/2 -translate-y-1/2 w-[88px] sm:w-[118px] aspect-[3/4] rounded-2xl overflow-hidden rotate-3"
+              <img
+                src="/kids-bible/map.webp"
+                alt=""
                 aria-hidden
-                style={{ border: '3px solid #FFFFFF', boxShadow: '0 10px 24px rgba(0,0,0,.3)' }}
-              >
-                <PromisedLandMiniMap />
-              </span>
-              <span className="relative block p-5 sm:p-6 pr-[120px] sm:pr-[170px]">
-                <span className="inline-block rounded-full px-3 py-0.5 text-xs font-bold uppercase tracking-wider" style={{ background: PL_COLORS.gold, color: PL_COLORS.ink }}>
+                className="absolute right-1 sm:right-4 top-1/2 -translate-y-1/2 w-[120px] sm:w-[290px] h-auto pointer-events-none"
+              />
+              <span className="relative block p-5 sm:p-7 pr-[124px] sm:pr-[310px]">
+                <span className="inline-block rounded-full px-3.5 py-1 text-xs sm:text-sm font-bold uppercase tracking-wide" style={{ background: 'linear-gradient(180deg,#FCD96A,#F2B630)', color: '#5A3300' }}>
                   Adventure
                 </span>
-                <span className="block mt-2 text-2xl sm:text-3xl font-bold leading-tight">Journey to the Promised Land</span>
-                <span className="block mt-1 text-sm sm:text-base text-white/80">Spy out Canaan, cross the Jordan, bring down Jericho’s walls and climb Caleb’s mountain.</span>
-                <span className="mt-4 flex items-center gap-3">
-                  <span className="flex-1 max-w-[220px] h-2.5 rounded-full bg-white/20 overflow-hidden">
-                    <span className="block h-full rounded-full" style={{ width: `${(journeyDone / 8) * 100}%`, background: PL_COLORS.gold }} />
+                <span className="block mt-2.5 text-2xl sm:text-[2.1rem] font-bold leading-tight">Journey to the Promised Land</span>
+                <span className="block mt-1.5 text-[15px] sm:text-lg text-white/90 leading-snug">Spy out Canaan, cross the Jordan, bring down Jericho’s walls and climb Caleb’s mountain.</span>
+                <span className="mt-4 flex items-center gap-3 sm:gap-5">
+                  <span className="flex-1 max-w-[400px] h-3 rounded-full bg-white/20 overflow-hidden">
+                    <span className="block h-full rounded-full transition-[width]" style={{ width: `${(journeyDone / 8) * 100}%`, background: 'linear-gradient(90deg,#FCD96A,#F2B630)' }} />
                   </span>
-                  <span className="text-sm font-semibold">{journeyDone === 8 ? 'Complete! 🎉' : `${journeyDone} of 8 steps`}</span>
+                  <span className="text-[15px] sm:text-lg font-bold whitespace-nowrap">{journeyDone === 8 ? 'Complete! 🎉' : `${journeyDone} of 8 steps`}</span>
                 </span>
               </span>
             </button>
 
-            <div className="grid grid-cols-2 gap-3 sm:gap-4">
+            {/* Four activity tiles */}
+            <div className="grid sm:grid-cols-2 gap-3 sm:gap-4">
               {(
                 [
-                  { s: { name: 'stories' } as Screen, emoji: '📚', title: 'Stories', desc: 'Bible tales, page by page', count: `${progress.storiesCompleted.length}/${STORIES.length}` },
-                  { s: { name: 'quizzes' } as Screen, emoji: '🧠', title: 'Quizzes', desc: 'Test what you know', count: `${progress.quizzesCompleted.length}/${QUIZZES.length}` },
-                  { s: { name: 'verses' } as Screen, emoji: '✨', title: 'Memory Verses', desc: 'Hide it in your heart', count: `${progress.versesMemorized.length}/${MEMORY_VERSES.length}` },
-                  { s: { name: 'progress' } as Screen, emoji: '🏆', title: 'My Progress', desc: 'Stars & badges', count: `⭐ ${progress.stars}` },
+                  { s: { name: 'stories' } as Screen, icon: 'books', title: 'Stories', desc: 'Bible tales, page by page', count: `${progress.storiesCompleted.length}/${STORIES.length}` },
+                  { s: { name: 'quizzes' } as Screen, icon: 'brain', title: 'Quizzes', desc: 'Test what you know', count: `${progress.quizzesCompleted.length}/${QUIZZES.length}` },
+                  { s: { name: 'verses' } as Screen, icon: 'sparkles', title: 'Memory Verses', desc: 'Hide it in your heart', count: `${progress.versesMemorized.length}/${MEMORY_VERSES.length}` },
+                  { s: { name: 'progress' } as Screen, icon: 'trophy', title: 'My Progress', desc: 'Stars & badges', count: `⭐ ${progress.stars}` },
                 ]
               ).map((m, i) => (
                 <button
                   key={m.title}
                   type="button"
                   onClick={() => go(m.s)}
-                  className="rounded-[26px] p-4 sm:p-5 text-left flex flex-col gap-1 min-h-[150px] transition-transform hover:-translate-y-1 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2"
+                  className="rounded-[22px] pl-3 pr-4 py-3 sm:py-3.5 text-left flex items-center gap-3 sm:gap-4 min-h-[88px] transition-transform hover:-translate-y-1 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2"
                   style={{ background: look.tiles[i], boxShadow: CLAY, border: '2px solid rgba(255,255,255,.9)', color: look.heading }}
                 >
-                  <span className="flex items-start justify-between">
-                    <span className="text-4xl sm:text-5xl" aria-hidden>
-                      {m.emoji}
+                  <img src={`/kids-bible/${m.icon}.webp`} alt="" className="w-16 h-16 sm:w-[72px] sm:h-[72px] object-contain shrink-0" />
+                  <span className="flex-1 min-w-0">
+                    <span className="block text-xl sm:text-2xl font-bold leading-tight">{m.title}</span>
+                    <span className="block text-[15px] sm:text-base mt-0.5" style={{ color: look.dark ? look.muted : look.heading, opacity: look.dark ? 1 : 0.85 }}>
+                      {m.desc}
                     </span>
-                    <span className="rounded-full bg-white/80 px-2.5 py-0.5 text-sm font-semibold">{m.count}</span>
                   </span>
-                  <span className="mt-auto text-xl sm:text-2xl font-bold leading-tight">{m.title}</span>
-                  <span className="text-sm sm:text-base" style={{ color: look.muted }}>
-                    {m.desc}
-                  </span>
+                  <span className="self-start rounded-full bg-white/90 px-3 py-1 text-[15px] font-bold shadow-sm whitespace-nowrap">{m.count}</span>
                 </button>
               ))}
             </div>
 
-            <Card look={look} className="p-5 sm:p-6 text-center space-y-3">
-              <h3 className="text-sm font-semibold uppercase tracking-wider" style={{ color: look.muted }}>
-                Verse of the Week
-              </h3>
-              <p className="text-xl sm:text-2xl font-semibold italic leading-snug" style={{ color: look.heading }}>
-                “{verse.text}”
-              </p>
-              <p className="font-semibold" style={{ color: look.muted }}>
-                {verse.ref} · KJV
-              </p>
-              {canSpeak && audioOn ? (
-                <Btn look={look} kind="soft" onClick={() => speak(`${verse.text} ${verse.ref}`)}>
-                  <Volume2 size={20} aria-hidden /> Listen
-                </Btn>
+            {/* Verse of the Week */}
+            <Card look={look} className="px-5 pt-5 pb-6 sm:pt-4 sm:pb-6 text-center" style={look.dark ? undefined : { background: 'linear-gradient(180deg,#FEF6F7 0%,#FEF1F1 60%,#FDEAE4 100%)' }}>
+              {theme === 'soft_garden' ? (
+                <>
+                  <img src="/kids-bible/verse-left.webp" alt="" aria-hidden className="hidden sm:block absolute left-0 bottom-0 w-[190px] h-auto pointer-events-none" />
+                  <img src="/kids-bible/verse-right.webp" alt="" aria-hidden className="hidden sm:block absolute right-0 bottom-0 w-[84px] h-auto pointer-events-none" />
+                </>
               ) : null}
+              <div className="relative space-y-2.5 sm:px-[9%]">
+                <h3
+                  className="inline-block rounded-full px-5 py-1 text-sm sm:text-base font-bold uppercase tracking-wide text-white"
+                  style={{ background: look.dark ? 'linear-gradient(180deg,#4CC3D6,#2A9FB8)' : 'linear-gradient(180deg,#B565D8,#8E3DB8)', boxShadow: BTN }}
+                >
+                  Verse of the Week
+                </h3>
+                <p className="text-xl sm:text-[1.6rem] font-bold italic leading-snug text-balance" style={{ color: look.dark ? look.heading : '#560866' }}>
+                  “{verse.text}”
+                </p>
+                <p className="text-base sm:text-lg font-medium" style={{ color: look.dark ? look.muted : '#4A1366' }}>
+                  {verse.ref} · KJV
+                </p>
+                {canSpeak && audioOn ? (
+                  <Btn look={look} kind="soft" onClick={() => speak(`${verse.text} ${verse.ref}`)}>
+                    <Volume2 size={20} aria-hidden /> Listen
+                  </Btn>
+                ) : null}
+              </div>
             </Card>
             <SyncNote look={look} sync={sync} name={name} />
           </>
