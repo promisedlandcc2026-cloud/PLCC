@@ -8106,7 +8106,6 @@ const handleCommunity = async (req: any, res: any) => {
                         .from('ka_link_recordings')
                         .select('id, channel_name, status, started_at, ended_at, duration_seconds, size_bytes, started_by, egress_id')
                         .eq('channel_id', cid)
-                        .neq('status', 'failed')
                         .order('started_at', { ascending: false })
                         .limit(50);
                     if (error) return tableError(error);
@@ -8144,7 +8143,6 @@ const handleCommunity = async (req: any, res: any) => {
                         ok: true,
                         configured: Boolean(storage),
                         recordings: rows
-                            .filter((r) => r.status !== 'failed')
                             .map((r) => ({
                                 id: r.id,
                                 channelName: r.channel_name,
