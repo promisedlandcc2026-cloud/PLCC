@@ -31,13 +31,21 @@ export type BibleQuiz = {
 
 export type MemoryVerse = { id: string; section: BibleSection; ref: string; text: string; wordsToHide: string[] };
 
+/** Stars earned per activity, e.g. { "story:jericho": 3, "quiz:jericho-quiz": 7 }.
+    This is what gets saved to the child's PLCC account. Merging two copies keeps
+    the best result for each activity, so nothing is lost between devices. */
+export type BibleEarned = Record<string, number>;
+
 export type BibleProgress = {
+  earned: BibleEarned;
   storiesCompleted: string[];
   quizzesCompleted: string[];
   versesMemorized: string[];
   placesVisited: string[];
   stars: number;
 };
+
+export type BibleKind = 'story' | 'quiz' | 'verse' | 'place';
 
 export const STORIES: BibleStory[] = [
   /* ---- Journey to the Promised Land (Numbers 13; Joshua 3–4, 6, 14) ---- */
@@ -376,36 +384,74 @@ export const BIBLE_BADGES: Array<{ id: string; name: string; emoji: string; earn
 
 export const TOTAL_ACTIVITIES = STORIES.length + QUIZZES.length + MEMORY_VERSES.length;
 
-const EMPTY: BibleProgress = { storiesCompleted: [], quizzesCompleted: [], versesMemorized: [], placesVisited: [], stars: 0 };
+const EARNED_KEY = /^(story|quiz|verse|place):[a-z0-9-]{1,40}$/;
+
+/** Build the full progress view from the per-activity stars. */
+export function progressFromEarned(input: unknown): BibleProgress {
+  const earned: BibleEarned = {};
+  if (input && typeof input === 'object') {
+    for (const [k, v] of Object.entries(input as Record<string, unknown>)) {
+      const n = Math.round(Number(v));
+      if (EARNED_KEY.test(k) && Number.isFinite(n) && n >= 0 && n <= 20) earned[k] = n;
+    }
+  }
+  const ids = (kind: BibleKind) =>
+    Object.keys(earned)
+      .filter((k) => k.startsWith(`${kind}:`))
+      .map((k) => k.slice(kind.length + 1));
+  return {
+    earned,
+    storiesCompleted: ids('story'),
+    quizzesCompleted: ids('quiz'),
+    versesMemorized: ids('verse'),
+    placesVisited: ids('place'),
+    stars: Object.values(earned).reduce((a, b) => a + b, 0),
+  };
+}
+
+/** Keep the best result for each activity from both copies. */
+export function mergeEarned(a: BibleEarned, b: BibleEarned): BibleEarned {
+  const out: BibleEarned = { ...a };
+  for (const [k, v] of Object.entries(b)) out[k] = Math.max(out[k] ?? 0, v);
+  return out;
+}
+
+export function withEarned(p: BibleProgress, kind: BibleKind, id: string, stars: number): BibleProgress {
+  return progressFromEarned(mergeEarned(p.earned, { [`${kind}:${id}`]: stars }));
+}
+
 const key = (childId: string) => `plcc:kids-bible:${childId}`;
 
-/** Progress is kept on this device, separately for each child. */
+/** This device's copy (works offline; synced to the PLCC account by the page). */
 export function loadBibleProgress(childId: string): BibleProgress {
   try {
     const raw = localStorage.getItem(key(childId));
-    if (!raw) return { ...EMPTY };
+    if (!raw) return progressFromEarned({});
     const p = JSON.parse(raw);
-    return {
-      storiesCompleted: Array.isArray(p.storiesCompleted) ? p.storiesCompleted : [],
-      quizzesCompleted: Array.isArray(p.quizzesCompleted) ? p.quizzesCompleted : [],
-      versesMemorized: Array.isArray(p.versesMemorized) ? p.versesMemorized : [],
-      placesVisited: Array.isArray(p.placesVisited) ? p.placesVisited : [],
-      stars: Number(p.stars) || 0,
-    };
+    if (p && typeof p.earned === 'object') return progressFromEarned(p.earned);
+    // First version kept lists and a star total; turn it into per-activity stars.
+    const earned: BibleEarned = {};
+    const list = (v: unknown) => (Array.isArray(v) ? v.filter((x) => typeof x === 'string') : []);
+    for (const id of list(p?.storiesCompleted)) earned[`story:${id}`] = 3;
+    for (const id of list(p?.quizzesCompleted)) earned[`quiz:${id}`] = 5;
+    for (const id of list(p?.versesMemorized)) earned[`verse:${id}`] = 5;
+    for (const id of list(p?.placesVisited)) earned[`place:${id}`] = 1;
+    return progressFromEarned(earned);
   } catch {
-    return { ...EMPTY };
+    return progressFromEarned({});
   }
 }
 
 export function saveBibleProgress(childId: string, p: BibleProgress) {
   try {
-    localStorage.setItem(key(childId), JSON.stringify(p));
+    localStorage.setItem(key(childId), JSON.stringify({ earned: p.earned }));
   } catch {
     /* storage is optional */
   }
 }
 
 export function resetBibleProgress(childId: string): BibleProgress {
-  saveBibleProgress(childId, EMPTY);
-  return { ...EMPTY };
+  const empty = progressFromEarned({});
+  saveBibleProgress(childId, empty);
+  return empty;
 }

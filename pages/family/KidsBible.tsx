@@ -1,13 +1,16 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { ChevronLeft, ChevronRight, Loader2, RotateCcw, Volume2, VolumeX } from 'lucide-react';
-import { fetchKidsView, ParentDependentError, type KidsTheme } from '../../lib/parentDependentsClient';
+import { ChevronLeft, ChevronRight, Cloud, CloudOff, Loader2, RotateCcw, Volume2, VolumeX } from 'lucide-react';
+import { fetchBibleProgress, fetchKidsView, ParentDependentError, pushBibleProgress, type KidsTheme } from '../../lib/parentDependentsClient';
 import { BTN, CLAY, FONT, useKidsFont, verseOfTheWeek } from '../../lib/kidsLook';
 import PromisedLandMap, { PL_COLORS, PromisedLandMiniMap } from '../../components/kids/PromisedLandMap';
 import {
   BIBLE_BADGES,
   loadBibleProgress,
   MAP_PLACES,
+  mergeEarned,
+  progressFromEarned,
+  withEarned,
   MEMORY_VERSES,
   SECTION_LABEL,
   QUIZZES,
@@ -15,6 +18,8 @@ import {
   saveBibleProgress,
   STORIES,
   TOTAL_ACTIVITIES,
+  type BibleEarned,
+  type BibleKind,
   type BibleProgress,
   type BibleSection,
   type BibleQuiz,
@@ -100,6 +105,17 @@ type Screen =
   | { name: 'progress' };
 
 const SECTIONS: BibleSection[] = ['promised', 'favorites'];
+
+function SyncNote({ look, sync, name }: { look: Look; sync: 'checking' | 'account' | 'device'; name: string }) {
+  if (sync === 'checking') return null;
+  const color = look.dark ? 'rgba(255,255,255,.8)' : look.muted;
+  return (
+    <p role="status" className="flex items-center justify-center gap-1.5 text-sm font-medium text-center" style={{ color }}>
+      {sync === 'account' ? <Cloud size={16} aria-hidden /> : <CloudOff size={16} aria-hidden />}
+      {sync === 'account' ? `Saved to ${name}’s PLCC account` : 'Saved on this device for now. It will save to the PLCC account when you’re back online.'}
+    </p>
+  );
+}
 const JOURNEY = ['spies', 'jordan', 'jericho', 'caleb'];
 
 function SectionHeading({ look, section }: { look: Look; section: BibleSection }) {
@@ -370,6 +386,8 @@ export default function KidsBiblePage() {
   const [picked, setPicked] = useState<number | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [place, setPlace] = useState<string | null>(null);
+  // 'account' = saved to the child's PLCC account; 'device' = only on this device for now
+  const [sync, setSync] = useState<'checking' | 'account' | 'device'>('checking');
   const [audioOn, setAudioOn] = useState(() => {
     try {
       return localStorage.getItem(AUDIO_KEY) !== 'off';
@@ -392,11 +410,51 @@ export default function KidsBiblePage() {
       })
       .catch((err) => live && setError(err instanceof ParentDependentError ? err.message : 'Could not open My Bible.'))
       .finally(() => live && setLoading(false));
-    setProgress(loadBibleProgress(childId));
+
+    // Start from this device's copy, then bring in the PLCC account copy.
+    const local = loadBibleProgress(childId);
+    setProgress(local);
+    setSync('checking');
+    fetchBibleProgress(childId)
+      .then(async (remote) => {
+        if (!live) return;
+        const merged = mergeEarned(local.earned, remote);
+        const p = progressFromEarned(merged);
+        setProgress((cur) => progressFromEarned(mergeEarned(cur.earned, p.earned)));
+        saveBibleProgress(childId, p);
+        // This device had stars the account didn't (earned offline) — send them up.
+        if (Object.keys(merged).some((k) => (remote[k] ?? -1) < merged[k])) await pushBibleProgress(childId, merged);
+        if (live) setSync('account');
+      })
+      .catch(() => live && setSync('device'));
     return () => {
       live = false;
     };
   }, [childId]);
+
+  /** Save to the PLCC account; if that fails the stars stay on this device and go up later. */
+  const syncUp = useCallback(
+    (earned: BibleEarned) => {
+      pushBibleProgress(childId, earned)
+        .then((server) => {
+          setProgress((cur) => {
+            const p = progressFromEarned(mergeEarned(cur.earned, server));
+            saveBibleProgress(childId, p);
+            return p;
+          });
+          setSync('account');
+        })
+        .catch(() => setSync('device'));
+    },
+    [childId]
+  );
+
+  // Back online after a dead battery or lost signal: send anything earned meanwhile.
+  useEffect(() => {
+    const onOnline = () => syncUp(loadBibleProgress(childId).earned);
+    window.addEventListener('online', onOnline);
+    return () => window.removeEventListener('online', onOnline);
+  }, [childId, syncUp]);
 
   useEffect(() => () => window.speechSynthesis?.cancel(), []);
   useEffect(() => {
@@ -434,15 +492,19 @@ export default function KidsBiblePage() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const award = (kind: 'storiesCompleted' | 'quizzesCompleted' | 'versesMemorized', id: string, stars: number, msg: string) => {
-    if (progress[kind].includes(id)) {
+  /** Record stars for an activity. Redoing it only counts if the new result is better. */
+  const award = (kind: BibleKind, id: string, stars: number, msg: string) => {
+    const before = progress.earned[`${kind}:${id}`] ?? -1;
+    if (stars <= before) {
       setToast(msg);
       return;
     }
-    const next = { ...progress, [kind]: [...progress[kind], id], stars: progress.stars + stars };
+    const next = withEarned(progress, kind, id, stars);
     saveBibleProgress(childId, next);
     setProgress(next);
-    setToast(`${msg}  +${stars} ⭐`);
+    syncUp(next.earned);
+    setToast(`${msg}  +${stars - Math.max(before, 0)} ⭐`);
+    return next;
   };
 
   const visitPlace = (id: string) => {
@@ -451,10 +513,8 @@ export default function KidsBiblePage() {
       window.setTimeout(() => document.getElementById('place-info')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }), 60);
     }
     if (progress.placesVisited.includes(id)) return;
-    const next = { ...progress, placesVisited: [...progress.placesVisited, id], stars: progress.stars + 1 };
-    saveBibleProgress(childId, next);
-    setProgress(next);
-    setToast(next.placesVisited.length === MAP_PLACES.length ? 'You explored the whole land! 🗺️  +1 ⭐' : 'New place explored!  +1 ⭐');
+    const all = progress.placesVisited.length + 1 === MAP_PLACES.length;
+    award('place', id, 1, all ? 'You explored the whole land! 🗺️' : 'New place explored!');
   };
 
   const openStory = (story: BibleStory, from?: 'journey') => {
@@ -633,6 +693,7 @@ export default function KidsBiblePage() {
                 </Btn>
               ) : null}
             </Card>
+            <SyncNote look={look} sync={sync} name={name} />
           </>
         ) : null}
 
@@ -695,7 +756,7 @@ export default function KidsBiblePage() {
                   look={look}
                   kind="go"
                   onClick={() => {
-                    award('storiesCompleted', screen.story.id, 3, 'Great job reading the story! 🌟');
+                    award('story', screen.story.id, 3, 'Great job reading the story! 🌟');
                     go(screen.from === 'journey' ? { name: 'journey' } : { name: 'stories' });
                   }}
                 >
@@ -789,7 +850,7 @@ export default function KidsBiblePage() {
                           setPicked(null);
                           return;
                         }
-                        award('quizzesCompleted', screen.quiz.id, qScore + 2, `Quiz done! You got ${qScore}/${screen.quiz.questions.length} 🌟`);
+                        award('quiz', screen.quiz.id, qScore + 2, `Quiz done! You got ${qScore}/${screen.quiz.questions.length} 🌟`);
                         go(screen.from === 'journey' ? { name: 'journey' } : { name: 'quizzes' });
                       }}
                     >
@@ -822,7 +883,7 @@ export default function KidsBiblePage() {
         {screen.name === 'verse' ? (
           <>
             <ScreenTitle look={look}>💖 {screen.verse.ref}</ScreenTitle>
-            <MemoryGame key={screen.verse.id} look={look} verse={screen.verse} speak={speak} onPerfect={() => award('versesMemorized', screen.verse.id, 5, 'You memorized it! 💖')} />
+            <MemoryGame key={screen.verse.id} look={look} verse={screen.verse} speak={speak} onPerfect={() => award('verse', screen.verse.id, 5, 'You memorized it! 💖')} />
           </>
         ) : null}
 
@@ -1040,12 +1101,16 @@ export default function KidsBiblePage() {
                 })}
               </ul>
             </Card>
+            <SyncNote look={look} sync={sync} name={name} />
             <div className="text-center">
               <button
                 type="button"
                 onClick={() => {
-                  if (window.confirm(`Reset ${name}’s Bible progress on this device? Stars and badges here will start over.`)) {
+                  if (window.confirm(`Reset ${name}’s My Bible progress? Their stars and badges here will start over on every device.`)) {
                     setProgress(resetBibleProgress(childId));
+                    pushBibleProgress(childId, {}, true)
+                      .then(() => setSync('account'))
+                      .catch(() => setSync('device'));
                     setToast('Progress reset');
                   }
                 }}

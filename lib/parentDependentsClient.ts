@@ -232,3 +232,28 @@ export async function fetchKidsView(childId: string): Promise<KidsViewData> {
   }
   return body as KidsViewData;
 }
+
+/* ---------------------------- My Bible progress ---------------------------- */
+
+/** Stars per My Bible activity for this child, from their PLCC account. */
+export async function fetchBibleProgress(childId: string): Promise<Record<string, number>> {
+  const headers = await authHeaders();
+  const res = await fetch(`${DEPENDENTS_API}&action=bible-progress&childId=${encodeURIComponent(childId)}`, { headers });
+  const body = await parseJson(res);
+  if (!res.ok) throw new ParentDependentError(body?.error || 'Could not load My Bible progress.', res.status, body?.code);
+  return (body?.earned || {}) as Record<string, number>;
+}
+
+/** Saves to the child's PLCC account. The server keeps the best result per activity
+    and returns the merged copy. reset: true clears it (grown-ups' reset button). */
+export async function pushBibleProgress(childId: string, earned: Record<string, number>, reset = false): Promise<Record<string, number>> {
+  const headers = await authHeaders();
+  const res = await fetch(`${DEPENDENTS_API}&action=bible-progress`, {
+    method: 'POST',
+    headers: { ...headers, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ childId, earned, reset }),
+  });
+  const body = await parseJson(res);
+  if (!res.ok) throw new ParentDependentError(body?.error || 'Could not save My Bible progress.', res.status, body?.code);
+  return (body?.earned || {}) as Record<string, number>;
+}

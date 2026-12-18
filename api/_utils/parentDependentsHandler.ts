@@ -814,6 +814,77 @@ async function cardRefAccess(
   return { ok: false };
 }
 
+/* ---------------------------- My Bible progress ---------------------------- */
+
+const BIBLE_KEY_RE = /^(story|quiz|verse|place):[a-z0-9-]{1,40}$/;
+
+/** Only well-formed activity keys with 0–20 stars; at most 300 entries. */
+function cleanBibleEarned(input: unknown): Record<string, number> | null {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) return null;
+  const out: Record<string, number> = {};
+  const entries = Object.entries(input as Record<string, unknown>);
+  if (entries.length > 300) return null;
+  for (const [k, v] of entries) {
+    const n = Number(v);
+    if (!BIBLE_KEY_RE.test(k) || !Number.isInteger(n) || n < 0 || n > 20) return null;
+    out[k] = n;
+  }
+  return out;
+}
+
+function bibleUnavailable(res: any) {
+  return res.status(503).json({
+    ok: false,
+    code: 'bible_unavailable',
+    error: 'My Bible saving is not set up yet. Ask an admin to run the kids_bible_progress migration.',
+  });
+}
+
+/**
+ * GET: this child's My Bible stars per activity.
+ * POST { childId, earned, reset? }: merge (best result per activity wins) or clear.
+ * Household parents only, same rule as Kids View.
+ */
+async function bibleProgress(req: any, res: any, supabase: any, ctx: ParentCtx) {
+  const body = req.body || {};
+  const childId = first(req.method === 'GET' ? req.query?.childId : body.childId);
+  if (!childId || !UUID_RE.test(childId)) return res.status(400).json({ ok: false, error: 'Valid childId required.' });
+  if (!(await isHouseholdChild(supabase, ctx.householdId, childId))) {
+    return res.status(403).json({ ok: false, code: 'forbidden', error: 'That child is not in your household.' });
+  }
+
+  if (req.method === 'GET') {
+    const { data, error } = await supabase.from('kids_bible_progress').select('earned').eq('child_member_id', childId).maybeSingle();
+    if (error) {
+      if (/does not exist|schema cache/i.test(String(error.message || ''))) return bibleUnavailable(res);
+      return res.status(500).json({ ok: false, error: 'Could not load My Bible progress.' });
+    }
+    return res.status(200).json({ ok: true, earned: data?.earned || {} });
+  }
+
+  if (req.method !== 'POST') return res.status(405).json({ ok: false, error: 'Method not allowed.' });
+
+  if (body.reset === true) {
+    const { error } = await supabase
+      .from('kids_bible_progress')
+      .upsert({ child_member_id: childId, earned: {}, updated_at: new Date().toISOString(), updated_by: ctx.userId });
+    if (error) {
+      if (/does not exist|schema cache/i.test(String(error.message || ''))) return bibleUnavailable(res);
+      return res.status(500).json({ ok: false, error: 'Could not reset My Bible progress.' });
+    }
+    return res.status(200).json({ ok: true, earned: {} });
+  }
+
+  const earned = cleanBibleEarned(body.earned);
+  if (!earned) return res.status(400).json({ ok: false, error: 'That progress could not be saved.' });
+  const { data, error } = await supabase.rpc('kids_bible_progress_merge', { p_child: childId, p_earned: earned, p_by: ctx.userId });
+  if (error) {
+    if (/does not exist|Could not find the function|schema cache/i.test(String(error.message || ''))) return bibleUnavailable(res);
+    return res.status(500).json({ ok: false, error: 'Could not save My Bible progress.' });
+  }
+  return res.status(200).json({ ok: true, earned: data || {} });
+}
+
 /** Kids View by childId (Vault, household parents). */
 async function kidsView(res: any, supabase: any, ctx: ParentCtx, childId: string) {
   if (!childId || !UUID_RE.test(childId)) {
@@ -906,6 +977,10 @@ export async function handleParentDependents(req: any, res: any) {
   try {
     if (req.method === 'GET' && action === 'kids-view') {
       return await kidsView(res, supabase, parent.ctx, first(req.query?.childId));
+    }
+
+    if (action === 'bible-progress') {
+      return await bibleProgress(req, res, supabase, parent.ctx);
     }
 
     if (req.method === 'GET' && action === 'bucks-prizes') {
