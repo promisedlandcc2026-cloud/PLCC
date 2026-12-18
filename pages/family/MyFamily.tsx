@@ -2,11 +2,18 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   Baby,
+  BarChart3,
   BookOpen,
   CalendarCheck,
   Award,
+  Check,
   Flame,
+  Home,
+  Link2,
   Loader2,
+  Play,
+  Sprout,
+  Video,
   MoreHorizontal,
   Pencil,
   Plus,
@@ -59,6 +66,21 @@ const PRIMARY_BTN =
   'h-12 px-5 rounded-xl bg-burgundy text-white font-semibold text-[15px] inline-flex items-center justify-center gap-2 disabled:opacity-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-burgundy';
 const GHOST_BTN =
   'h-12 px-5 rounded-xl border border-gray-200 bg-white text-[#16251f] font-semibold text-[15px] inline-flex items-center justify-center gap-2 hover:bg-gray-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-burgundy/30';
+
+/* My Family palette (PLCC Canaan, Dec 2026 mockup): warm cream cards, deep green, gold. */
+const FAM = {
+  page: '#FBF5EA',
+  card: '#FFFBF3',
+  line: '#F0E4CC',
+  ink: '#12301E',
+  muted: '#5F6B62',
+  green: 'linear-gradient(180deg,#2E7D3C 0%,#1C5E2B 100%)',
+  greenSolid: '#1F6230',
+  gold: '#E8B53A',
+  shadow: '0 10px 24px rgba(92,70,30,.08), 0 1px 2px rgba(92,70,30,.06)',
+};
+const CARD_CLS = 'rounded-[24px] border';
+const cardStyle: React.CSSProperties = { background: FAM.card, borderColor: FAM.line, boxShadow: FAM.shadow };
 
 const THEME_ART: Record<KidsTheme, { hero: string; avatar: string; focus: string; ring: string }> = {
   soft_garden: { hero: '/kids-view/g-scenery.webp', avatar: '/kids-view/g-avatar.webp', focus: '60% 50%', ring: '#F3E4F7' },
@@ -201,7 +223,7 @@ function Dialog({ title, onClose, children }: { title: string; onClose: () => vo
 
 function ThemePicker({ value, onChange, name, disabled }: { value: KidsTheme; onChange: (t: KidsTheme) => void; name: string; disabled?: boolean }) {
   return (
-    <div role="radiogroup" aria-label={name} className="grid grid-cols-2 gap-2">
+    <div role="radiogroup" aria-label={name} className="grid grid-cols-2 gap-2.5">
       {KIDS_THEME_OPTIONS.map((opt) => {
         const on = value === opt.value;
         return (
@@ -212,12 +234,16 @@ function ThemePicker({ value, onChange, name, disabled }: { value: KidsTheme; on
             aria-checked={on}
             disabled={disabled}
             onClick={() => onChange(opt.value)}
-            className={`min-h-[52px] px-2 py-2 rounded-2xl border-2 inline-flex items-center gap-2 text-[14px] font-semibold whitespace-nowrap transition-colors disabled:opacity-60 focus:outline-none focus-visible:ring-2 focus-visible:ring-burgundy/30 ${
-              on ? 'border-[#C9A35A] bg-white text-[#0d1a14] shadow-sm' : 'border-transparent bg-black/[.04] text-gray-600 hover:bg-black/[.07]'
-            }`}
+            className="relative min-h-[54px] px-2 py-2 rounded-2xl border-2 inline-flex items-center gap-2 text-[14px] sm:text-[15px] font-semibold whitespace-nowrap transition-colors disabled:opacity-60 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
+            style={on ? { borderColor: '#C9A35A', background: '#FFFFFF', color: FAM.ink } : { borderColor: 'transparent', background: '#F2EEE6', color: '#3D4A41' }}
           >
-            <img src={THEME_ART[opt.value].avatar} alt="" className="w-8 h-8 rounded-full object-cover shrink-0" />
+            <img src={THEME_ART[opt.value].avatar} alt="" className="w-8 h-8 sm:w-9 sm:h-9 rounded-full object-cover shrink-0" />
             {opt.label}
+            {on ? (
+              <span className="absolute -top-1.5 -right-1.5 w-6 h-6 rounded-full bg-emerald-600 text-white inline-flex items-center justify-center ring-2 ring-white" aria-hidden>
+                <Check size={14} strokeWidth={3.5} />
+              </span>
+            ) : null}
           </button>
         );
       })}
@@ -249,26 +275,28 @@ function KidCard({
   const theme: KidsTheme = kid?.kidsTheme || 'soft_garden';
   const art = THEME_ART[theme];
   const name = cleanName(dep.displayName) || 'Child';
-  const ageText = kid?.age ? `Age ${kid.age}` : relationshipLabel(dep.relationship) || 'Child';
+  const first = name.split(' ')[0];
   const office = Boolean(kid?.guardianOnly);
+  const sub = [kid?.age ? `Age ${kid.age}` : relationshipLabel(dep.relationship) || 'Child', stats ? `${stats.level.title} (Level ${stats.level.level})` : null]
+    .filter(Boolean)
+    .join(' • ');
   const tiles = [
-    { label: 'Streak', value: stats ? stats.stats.weekStreak : '–', icon: <Flame size={15} className="text-orange-500" aria-hidden /> },
-    { label: 'Points', value: stats ? stats.stats.lifetimePoints : '–', icon: <Star size={15} className="text-amber-500" aria-hidden /> },
+    { label: 'Streak', value: stats ? stats.stats.weekStreak : '–', icon: <Flame size={18} className="text-orange-500" aria-hidden /> },
+    { label: 'Points', value: stats ? stats.stats.lifetimePoints : '–', icon: <Star size={18} className="text-amber-500" aria-hidden /> },
     {
       label: 'Bucks',
       value: stats?.bucks ? stats.bucks.balance : typeof kid?.bucksBalance === 'number' ? kid.bucksBalance : '–',
-      icon: <img src="/images/awc-bucks/coin-64.png" width={15} height={15} alt="" />,
+      icon: <img src="/images/awc-bucks/coin-64.png" width={18} height={18} alt="" />,
     },
-    { label: 'Level', value: stats ? stats.level.level : '–', icon: <Sparkles size={15} className="text-violet-500" aria-hidden /> },
+    { label: 'Level', value: stats ? stats.level.level : '–', icon: <BarChart3 size={18} className="text-violet-500" aria-hidden /> },
   ];
 
   return (
-    <li className="rounded-3xl bg-white shadow-sm ring-1 ring-black/5 overflow-hidden flex flex-col">
-      <div className="relative h-24 sm:h-28">
+    <li className="rounded-[20px] overflow-hidden bg-white border" style={{ borderColor: FAM.line }}>
+      <div className="relative h-28 sm:h-32">
         <img src={art.hero} alt="" className="absolute inset-0 w-full h-full object-cover" style={{ objectPosition: art.focus }} />
-        <span className="absolute inset-0 bg-gradient-to-t from-black/25 to-transparent" aria-hidden />
         {!office ? (
-          <div className="absolute top-1.5 right-1.5 rounded-full bg-white/90">
+          <div className="absolute top-2 right-2 rounded-full bg-white/95 shadow-sm">
             <RowMenu
               label={`Options for ${name}`}
               items={[
@@ -279,34 +307,36 @@ function KidCard({
           </div>
         ) : null}
       </div>
-      <div className="px-5 pb-5 relative flex-1 flex flex-col">
-        <div className="flex items-start gap-3">
+      <div className="px-4 sm:px-5 pb-5">
+        <div className="flex items-start gap-3 sm:gap-4">
           <img
             src={art.avatar}
             alt=""
-            className="w-20 h-20 -mt-10 rounded-full object-cover shrink-0"
-            style={{ border: `4px solid ${art.ring}`, boxShadow: '0 6px 16px rgba(0,0,0,.15)' }}
+            className="w-24 h-24 sm:w-28 sm:h-28 -mt-12 sm:-mt-14 rounded-full object-cover shrink-0 relative"
+            style={{ border: `5px solid ${theme === 'adventure' ? art.ring : '#FCE7C8'}`, boxShadow: '0 8px 18px rgba(0,0,0,.16)' }}
           />
-          <div className="min-w-0 pt-2.5">
-            <h3 className="text-[1.35rem] leading-tight font-semibold text-[#0d1a14] break-words" style={SERIF}>
+          <div className="min-w-0 pt-2">
+            <h3 className="text-[1.45rem] leading-tight font-semibold break-words" style={{ ...SERIF, color: FAM.ink }}>
               {name}
             </h3>
-            <p className="text-[14px] text-gray-500">
-              {ageText}
-              {stats ? ` · ${stats.level.title}` : ''}
-              {busy ? <Loader2 size={14} className="inline ml-2 animate-spin" aria-label="Working" /> : null}
+            <p className="mt-0.5 flex items-center gap-1.5 text-[15px]" style={{ color: FAM.muted }}>
+              <Sprout size={17} className="text-emerald-600 shrink-0" aria-hidden />
+              {sub}
+              {busy ? <Loader2 size={14} className="animate-spin" aria-label="Working" /> : null}
             </p>
           </div>
         </div>
 
-        <dl className="mt-4 grid grid-cols-4 gap-1.5">
+        <dl className="mt-4 grid grid-cols-4 gap-2">
           {tiles.map((t) => (
-            <div key={t.label} className="rounded-2xl bg-[#f8f4eb] px-1 py-2 text-center">
-              <dt className="flex items-center justify-center gap-1 text-[12px] font-medium text-gray-500">
+            <div key={t.label} className="rounded-2xl px-1.5 py-2.5 text-center" style={{ background: FAM.page }}>
+              <dt className="flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-1 text-[12px] sm:text-[13px] font-medium" style={{ color: FAM.ink }}>
                 {t.icon}
-                {t.label}
+                <span>{t.label}</span>
               </dt>
-              <dd className="text-lg font-semibold text-[#0d1a14] tabular-nums">{t.value}</dd>
+              <dd className="mt-0.5 text-xl font-semibold tabular-nums" style={{ color: FAM.ink }}>
+                {t.value}
+              </dd>
             </div>
           ))}
         </dl>
@@ -315,13 +345,16 @@ function KidCard({
           <>
             <Link
               to={`/family/kids/${kid.id}`}
-              className="mt-4 h-12 rounded-xl bg-[#0d1a14] text-[#f3dc95] inline-flex items-center justify-center gap-2 text-[15px] font-semibold hover:bg-[#16251f] focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-burgundy"
+              className="mt-4 h-12 rounded-full text-white inline-flex w-full items-center justify-center gap-2 text-[16px] font-semibold transition-transform hover:-translate-y-0.5 focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-emerald-700"
+              style={{ background: FAM.green, boxShadow: '0 6px 14px rgba(31,98,48,.28)' }}
             >
-              <Sparkles size={17} aria-hidden />
-              Open {name.split(' ')[0]}'s Kids View
+              <Play size={18} fill="#F4C84A" stroke="#F4C84A" aria-hidden />
+              Open {first}'s Kids View
             </Link>
-            <div className="mt-3">
-              <p className="text-[13px] font-medium text-gray-500 mb-1.5">Kids View look</p>
+            <div className="mt-4 pt-3 border-t" style={{ borderColor: FAM.line }}>
+              <p className="text-[14px] font-medium mb-2" style={{ color: FAM.ink }}>
+                Kids View Look
+              </p>
               <ThemePicker value={theme} onChange={onTheme} name={`Kids View look for ${name}`} disabled={themeSaving} />
             </div>
             {office ? <p className="mt-3 text-[13px] text-gray-500">Linked by the church office. Ask the office to change or remove.</p> : null}
@@ -334,62 +367,96 @@ function KidCard({
   );
 }
 
-function AddChildTile({ onAdd }: { onAdd: () => void }) {
+function AddChildCard({ onAdd }: { onAdd: () => void }) {
   const steps = [
-    { icon: <CalendarCheck size={18} className="text-emerald-700" aria-hidden />, title: 'Check in on Sunday', text: 'Their QR at the Kids desk earns points.' },
-    { icon: <BookOpen size={18} className="text-violet-700" aria-hidden />, title: 'Reveal the Word', text: `The daily Bible word game earns ${REVEAL_REWARD} Bucks.` },
-    { icon: <Award size={18} className="text-amber-600" aria-hidden />, title: 'Badges and levels', text: '13 badges to unlock, Seedling to Legend.' },
+    { icon: <CalendarCheck size={22} className="text-emerald-700" aria-hidden />, title: 'Check in on Sunday', text: 'Their QR at the Kids Desk earns points.' },
+    { icon: <BookOpen size={22} className="text-violet-600" aria-hidden />, title: 'Reveal the Word', text: `The daily Bible challenge earns ${REVEAL_REWARD} Bucks.` },
+    { icon: <Award size={22} className="text-orange-500" aria-hidden />, title: 'Badges and Levels', text: '13 badges to unlock, from Seedling to Legend.' },
   ];
   return (
-    <li className="rounded-3xl bg-white/60 ring-1 ring-black/5 border-2 border-dashed border-[#d9cba6] overflow-hidden flex flex-col">
+    <section
+      aria-labelledby="add-child-heading"
+      className="rounded-[24px] border-2 border-dashed p-3 sm:p-4 flex flex-col"
+      style={{ background: FAM.card, borderColor: '#E9CF95' }}
+    >
       <button
         type="button"
         onClick={onAdd}
-        className="group relative h-24 sm:h-28 w-full overflow-hidden focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-burgundy"
         aria-label="Add another child"
+        className="group relative h-36 sm:h-40 w-full overflow-hidden rounded-[18px] focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
       >
-        <img src={THEME_ART.adventure.hero} alt="" className="absolute inset-0 w-full h-full object-cover opacity-80 transition-transform duration-300 group-hover:scale-105" style={{ objectPosition: THEME_ART.adventure.focus }} />
-        <span className="absolute inset-0 bg-[#0d1a14]/35" aria-hidden />
-        <span className="absolute inset-0 flex items-center justify-center">
-          <span className="w-14 h-14 rounded-full bg-white/95 text-burgundy inline-flex items-center justify-center shadow-lg">
-            <Plus size={28} aria-hidden />
-          </span>
+        <img src={THEME_ART.adventure.hero} alt="" className="absolute inset-0 w-full h-full object-cover transition-transform duration-300 group-hover:scale-105" style={{ objectPosition: '55% 45%' }} />
+        <span className="absolute left-1/2 -translate-x-1/2 bottom-[-6px] sm:bottom-[-4px] w-[72px] h-[72px] rounded-full bg-white/95 inline-flex items-center justify-center shadow-lg" style={{ color: '#5E8F2E' }}>
+          <Plus size={34} strokeWidth={2.5} aria-hidden />
         </span>
       </button>
-      <div className="p-5 flex-1 flex flex-col">
-        <h3 className="text-[1.35rem] leading-tight font-semibold text-[#0d1a14]" style={SERIF}>
-          Add another child
-        </h3>
-        <p className="mt-1 text-[14px] text-gray-600">Their own Kids View, no sign-up needed.</p>
-        <p className="mt-4 text-[13px] font-medium text-gray-500">How kids grow in Kids View</p>
-        <ul className="mt-2 space-y-2">
+      <div className="px-2 pt-5 flex-1 flex flex-col">
+        <h2 id="add-child-heading" className="text-[1.6rem] leading-tight font-semibold" style={{ ...SERIF, color: FAM.ink }}>
+          Add Another Child
+        </h2>
+        <p className="mt-1 text-[16px]" style={{ color: FAM.muted }}>
+          Set up a Kids View for another child in your family.
+        </p>
+        <ul className="mt-5 space-y-4">
           {steps.map((st) => (
             <li key={st.title} className="flex gap-3">
-              <span className="w-8 h-8 rounded-xl bg-[#f8f4eb] inline-flex items-center justify-center shrink-0">{st.icon}</span>
+              <span className="mt-0.5 shrink-0">{st.icon}</span>
               <span className="min-w-0">
-                <span className="block text-[14px] font-semibold text-[#16251f]">{st.title}</span>
-                <span className="block text-[13px] text-gray-500 leading-snug truncate">{st.text}</span>
+                <span className="block text-[15px] font-semibold" style={{ color: FAM.ink }}>
+                  {st.title}
+                </span>
+                <span className="block text-[14px] leading-snug" style={{ color: FAM.muted }}>
+                  {st.text}
+                </span>
               </span>
             </li>
           ))}
         </ul>
-        <div className="mt-auto pt-4">
-          <button type="button" onClick={onAdd} className={`${GHOST_BTN} w-full`}>
-            <Baby size={18} aria-hidden />
-            Add a child
+        <div className="mt-auto pt-6">
+          <button
+            type="button"
+            onClick={onAdd}
+            className="h-12 w-full rounded-2xl bg-white border text-[16px] font-semibold inline-flex items-center justify-center gap-2 hover:bg-[#FFF8EA] focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
+            style={{ borderColor: FAM.line, color: FAM.ink, boxShadow: FAM.shadow }}
+          >
+            <UserPlus size={20} aria-hidden />
+            Add a Child
           </button>
         </div>
       </div>
-    </li>
+    </section>
+  );
+}
+
+function StatTile({ icon, label, value }: { icon: string; label: string; value: React.ReactNode }) {
+  return (
+    <div className={`${CARD_CLS} flex items-center gap-2.5 px-3 py-3`} style={cardStyle}>
+      <img src={icon} alt="" className="w-11 h-11 sm:w-12 sm:h-12 shrink-0" />
+      <div className="min-w-0">
+        <p className="text-[14px] font-medium leading-tight whitespace-nowrap" style={{ color: FAM.ink }}>
+          {label}
+        </p>
+        <p className="text-[1.35rem] sm:text-[1.5rem] leading-tight font-semibold tabular-nums whitespace-nowrap" style={{ color: FAM.ink }}>
+          {value}
+        </p>
+      </div>
+    </div>
   );
 }
 
 function RosterSkeleton() {
   return (
-    <div className="grid gap-5 sm:grid-cols-2 animate-pulse" aria-hidden>
-      {[0, 1].map((n) => (
-        <div key={n} className="rounded-3xl bg-white h-80 ring-1 ring-black/5" />
-      ))}
+    <div className="space-y-5 animate-pulse" aria-hidden>
+      <div className="grid gap-3 grid-cols-2 md:grid-cols-5">
+        {[0, 1, 2, 3, 4].map((n) => (
+          <div key={n} className="rounded-[24px] bg-white/80 h-20" />
+        ))}
+      </div>
+      <div className="grid gap-5 lg:grid-cols-3">
+        {[0, 1, 2].map((n) => (
+          <div key={n} className="rounded-[24px] bg-white/80 h-96" />
+        ))}
+      </div>
     </div>
   );
 }
@@ -686,26 +753,50 @@ export default function MyFamilyPage() {
   const householdTitle = summary?.householdName || 'Your household';
   const memberCount = summary ? 1 + summary.adults.length + summary.dependents.length : 0;
 
+  const kidList = kids.filter((k) => summary?.dependents.some((d) => kidByName.get(nameKey(d.displayName))?.id === k.id));
+  const statsList = kidList.map((k) => kidStats[k.id]).filter((v): v is KidsViewData => Boolean(v));
+  const totalPoints = statsList.reduce((a, v) => a + (v.stats.lifetimePoints || 0), 0);
+  const totalBucks = kidList.reduce((a, k) => a + (kidStats[k.id]?.bucks?.balance ?? (typeof k.bucksBalance === 'number' ? k.bucksBalance : 0)), 0);
+  const badgesEarned = statsList.reduce((a, v) => a + (v.badges?.filter((b) => b.earned).length ?? 0), 0);
+  const badgesTotal = statsList.reduce((a, v) => a + (v.badges?.length ?? 0), 0) || 13 * Math.max(1, kidList.length);
+  const childCount = summary?.dependents.length ?? 0;
+
   return (
-    <div className="px-4 pt-6 pb-24 sm:px-6 max-w-6xl mx-auto space-y-6 bg-[#f8f4eb]">
-      <header className="flex flex-wrap items-end justify-between gap-4">
-        <div className="space-y-2">
-          <div className="flex flex-wrap items-center gap-2">
-            <h1 className="text-4xl sm:text-[2.75rem] leading-tight font-semibold text-[#0d1a14]" style={SERIF}>
-              My Family
-            </h1>
-            <AskAdminTitleLink />
-          </div>
-          <p className="text-base text-gray-600 leading-relaxed max-w-prose">
+    <div className="px-3 sm:px-5 pt-4 sm:pt-5 pb-24 max-w-[1320px] mx-auto space-y-5" style={{ background: FAM.page }}>
+      {/* ------------------------------- Hero ------------------------------- */}
+      <header className="relative overflow-hidden rounded-[28px] sm:min-h-[230px] lg:min-h-0 lg:aspect-[5.2/1]" style={{ boxShadow: FAM.shadow, background: '#FFF6E2' }}>
+        <div className="relative h-[170px] sm:absolute sm:inset-0 sm:h-auto">
+          <img
+            src="/family/hero.webp"
+            srcSet="/family/hero-1200.webp 1200w, /family/hero.webp 2120w"
+            sizes="(min-width: 1024px) 1100px, 100vw"
+            alt="A family reading the Bible together at sunrise"
+            className="absolute inset-0 w-full h-full object-cover"
+            style={{ objectPosition: '74% 22%' }}
+          />
+          <span
+            aria-hidden
+            className="absolute inset-0 hidden sm:block lg:hidden"
+            style={{ background: 'linear-gradient(90deg, rgba(255,248,232,.95) 0%, rgba(255,248,232,.8) 40%, rgba(255,248,232,0) 70%)' }}
+          />
+        </div>
+        <div className="relative h-full flex flex-col justify-center px-5 pt-4 pb-5 sm:pl-10 sm:pr-4 sm:py-6 lg:pl-[7%] sm:max-w-[50%] lg:max-w-[39%]">
+          <h1
+            className="text-[2.2rem] sm:text-[3.2rem] xl:text-[4rem] leading-[1] font-bold tracking-tight"
+            style={{ ...SERIF, color: '#0E2A18', textShadow: '0 1px 12px rgba(255,248,230,.7)' }}
+          >
+            My Family
+          </h1>
+          <p
+            className="mt-2.5 sm:mt-3 text-[15px] sm:text-[16px] xl:text-[17px] leading-snug"
+            style={{ color: '#1E2B22', textShadow: '0 1px 10px rgba(255,248,230,.85)' }}
+          >
             Your children's Kids View, the people in your household, and your private Family Ka Link.
           </p>
+          <div className="mt-2">
+            <AskAdminTitleLink />
+          </div>
         </div>
-        {!loading ? (
-          <button type="button" onClick={() => openAdd('child')} className={PRIMARY_BTN}>
-            <Plus size={18} aria-hidden />
-            Add to family
-          </button>
-        ) : null}
       </header>
 
       {pageOk ? <Notice tone="ok">{pageOk}</Notice> : null}
@@ -725,176 +816,254 @@ export default function MyFamilyPage() {
           <p className="text-[15px] text-rose-900/90 leading-relaxed">{error}</p>
           {errorCode === 'unlinked' || errorCode === 'empty' || errorCode === 'conflict' ? (
             <p className="text-[15px] text-rose-900/80 leading-relaxed">
-              You can still add a child with <strong>Add to family</strong> or under{' '}
+              You can still add a child with <strong>Add to Family</strong> or under{' '}
               <Link to="/settings?tab=personal" className="font-semibold underline underline-offset-2">
                 Settings → Profile
               </Link>
               . Staff can fix household links on Members → Family &amp; Access.
             </p>
           ) : null}
-          <button
-            type="button"
-            onClick={() => void load()}
-            className="h-11 px-4 rounded-xl border border-rose-300 bg-white text-rose-900 font-semibold text-[15px] inline-flex items-center gap-2"
-          >
-            <RefreshCw size={16} aria-hidden />
-            Try again
-          </button>
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={() => void load()}
+              className="h-11 px-4 rounded-xl border border-rose-300 bg-white text-rose-900 font-semibold text-[15px] inline-flex items-center gap-2"
+            >
+              <RefreshCw size={16} aria-hidden />
+              Try again
+            </button>
+            <button type="button" onClick={() => openAdd('child')} className={PRIMARY_BTN}>
+              <Plus size={18} aria-hidden />
+              Add to Family
+            </button>
+          </div>
         </section>
       ) : null}
 
       {!loading && summary ? (
-        <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_360px] items-start">
-          {/* ----------------------------- Children ----------------------------- */}
-          <section aria-labelledby="kids-heading" className="space-y-4 min-w-0">
-            <h2 id="kids-heading" className="text-[1.6rem] leading-tight font-semibold text-[#0d1a14]" style={SERIF}>
-              Your children
-            </h2>
-            {summary.dependents.length > 0 ? (
-              <ul className="grid gap-5 sm:grid-cols-2">
-                {summary.dependents.map((dep) => {
-                  const kid = kidByName.get(nameKey(dep.displayName));
-                  return (
-                    <KidCard
-                      key={dep.membershipId}
-                      dep={dep}
-                      kid={kid}
-                      stats={kid ? kidStats[kid.id] : null}
-                      busy={removingId === dep.membershipId}
-                      themeSaving={themeSavingId === kid?.id}
-                      onTheme={(t) => kid && void changeKidTheme(kid, t)}
-                      onEdit={() => kid && startEdit(kid)}
-                      onRemove={() => void removePerson(dep.membershipId, dep.displayName)}
-                    />
-                  );
-                })}
-                {summary.dependents.length % 2 === 1 ? <AddChildTile onAdd={() => openAdd('child')} /> : null}
-              </ul>
-            ) : (
-              <div className="rounded-3xl bg-white ring-1 ring-black/5 overflow-hidden">
-                <img src={THEME_ART.soft_garden.hero} alt="" className="w-full h-28 object-cover" style={{ objectPosition: '60% 50%' }} />
-                <div className="p-6 space-y-3">
-                  <p className="text-[17px] font-semibold text-[#0d1a14]">No children on your family record yet.</p>
-                  <p className="text-[15px] text-gray-600">Add one to give them their own Kids View with points, badges and PLCC Bucks. No email or sign-up needed.</p>
-                  <button type="button" onClick={() => openAdd('child')} className={PRIMARY_BTN}>
-                    <Baby size={18} aria-hidden />
-                    Add a child
-                  </button>
-                </div>
-              </div>
-            )}
-          </section>
-
-          {/* ----------------------------- Side column ----------------------------- */}
-          <div className="space-y-5">
-            <section aria-labelledby="household-heading" className="rounded-3xl bg-white ring-1 ring-black/5 shadow-sm p-5">
-              <div className="flex items-start justify-between gap-2">
-                <div className="min-w-0">
-                  <h2 id="household-heading" className="text-[1.4rem] leading-tight font-semibold text-[#0d1a14] break-words" style={SERIF}>
-                    {householdTitle}
-                  </h2>
-                  <p className="text-[14px] text-gray-500 mt-0.5">{memberCount === 1 ? 'Just you so far' : `${memberCount} people`}</p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => openAdd('adult')}
-                  aria-label="Add an adult"
-                  className="w-11 h-11 rounded-full inline-flex items-center justify-center bg-[#f8f4eb] text-burgundy hover:bg-[#efe6d2]"
-                >
-                  <UserPlus size={19} aria-hidden />
-                </button>
-              </div>
-              <ul className="mt-3 divide-y divide-gray-100">
-                <li className="flex items-center gap-3 py-2.5">
-                  <Avatar name={summary.self.displayName} tone="self" />
-                  <span className="min-w-0 flex-1">
-                    <span className="block text-[16px] font-semibold text-[#16251f] truncate">{titleCase(cleanName(summary.self.displayName))}</span>
-                    <span className="block text-[13px] text-gray-500">You</span>
-                  </span>
-                </li>
-                {summary.adults.map((adult) => (
-                  <li key={adult.membershipId} className="flex items-center gap-3 py-2.5">
-                    <Avatar name={adult.displayName} tone="adult" />
-                    <span className="min-w-0 flex-1">
-                      <span className="block text-[16px] font-semibold text-[#16251f] truncate">{cleanName(adult.displayName)}</span>
-                      <span className="block text-[13px] text-gray-500">
-                        {relationshipLabel(adult.relationship) || 'Adult'}
-                        {adult.duplicate ? <span className="text-rose-700 font-medium"> · looks like a duplicate of you</span> : null}
-                      </span>
-                    </span>
-                    {removingId === adult.membershipId ? (
-                      <Loader2 size={18} className="animate-spin text-gray-400 mx-3" aria-label="Removing" />
-                    ) : (
-                      <RowMenu
-                        label={`Options for ${cleanName(adult.displayName)}`}
-                        items={[
-                          {
-                            label: 'Remove from household',
-                            icon: <Trash2 size={17} aria-hidden />,
-                            danger: true,
-                            onSelect: () => void removePerson(adult.membershipId, adult.displayName),
-                          },
-                        ]}
-                      />
-                    )}
-                  </li>
-                ))}
-              </ul>
-            </section>
-
-            <section
-              aria-labelledby="huddle-heading"
-              className="relative overflow-hidden rounded-3xl text-white p-5 shadow-lg"
-              style={{
-                background:
-                  'radial-gradient(110% 90% at 90% 0%, rgba(201,162,39,0.22) 0%, rgba(201,162,39,0) 55%), linear-gradient(160deg, #112019 0%, #101814 100%)',
-              }}
+        <>
+          {/* ------------------------------ Stat strip ------------------------------ */}
+          <div className="grid gap-3 grid-cols-2 md:grid-cols-3 xl:grid-cols-[repeat(5,minmax(0,1fr))_auto] items-stretch">
+            <StatTile icon="/family/stat-household.webp" label="Household" value={`${memberCount} ${memberCount === 1 ? 'Person' : 'People'}`} />
+            <StatTile icon="/family/stat-children.webp" label="Children" value={childCount} />
+            <StatTile icon="/family/stat-points.webp" label="Total Points" value={totalPoints} />
+            <StatTile icon="/family/stat-bucks.webp" label="PLCC Bucks" value={totalBucks} />
+            <StatTile icon="/family/stat-badges.webp" label="Badges Earned" value={`${badgesEarned} / ${badgesTotal}`} />
+            <button
+              type="button"
+              onClick={() => openAdd('child')}
+              className="min-h-[64px] px-6 rounded-[20px] text-white text-[17px] font-semibold inline-flex items-center justify-center gap-2.5 self-center xl:h-[64px] transition-transform hover:-translate-y-0.5 focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-emerald-700 whitespace-nowrap"
+              style={{ background: FAM.green, boxShadow: '0 8px 18px rgba(31,98,48,.28)' }}
             >
-              <div className="flex items-start justify-between gap-3">
-                <h2 id="huddle-heading" className="text-[1.4rem] leading-tight font-semibold" style={SERIF}>
-                  Family Ka Link
+              <UserPlus size={22} aria-hidden />
+              Add to Family
+            </button>
+          </div>
+
+          {/* ------------------------------ Three columns ------------------------------ */}
+          <div className="grid gap-5 lg:grid-cols-2 xl:grid-cols-[minmax(0,1.15fr)_minmax(0,0.95fr)_minmax(0,1fr)] items-start">
+            {/* Children */}
+            <section aria-labelledby="kids-heading" className={`${CARD_CLS} p-3 sm:p-4 min-w-0`} style={cardStyle}>
+              <div className="flex items-center justify-between gap-2 px-1 pb-3">
+                <h2 id="kids-heading" className="flex items-center gap-2.5 text-[1.55rem] leading-tight font-semibold" style={{ ...SERIF, color: FAM.ink }}>
+                  <Users size={26} className="text-amber-600" aria-hidden />
+                  Your Children
                 </h2>
-                {huddleLive ? (
-                  <span className="shrink-0 inline-flex items-center gap-2 rounded-full bg-white/10 ring-1 ring-white/25 px-3 py-1 text-[13px] font-semibold">
-                    <span className="relative flex w-2.5 h-2.5">
-                      <span className="absolute inset-0 rounded-full bg-red-500 animate-ping opacity-75 motion-reduce:hidden" />
-                      <span className="relative w-2.5 h-2.5 rounded-full bg-red-500" />
-                    </span>
-                    Live{huddleCount > 0 ? ` with ${huddleCount}` : ''}
-                  </span>
-                ) : null}
+                <span className="rounded-full px-3 py-1 text-[14px] font-semibold" style={{ background: '#F2EBDD', color: FAM.ink }}>
+                  {childCount} {childCount === 1 ? 'Child' : 'Children'}
+                </span>
               </div>
-              <p className="mt-1.5 text-[14px] text-white/75 leading-relaxed">
-                Private live video for the adults in your household. Guests join with a link. Children aren't on camera, and nothing is recorded.
-              </p>
-              {!huddleConfigured ? (
-                <p className="mt-4 text-[14px] text-white/70">Family Ka Link isn't switched on yet. Check back soon.</p>
+              {childCount > 0 ? (
+                <ul className="space-y-4">
+                  {summary.dependents.map((dep) => {
+                    const kid = kidByName.get(nameKey(dep.displayName));
+                    return (
+                      <KidCard
+                        key={dep.membershipId}
+                        dep={dep}
+                        kid={kid}
+                        stats={kid ? kidStats[kid.id] : null}
+                        busy={removingId === dep.membershipId}
+                        themeSaving={themeSavingId === kid?.id}
+                        onTheme={(t) => kid && void changeKidTheme(kid, t)}
+                        onEdit={() => kid && startEdit(kid)}
+                        onRemove={() => void removePerson(dep.membershipId, dep.displayName)}
+                      />
+                    );
+                  })}
+                </ul>
               ) : (
-                <div className="mt-4 grid grid-cols-2 gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setHuddleMode(huddleLive ? 'join' : 'start')}
-                    className="h-12 px-3 rounded-xl bg-[#C9A35A] text-[#101814] font-bold text-[14px] inline-flex items-center justify-center gap-1.5 hover:bg-[#d8b33a] focus:outline-none focus-visible:ring-4 focus-visible:ring-[#e6c766]/50"
-                  >
-                    {huddleLive ? <Users size={17} aria-hidden /> : <Radio size={17} aria-hidden />}
-                    {huddleLive ? 'Join' : 'Start'}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => void shareInvite()}
-                    disabled={shareBusy}
-                    className="h-12 px-3 rounded-xl border border-white/30 text-white font-semibold text-[14px] inline-flex items-center justify-center gap-1.5 hover:bg-white/10 disabled:opacity-50 focus:outline-none focus-visible:ring-4 focus-visible:ring-white/30"
-                  >
-                    {shareBusy ? <Loader2 size={17} className="animate-spin" aria-hidden /> : <Share2 size={17} aria-hidden />}
-                    Guest link
-                  </button>
+                <div className="rounded-[20px] bg-white border p-6 text-center space-y-2" style={{ borderColor: FAM.line }}>
+                  <img src={THEME_ART.soft_garden.avatar} alt="" className="w-20 h-20 rounded-full object-cover mx-auto" />
+                  <p className="text-[17px] font-semibold" style={{ color: FAM.ink }}>
+                    No children on your family record yet.
+                  </p>
+                  <p className="text-[15px]" style={{ color: FAM.muted }}>
+                    Add one to give them their own Kids View with points, badges and PLCC Bucks.
+                  </p>
                 </div>
               )}
-              {shareMsg ? <p role="status" className="mt-3 text-[13px] text-emerald-200">{shareMsg}</p> : null}
-              {shareError ? <p role="alert" className="mt-3 text-[13px] text-rose-200">{shareError}</p> : null}
             </section>
+
+            {/* Add another child */}
+            <AddChildCard onAdd={() => openAdd('child')} />
+
+            {/* Household + Ka Link */}
+            <div className="space-y-5 lg:col-span-2 xl:col-span-1 grid lg:grid-cols-2 xl:grid-cols-1 lg:gap-5 lg:space-y-0 xl:space-y-5 xl:block">
+              <section aria-labelledby="household-heading" className={`${CARD_CLS} p-4 sm:p-5`} style={cardStyle}>
+                <div className="flex items-start justify-between gap-2">
+                  <div className="flex items-start gap-3 min-w-0">
+                    <span className="w-11 h-11 rounded-full inline-flex items-center justify-center shrink-0" style={{ background: '#E8F1D9' }}>
+                      <Home size={22} className="text-emerald-700" aria-hidden />
+                    </span>
+                    <div className="min-w-0">
+                      <h2 id="household-heading" className="text-[1.45rem] leading-tight font-semibold break-words" style={{ ...SERIF, color: FAM.ink }}>
+                        {householdTitle}
+                      </h2>
+                      <p className="text-[14px]" style={{ color: FAM.muted }}>
+                        {memberCount === 1 ? 'Just you so far' : `${memberCount} People`}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="rounded-full bg-white shadow-sm">
+                    <RowMenu
+                      label="Household options"
+                      items={[
+                        { label: 'Add an adult', icon: <UserPlus size={17} aria-hidden />, onSelect: () => openAdd('adult') },
+                        { label: 'Add a child', icon: <Baby size={17} aria-hidden />, onSelect: () => openAdd('child') },
+                      ]}
+                    />
+                  </div>
+                </div>
+                <ul className="mt-3 divide-y" style={{ borderColor: FAM.line }}>
+                  <li className="flex items-center gap-3 py-2.5" style={{ borderColor: FAM.line }}>
+                    <Avatar name={summary.self.displayName} tone="self" size={48} />
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-[16px] font-semibold truncate" style={{ color: FAM.ink }}>
+                        {titleCase(cleanName(summary.self.displayName))}
+                      </span>
+                      <span className="block text-[14px]" style={{ color: FAM.muted }}>
+                        You
+                      </span>
+                    </span>
+                  </li>
+                  {summary.adults.map((adult) => (
+                    <li key={adult.membershipId} className="flex items-center gap-3 py-2.5" style={{ borderColor: FAM.line }}>
+                      <Avatar name={adult.displayName} tone="adult" size={48} />
+                      <span className="min-w-0 flex-1">
+                        <span className="block text-[16px] font-semibold truncate" style={{ color: FAM.ink }}>
+                          {cleanName(adult.displayName)}
+                        </span>
+                        <span className="block text-[14px]" style={{ color: FAM.muted }}>
+                          {relationshipLabel(adult.relationship) || 'Adult'}
+                          {adult.duplicate ? <span className="text-rose-700 font-medium"> · looks like a duplicate of you</span> : null}
+                        </span>
+                      </span>
+                      {removingId === adult.membershipId ? (
+                        <Loader2 size={18} className="animate-spin text-gray-400 mx-3" aria-label="Removing" />
+                      ) : (
+                        <RowMenu
+                          label={`Options for ${cleanName(adult.displayName)}`}
+                          items={[
+                            {
+                              label: 'Remove from household',
+                              icon: <Trash2 size={17} aria-hidden />,
+                              danger: true,
+                              onSelect: () => void removePerson(adult.membershipId, adult.displayName),
+                            },
+                          ]}
+                        />
+                      )}
+                    </li>
+                  ))}
+                  {summary.dependents.map((dep) => {
+                    const kid = kidByName.get(nameKey(dep.displayName));
+                    const office = Boolean(kid?.guardianOnly);
+                    const nm = cleanName(dep.displayName) || 'Child';
+                    return (
+                      <li key={dep.membershipId} className="flex items-center gap-3 py-2.5" style={{ borderColor: FAM.line }}>
+                        <img src={THEME_ART[kid?.kidsTheme || 'soft_garden'].avatar} alt="" className="w-12 h-12 rounded-full object-cover shrink-0" />
+                        <span className="min-w-0 flex-1">
+                          <span className="block text-[16px] font-semibold truncate" style={{ color: FAM.ink }}>
+                            {nm}
+                          </span>
+                          <span className="block text-[14px]" style={{ color: FAM.muted }}>
+                            Child{kid?.age ? ` • Age ${kid.age}` : ''}
+                          </span>
+                        </span>
+                        {office ? null : removingId === dep.membershipId ? (
+                          <Loader2 size={18} className="animate-spin text-gray-400 mx-3" aria-label="Removing" />
+                        ) : (
+                          <RowMenu
+                            label={`Options for ${nm}`}
+                            items={[
+                              ...(kid ? [{ label: 'Edit details', icon: <Pencil size={17} aria-hidden />, onSelect: () => startEdit(kid) }] : []),
+                              { label: 'Remove from family', icon: <Trash2 size={17} aria-hidden />, danger: true, onSelect: () => void removePerson(dep.membershipId, dep.displayName) },
+                            ]}
+                          />
+                        )}
+                      </li>
+                    );
+                  })}
+                </ul>
+              </section>
+
+              <section
+                aria-labelledby="huddle-heading"
+                className="relative overflow-hidden rounded-[24px] text-white p-5 sm:p-6"
+                style={{
+                  background: 'radial-gradient(120% 90% at 100% 0%, rgba(232,181,58,.18) 0%, rgba(232,181,58,0) 55%), linear-gradient(160deg, #164A2B 0%, #0F3520 100%)',
+                  boxShadow: '0 14px 30px rgba(15,53,32,.25)',
+                }}
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <h2 id="huddle-heading" className="flex items-center gap-2.5 text-[1.5rem] leading-tight font-semibold" style={SERIF}>
+                    <Video size={28} fill={FAM.gold} stroke={FAM.gold} aria-hidden />
+                    Family Ka Link
+                  </h2>
+                  {huddleLive ? (
+                    <span className="shrink-0 inline-flex items-center gap-2 rounded-full bg-white/10 ring-1 ring-white/25 px-3 py-1 text-[13px] font-semibold">
+                      <span className="relative flex w-2.5 h-2.5">
+                        <span className="absolute inset-0 rounded-full bg-red-500 animate-ping opacity-75 motion-reduce:hidden" />
+                        <span className="relative w-2.5 h-2.5 rounded-full bg-red-500" />
+                      </span>
+                      Live{huddleCount > 0 ? ` with ${huddleCount}` : ''}
+                    </span>
+                  ) : null}
+                </div>
+                <p className="mt-2 text-[15px] text-white/85 leading-relaxed">
+                  Private live video for the adults in your household. Guests join with a link. Children aren't on camera, and nothing is recorded.
+                </p>
+                {!huddleConfigured ? (
+                  <p className="mt-4 text-[14px] text-white/70">Family Ka Link isn't switched on yet. Check back soon.</p>
+                ) : (
+                  <div className="mt-5 grid grid-cols-2 gap-3">
+                    <button
+                      type="button"
+                      onClick={() => setHuddleMode(huddleLive ? 'join' : 'start')}
+                      className="h-12 px-3 rounded-xl text-[#1F2A10] font-bold text-[15px] inline-flex items-center justify-center gap-2 hover:brightness-105 focus:outline-none focus-visible:ring-4 focus-visible:ring-[#e6c766]/50"
+                      style={{ background: 'linear-gradient(180deg,#F8D45C,#E8B53A)' }}
+                    >
+                      {huddleLive ? <Users size={18} aria-hidden /> : <Radio size={18} aria-hidden />}
+                      {huddleLive ? 'Join Meeting' : 'Start Meeting'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void shareInvite()}
+                      disabled={shareBusy}
+                      className="h-12 px-3 rounded-xl border-2 border-white/70 text-white font-semibold text-[15px] inline-flex items-center justify-center gap-2 hover:bg-white/10 disabled:opacity-50 focus:outline-none focus-visible:ring-4 focus-visible:ring-white/30"
+                    >
+                      {shareBusy ? <Loader2 size={18} className="animate-spin" aria-hidden /> : <Link2 size={18} aria-hidden />}
+                      Guest Link
+                    </button>
+                  </div>
+                )}
+                {shareMsg ? <p role="status" className="mt-3 text-[13px] text-emerald-200">{shareMsg}</p> : null}
+                {shareError ? <p role="alert" className="mt-3 text-[13px] text-rose-200">{shareError}</p> : null}
+              </section>
+            </div>
           </div>
-        </div>
+        </>
       ) : null}
 
       {/* ------------------------------ Add dialog ------------------------------ */}
