@@ -146,9 +146,9 @@ function WordGame({ childId, day, onReward }: { childId: string; day: string; on
   </div>;
 }
 
-export default function RevealTheWord({childId,onReward}: {childId:string; onReward:()=>void}) {
+export default function RevealTheWord({childId,onReward,defaultOpen=false}: {childId:string; onReward:()=>void; defaultOpen?:boolean}) {
   const [day, setDay] = useState(revealDay);
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(defaultOpen);
   useEffect(() => {
     const clock = window.setInterval(() => setDay(revealDay()), 30_000);
     return () => window.clearInterval(clock);
