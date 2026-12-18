@@ -672,8 +672,11 @@ export default function KidsBiblePage() {
             </Link>
           )}
           <h1 className="flex-1 text-center text-lg sm:text-xl font-bold truncate">📖 {name}’s Bible</h1>
-          <span className="hidden sm:inline-flex items-center gap-1 rounded-full bg-amber-100 text-amber-900 px-3 py-1.5 font-semibold" aria-label={`${progress.stars} stars`}>
-            ⭐ {progress.stars}
+          <span
+            className="hidden sm:inline-flex items-center gap-1 rounded-full bg-amber-100 text-amber-900 px-3 py-1.5 font-semibold whitespace-nowrap"
+            title="Bible stars come from stories, quizzes, verses and the map. Church points come from check-ins."
+          >
+            ⭐ {progress.stars} Bible {progress.stars === 1 ? 'star' : 'stars'}
           </span>
           {canSpeak ? (
             <button
@@ -1205,13 +1208,13 @@ export default function KidsBiblePage() {
         {/* ------------------------------ Progress ------------------------------ */}
         {screen.name === 'progress' ? (
           <>
-            <ListHeader look={look} icon="/kids-bible/trophy.webp" title="My Progress" subtitle="Every story, quiz and verse earns stars and badges." />
+            <ListHeader look={look} icon="/kids-bible/trophy.webp" title="My Progress" subtitle="Every story, quiz and verse earns Bible stars and badges. (Church points come from Sunday check-ins.)" />
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
               {[
                 { n: progress.storiesCompleted.length, l: 'Stories', e: '📚' },
                 { n: progress.quizzesCompleted.length, l: 'Quizzes', e: '🧠' },
                 { n: progress.versesMemorized.length, l: 'Verses', e: '✨' },
-                { n: progress.stars, l: 'Stars', e: '⭐' },
+                { n: progress.stars, l: 'Bible stars', e: '⭐' },
               ].map((s, i) => (
                 <div key={s.l} className="rounded-[22px] p-4 text-center" style={{ background: look.tiles[i], boxShadow: CLAY, color: look.heading }}>
                   <div className="text-3xl" aria-hidden>
