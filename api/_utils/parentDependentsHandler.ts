@@ -15,6 +15,11 @@ function first(v: unknown): string {
   return String(v || '').trim();
 }
 
+/** Name text with placeholder bits like "(Last Name)" removed. */
+function nameText(v: unknown): string {
+  return first(v).replace(/\([^)]*\)?|\)/g, ' ').replace(/\s+/g, ' ').trim();
+}
+
 function splitName(full: string): { firstName: string; lastName: string } {
   const parts = String(full || '')
     .trim()
@@ -415,15 +420,15 @@ async function createDependent(
   ctx: ParentCtx,
   body: any
 ) {
-  const rawName = first(body.firstName || body.first_name || body.name);
+  const rawName = nameText(body.firstName || body.first_name || body.name);
   if (!rawName) {
     return res.status(400).json({ ok: false, error: 'Child first name is required.' });
   }
-  const fromFull = splitName(first(body.name) || rawName);
-  const safeFirst = first(body.firstName || body.first_name) || fromFull.firstName;
+  const fromFull = splitName(nameText(body.name) || rawName);
+  const safeFirst = nameText(body.firstName || body.first_name) || fromFull.firstName;
   const lastName =
-    first(body.lastName || body.last_name) ||
-    (first(body.name) ? fromFull.lastName : '') ||
+    nameText(body.lastName || body.last_name) ||
+    (nameText(body.name) ? fromFull.lastName : '') ||
     ctx.parentLast ||
     '';
   if (!safeFirst) {
@@ -662,13 +667,13 @@ async function updateDependent(
 
   const updates: Record<string, any> = {};
   if (body.firstName != null || body.first_name != null) {
-    updates.first_name = first(body.firstName || body.first_name).slice(0, 80) || 'Child';
+    updates.first_name = nameText(body.firstName || body.first_name).slice(0, 80) || 'Child';
   }
   if (body.lastName != null || body.last_name != null) {
-    updates.last_name = first(body.lastName || body.last_name).slice(0, 80);
+    updates.last_name = nameText(body.lastName || body.last_name).slice(0, 80);
   }
   if (body.name && !body.firstName && !body.first_name) {
-    const sp = splitName(String(body.name));
+    const sp = splitName(nameText(body.name));
     updates.first_name = sp.firstName;
     updates.last_name = sp.lastName;
   }
