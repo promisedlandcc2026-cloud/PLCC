@@ -188,16 +188,22 @@ function RowMenu({ label, items }: { label: string; items: Array<{ label: string
 
 function Dialog({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) {
   const panel = useRef<HTMLDivElement>(null);
+  // Keep the latest onClose without re-running the open/close effect. The parent passes
+  // a new function on every render (every keystroke), and re-running the effect used to
+  // pull focus out of the text box after each letter.
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
   useEffect(() => {
     const prev = document.activeElement as HTMLElement | null;
-    panel.current?.querySelector<HTMLElement>('input, button')?.focus();
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    const box = panel.current;
+    (box?.querySelector<HTMLElement>('input, select, textarea') || box?.querySelector<HTMLElement>('button'))?.focus();
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && closeRef.current();
     document.addEventListener('keydown', onKey);
     return () => {
       document.removeEventListener('keydown', onKey);
       prev?.focus?.();
     };
-  }, [onClose]);
+  }, []);
   return (
     <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/40 p-0 sm:p-6" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div
