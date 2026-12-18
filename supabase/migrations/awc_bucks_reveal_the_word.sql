@@ -1,6 +1,10 @@
 -- Run after awc_bucks_phase_1.sql and awc_bucks_phase_2.sql.
 BEGIN;
 
+-- The claim reads the Bucks limits from this one-row table; make sure the row exists
+-- (phase 1 creates it, but PLCC's database was found without it in Dec 2026).
+INSERT INTO public.awc_bucks_settings (id) VALUES (true) ON CONFLICT (id) DO NOTHING;
+
 -- Reserved for the game RPC. An inactive reason cannot be used in Give PLCC Bucks.
 INSERT INTO public.awc_bucks_reasons(id,label,amount,active)
 VALUES ('reveal_the_word','Reveal the Word',5,false)
