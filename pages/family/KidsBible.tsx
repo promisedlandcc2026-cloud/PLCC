@@ -3,16 +3,20 @@ import { Link, useParams } from 'react-router-dom';
 import { ChevronLeft, ChevronRight, Loader2, RotateCcw, Volume2, VolumeX } from 'lucide-react';
 import { fetchKidsView, ParentDependentError, type KidsTheme } from '../../lib/parentDependentsClient';
 import { BTN, CLAY, FONT, useKidsFont, verseOfTheWeek } from '../../lib/kidsLook';
+import PromisedLandMap, { PL_COLORS, PromisedLandMiniMap } from '../../components/kids/PromisedLandMap';
 import {
   BIBLE_BADGES,
   loadBibleProgress,
+  MAP_PLACES,
   MEMORY_VERSES,
+  SECTION_LABEL,
   QUIZZES,
   resetBibleProgress,
   saveBibleProgress,
   STORIES,
   TOTAL_ACTIVITIES,
   type BibleProgress,
+  type BibleSection,
   type BibleQuiz,
   type BibleStory,
   type MemoryVerse,
@@ -86,12 +90,26 @@ const LOOKS: Record<KidsTheme, Look> = {
 type Screen =
   | { name: 'home' }
   | { name: 'stories' }
-  | { name: 'story'; story: BibleStory }
+  | { name: 'story'; story: BibleStory; from?: 'journey' }
   | { name: 'quizzes' }
-  | { name: 'quiz'; quiz: BibleQuiz }
+  | { name: 'quiz'; quiz: BibleQuiz; from?: 'journey' }
   | { name: 'verses' }
-  | { name: 'verse'; verse: MemoryVerse }
+  | { name: 'verse'; verse: MemoryVerse; from?: 'journey' }
+  | { name: 'journey' }
+  | { name: 'map' }
   | { name: 'progress' };
+
+const SECTIONS: BibleSection[] = ['promised', 'favorites'];
+const JOURNEY = ['spies', 'jordan', 'jericho', 'caleb'];
+
+function SectionHeading({ look, section }: { look: Look; section: BibleSection }) {
+  return (
+    <h3 className="text-sm font-semibold uppercase tracking-wider pt-2" style={{ color: look.dark ? 'rgba(255,255,255,.8)' : look.muted }}>
+      {section === 'promised' ? '🏜️ ' : '📖 '}
+      {SECTION_LABEL[section]}
+    </h3>
+  );
+}
 
 const AUDIO_KEY = 'plcc:kids-bible:audio';
 
@@ -351,6 +369,7 @@ export default function KidsBiblePage() {
   const [qScore, setQScore] = useState(0);
   const [picked, setPicked] = useState<number | null>(null);
   const [toast, setToast] = useState<string | null>(null);
+  const [place, setPlace] = useState<string | null>(null);
   const [audioOn, setAudioOn] = useState(() => {
     try {
       return localStorage.getItem(AUDIO_KEY) !== 'off';
@@ -426,6 +445,29 @@ export default function KidsBiblePage() {
     setToast(`${msg}  +${stars} ⭐`);
   };
 
+  const visitPlace = (id: string) => {
+    setPlace(id);
+    if (window.innerWidth < 768) {
+      window.setTimeout(() => document.getElementById('place-info')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }), 60);
+    }
+    if (progress.placesVisited.includes(id)) return;
+    const next = { ...progress, placesVisited: [...progress.placesVisited, id], stars: progress.stars + 1 };
+    saveBibleProgress(childId, next);
+    setProgress(next);
+    setToast(next.placesVisited.length === MAP_PLACES.length ? 'You explored the whole land! 🗺️  +1 ⭐' : 'New place explored!  +1 ⭐');
+  };
+
+  const openStory = (story: BibleStory, from?: 'journey') => {
+    setPage(0);
+    go({ name: 'story', story, from });
+  };
+  const openQuiz = (quiz: BibleQuiz, from?: 'journey') => {
+    setQIndex(0);
+    setQScore(0);
+    setPicked(null);
+    go({ name: 'quiz', quiz, from });
+  };
+
   const done = progress.storiesCompleted.length + progress.quizzesCompleted.length + progress.versesMemorized.length;
   const pct = Math.round((done / TOTAL_ACTIVITIES) * 100);
   const onDark = look.dark ? '#FFFFFF' : look.heading;
@@ -448,16 +490,20 @@ export default function KidsBiblePage() {
     );
   }
 
+  const journeyDone = JOURNEY.filter((id) => progress.storiesCompleted.includes(id)).length + JOURNEY.filter((id) => progress.quizzesCompleted.includes(`${id}-quiz`)).length;
+  const backTo = (fallback: Screen, from?: 'journey') => () => go(from === 'journey' ? { name: 'journey' } : fallback);
   const back =
     screen.name === 'home'
       ? null
       : screen.name === 'story'
-        ? () => go({ name: 'stories' })
+        ? backTo({ name: 'stories' }, screen.from)
         : screen.name === 'quiz'
-          ? () => go({ name: 'quizzes' })
+          ? backTo({ name: 'quizzes' }, screen.from)
           : screen.name === 'verse'
-            ? () => go({ name: 'verses' })
-            : () => go({ name: 'home' });
+            ? backTo({ name: 'verses' }, screen.from)
+            : screen.name === 'map'
+              ? () => go({ name: 'journey' })
+              : () => go({ name: 'home' });
 
   return (
     <div className="min-h-screen p-2.5 sm:p-5" style={{ background: look.page, color: look.ink, fontFamily: FONT }}>
@@ -513,6 +559,34 @@ export default function KidsBiblePage() {
               </div>
             </Card>
 
+            <button
+              type="button"
+              onClick={() => go({ name: 'journey' })}
+              className="relative w-full overflow-hidden rounded-[26px] text-left transition-transform hover:-translate-y-1 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2"
+              style={{ background: `linear-gradient(135deg, ${PL_COLORS.teal} 0%, ${PL_COLORS.tealDeep} 100%)`, boxShadow: CLAY, color: '#FFFFFF' }}
+            >
+              <span
+                className="absolute right-4 sm:right-6 top-1/2 -translate-y-1/2 w-[88px] sm:w-[118px] aspect-[3/4] rounded-2xl overflow-hidden rotate-3"
+                aria-hidden
+                style={{ border: '3px solid #FFFFFF', boxShadow: '0 10px 24px rgba(0,0,0,.3)' }}
+              >
+                <PromisedLandMiniMap />
+              </span>
+              <span className="relative block p-5 sm:p-6 pr-[120px] sm:pr-[170px]">
+                <span className="inline-block rounded-full px-3 py-0.5 text-xs font-bold uppercase tracking-wider" style={{ background: PL_COLORS.gold, color: PL_COLORS.ink }}>
+                  Adventure
+                </span>
+                <span className="block mt-2 text-2xl sm:text-3xl font-bold leading-tight">Journey to the Promised Land</span>
+                <span className="block mt-1 text-sm sm:text-base text-white/80">Spy out Canaan, cross the Jordan, bring down Jericho’s walls and climb Caleb’s mountain.</span>
+                <span className="mt-4 flex items-center gap-3">
+                  <span className="flex-1 max-w-[220px] h-2.5 rounded-full bg-white/20 overflow-hidden">
+                    <span className="block h-full rounded-full" style={{ width: `${(journeyDone / 8) * 100}%`, background: PL_COLORS.gold }} />
+                  </span>
+                  <span className="text-sm font-semibold">{journeyDone === 8 ? 'Complete! 🎉' : `${journeyDone} of 8 steps`}</span>
+                </span>
+              </span>
+            </button>
+
             <div className="grid grid-cols-2 gap-3 sm:gap-4">
               {(
                 [
@@ -566,22 +640,24 @@ export default function KidsBiblePage() {
         {screen.name === 'stories' ? (
           <>
             <ScreenTitle look={look}>📚 Bible Stories</ScreenTitle>
-            <ul className="space-y-3">
-              {STORIES.map((s) => (
-                <ListRow
-                  key={s.id}
-                  look={look}
-                  emoji={s.emoji}
-                  title={s.title}
-                  sub={`Ages ${s.age} · ${s.pages.length} pages`}
-                  done={progress.storiesCompleted.includes(s.id)}
-                  onClick={() => {
-                    setPage(0);
-                    go({ name: 'story', story: s });
-                  }}
-                />
-              ))}
-            </ul>
+            {SECTIONS.map((sec) => (
+              <div key={sec} className="space-y-3">
+                <SectionHeading look={look} section={sec} />
+                <ul className="space-y-3">
+                  {STORIES.filter((s) => s.section === sec).map((s) => (
+                    <ListRow
+                      key={s.id}
+                      look={look}
+                      emoji={s.emoji}
+                      title={s.title}
+                      sub={`Ages ${s.age} · ${s.pages.length} pages`}
+                      done={progress.storiesCompleted.includes(s.id)}
+                      onClick={() => openStory(s)}
+                    />
+                  ))}
+                </ul>
+              </div>
+            ))}
           </>
         ) : null}
 
@@ -620,7 +696,7 @@ export default function KidsBiblePage() {
                   kind="go"
                   onClick={() => {
                     award('storiesCompleted', screen.story.id, 3, 'Great job reading the story! 🌟');
-                    go({ name: 'stories' });
+                    go(screen.from === 'journey' ? { name: 'journey' } : { name: 'stories' });
                   }}
                 >
                   Finish 🎉
@@ -634,24 +710,24 @@ export default function KidsBiblePage() {
         {screen.name === 'quizzes' ? (
           <>
             <ScreenTitle look={look}>🧠 Fun Quizzes</ScreenTitle>
-            <ul className="space-y-3">
-              {QUIZZES.map((q) => (
-                <ListRow
-                  key={q.id}
-                  look={look}
-                  emoji={q.emoji}
-                  title={q.title}
-                  sub={`${q.questions.length} questions`}
-                  done={progress.quizzesCompleted.includes(q.id)}
-                  onClick={() => {
-                    setQIndex(0);
-                    setQScore(0);
-                    setPicked(null);
-                    go({ name: 'quiz', quiz: q });
-                  }}
-                />
-              ))}
-            </ul>
+            {SECTIONS.map((sec) => (
+              <div key={sec} className="space-y-3">
+                <SectionHeading look={look} section={sec} />
+                <ul className="space-y-3">
+                  {QUIZZES.filter((q) => q.section === sec).map((q) => (
+                    <ListRow
+                      key={q.id}
+                      look={look}
+                      emoji={q.emoji}
+                      title={q.title}
+                      sub={`${q.questions.length} questions`}
+                      done={progress.quizzesCompleted.includes(q.id)}
+                      onClick={() => openQuiz(q)}
+                    />
+                  ))}
+                </ul>
+              </div>
+            ))}
           </>
         ) : null}
 
@@ -714,7 +790,7 @@ export default function KidsBiblePage() {
                           return;
                         }
                         award('quizzesCompleted', screen.quiz.id, qScore + 2, `Quiz done! You got ${qScore}/${screen.quiz.questions.length} 🌟`);
-                        go({ name: 'quizzes' });
+                        go(screen.from === 'journey' ? { name: 'journey' } : { name: 'quizzes' });
                       }}
                     >
                       {last ? 'Finish quiz 🎉' : 'Next question'}
@@ -730,11 +806,16 @@ export default function KidsBiblePage() {
         {screen.name === 'verses' ? (
           <>
             <ScreenTitle look={look}>✨ Memory Verses</ScreenTitle>
-            <ul className="space-y-3">
-              {MEMORY_VERSES.map((v) => (
-                <ListRow key={v.id} look={look} emoji="✨" title={v.ref} sub={v.text} done={progress.versesMemorized.includes(v.id)} onClick={() => go({ name: 'verse', verse: v })} />
-              ))}
-            </ul>
+            {SECTIONS.map((sec) => (
+              <div key={sec} className="space-y-3">
+                <SectionHeading look={look} section={sec} />
+                <ul className="space-y-3">
+                  {MEMORY_VERSES.filter((v) => v.section === sec).map((v) => (
+                    <ListRow key={v.id} look={look} emoji="✨" title={v.ref} sub={v.text} done={progress.versesMemorized.includes(v.id)} onClick={() => go({ name: 'verse', verse: v })} />
+                  ))}
+                </ul>
+              </div>
+            ))}
           </>
         ) : null}
 
@@ -743,6 +824,173 @@ export default function KidsBiblePage() {
             <ScreenTitle look={look}>💖 {screen.verse.ref}</ScreenTitle>
             <MemoryGame key={screen.verse.id} look={look} verse={screen.verse} speak={speak} onPerfect={() => award('versesMemorized', screen.verse.id, 5, 'You memorized it! 💖')} />
           </>
+        ) : null}
+
+        {/* ------------------------- Promised Land journey ------------------------ */}
+        {screen.name === 'journey' ? (
+          <>
+            <section
+              className="relative overflow-hidden rounded-[26px] p-5 sm:p-7"
+              style={{ background: `linear-gradient(135deg, ${PL_COLORS.teal} 0%, ${PL_COLORS.tealDeep} 100%)`, boxShadow: CLAY, color: '#FFFFFF' }}
+            >
+              <h2 className="text-2xl sm:text-3xl font-bold leading-tight">🏜️ Journey to the Promised Land</h2>
+              <p className="mt-1.5 text-white/85 max-w-xl">
+                God promised His people a land “flowing with milk and honey.” Follow Joshua and Caleb, one step at a time. Read each story, then take its quiz.
+              </p>
+              <div className="mt-4 flex items-center gap-3">
+                <span className="flex-1 max-w-[260px] h-3 rounded-full bg-white/20 overflow-hidden">
+                  <span className="block h-full rounded-full transition-[width]" style={{ width: `${(journeyDone / 8) * 100}%`, background: PL_COLORS.gold }} />
+                </span>
+                <span className="font-semibold">{journeyDone} of 8 steps</span>
+              </div>
+            </section>
+
+            <ol className="relative space-y-3">
+              <span aria-hidden className="absolute left-[27px] top-6 bottom-6 w-1 rounded-full" style={{ background: look.dark ? 'rgba(255,255,255,.25)' : look.track }} />
+              {JOURNEY.map((id, i) => {
+                const story = STORIES.find((st) => st.id === id)!;
+                const quiz = QUIZZES.find((qz) => qz.storyId === id)!;
+                const read = progress.storiesCompleted.includes(id);
+                const passed = progress.quizzesCompleted.includes(quiz.id);
+                const placeFor = MAP_PLACES.find((pl) => pl.storyId === id);
+                return (
+                  <li key={id} className="relative flex gap-3 sm:gap-4">
+                    <span
+                      className="relative z-10 w-14 h-14 shrink-0 rounded-full flex items-center justify-center text-2xl"
+                      style={{ background: read && passed ? PL_COLORS.gold : '#FFFFFF', boxShadow: BTN, border: `3px solid ${read && passed ? '#FFFFFF' : PL_COLORS.teal}` }}
+                      aria-hidden
+                    >
+                      {read && passed ? '✓' : story.emoji}
+                    </span>
+                    <div className="flex-1 min-w-0 rounded-[22px] p-4" style={{ background: look.card, boxShadow: CLAY, border: '2px solid rgba(255,255,255,.9)' }}>
+                      <p className="text-xs font-semibold uppercase tracking-wider" style={{ color: look.muted }}>
+                        Step {i + 1}
+                        {placeFor ? ` · ${placeFor.name}` : ''}
+                      </p>
+                      <h3 className="text-xl font-bold leading-tight" style={{ color: look.heading }}>
+                        {story.title}
+                      </h3>
+                      <div className="mt-3 flex flex-wrap gap-2">
+                        <button
+                          type="button"
+                          onClick={() => openStory(story, 'journey')}
+                          className="min-h-[44px] rounded-full px-4 inline-flex items-center gap-1.5 font-semibold"
+                          style={read ? { background: '#D1FAE5', color: '#065F46' } : { background: look.accent, color: '#FFFFFF', boxShadow: BTN }}
+                        >
+                          {read ? '✓ Story read' : '📖 Read the story'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => openQuiz(quiz, 'journey')}
+                          disabled={!read}
+                          title={read ? undefined : 'Read the story first'}
+                          className="min-h-[44px] rounded-full px-4 inline-flex items-center gap-1.5 font-semibold disabled:opacity-50"
+                          style={passed ? { background: '#D1FAE5', color: '#065F46' } : { background: '#FFFFFF', color: look.heading, boxShadow: BTN }}
+                        >
+                          {passed ? '✓ Quiz done' : read ? '🧠 Take the quiz' : '🔒 Quiz after the story'}
+                        </button>
+                      </div>
+                    </div>
+                  </li>
+                );
+              })}
+            </ol>
+
+            <div className="grid gap-4 sm:grid-cols-2">
+              <button
+                type="button"
+                onClick={() => go({ name: 'map' })}
+                className="relative overflow-hidden rounded-[26px] min-h-[170px] text-left transition-transform hover:-translate-y-1"
+                style={{ boxShadow: CLAY, background: PL_COLORS.sand }}
+              >
+                <span className="absolute inset-0 opacity-90" aria-hidden>
+                  <PromisedLandMiniMap />
+                </span>
+                <span className="absolute inset-x-0 bottom-0 p-4" style={{ background: 'linear-gradient(180deg,transparent,rgba(10,71,67,.92))', color: '#FFFFFF' }}>
+                  <span className="block text-xl font-bold">🗺️ Explore the map</span>
+                  <span className="block text-sm text-white/85">
+                    {progress.placesVisited.length} of {MAP_PLACES.length} places explored
+                  </span>
+                </span>
+              </button>
+              <div className="rounded-[26px] p-4 space-y-2" style={{ background: look.card, boxShadow: CLAY, border: '2px solid rgba(255,255,255,.9)' }}>
+                <h3 className="text-lg font-bold" style={{ color: look.heading }}>
+                  ✨ Promised Land verses
+                </h3>
+                <ul className="space-y-1.5">
+                  {MEMORY_VERSES.filter((v) => v.section === 'promised').map((v) => (
+                    <li key={v.id}>
+                      <button
+                        type="button"
+                        onClick={() => go({ name: 'verse', verse: v, from: 'journey' })}
+                        className="w-full min-h-[44px] rounded-xl px-3 flex items-center justify-between gap-2 bg-white/80 hover:bg-white font-semibold text-left"
+                        style={{ color: look.heading }}
+                      >
+                        {v.ref}
+                        <span className="text-sm" style={{ color: look.muted }}>
+                          {progress.versesMemorized.includes(v.id) ? '⭐ Done' : 'Play →'}
+                        </span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            </div>
+          </>
+        ) : null}
+
+        {/* --------------------------------- Map --------------------------------- */}
+        {screen.name === 'map' ? (
+          (() => {
+            const sel = MAP_PLACES.find((pl) => pl.id === place) || null;
+            const linked = sel?.storyId ? STORIES.find((st) => st.id === sel.storyId) : undefined;
+            return (
+              <>
+                <ScreenTitle look={look}>🗺️ The Promised Land</ScreenTitle>
+                <p className="-mt-2" style={{ color: look.dark ? 'rgba(255,255,255,.85)' : look.muted }}>
+                  Tap a place to learn what happened there. {progress.placesVisited.length} of {MAP_PLACES.length} explored.
+                </p>
+                <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_280px] items-start">
+                  <div className="rounded-[28px] p-2" style={{ background: '#FFFFFF', boxShadow: CLAY }}>
+                    <PromisedLandMap selected={place} visited={progress.placesVisited} onSelect={visitPlace} />
+                  </div>
+                  <div id="place-info" aria-live="polite" className="md:sticky md:top-4 scroll-mb-6">
+                    {sel ? (
+                      <Card look={look} className="p-5 space-y-3">
+                        <div className="text-4xl" aria-hidden>
+                          {sel.emoji}
+                        </div>
+                        <h3 className="text-2xl font-bold leading-tight" style={{ color: look.heading }}>
+                          {sel.name}
+                        </h3>
+                        <p className="text-xs font-semibold uppercase tracking-wider" style={{ color: look.muted }}>
+                          {sel.ref}
+                        </p>
+                        <p className="text-lg leading-relaxed" style={{ color: look.ink }}>
+                          {sel.desc}
+                        </p>
+                        {linked ? (
+                          <Btn look={look} onClick={() => openStory(linked, 'journey')} className="w-full">
+                            📖 Read the story
+                          </Btn>
+                        ) : null}
+                      </Card>
+                    ) : (
+                      <Card look={look} className="p-5 text-center space-y-2">
+                        <div className="text-4xl" aria-hidden>
+                          👆
+                        </div>
+                        <p className="text-lg font-semibold" style={{ color: look.heading }}>
+                          Pick a place on the map
+                        </p>
+                        <p style={{ color: look.muted }}>Explore all six to earn the Land Explorer badge.</p>
+                      </Card>
+                    )}
+                  </div>
+                </div>
+              </>
+            );
+          })()
         ) : null}
 
         {/* ------------------------------ Progress ------------------------------ */}
