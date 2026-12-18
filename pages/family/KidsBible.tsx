@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { ChevronLeft, ChevronRight, Cloud, CloudOff, Loader2, RotateCcw, Volume2, VolumeX } from 'lucide-react';
+import { ArrowRight, BookOpen, Brain, Check, ChevronLeft, ChevronRight, Cloud, CloudOff, Loader2, Lock, Map as MapIcon, Play, RotateCcw, Volume2, VolumeX } from 'lucide-react';
 import { fetchBibleProgress, fetchKidsView, ParentDependentError, pushBibleProgress, type KidsTheme } from '../../lib/parentDependentsClient';
 import { BTN, CLAY, FONT, useKidsFont, verseOfTheWeek } from '../../lib/kidsLook';
 import PromisedLandMap, { PL_COLORS, PromisedLandMiniMap } from '../../components/kids/PromisedLandMap';
@@ -565,6 +565,42 @@ export default function KidsBiblePage() {
               ? () => go({ name: 'journey' })
               : () => go({ name: 'home' });
 
+  /* Greeting shown on the home and Journey screens. */
+  const helloBanner = (
+    <section
+      className="relative overflow-hidden rounded-[26px] min-h-[132px] sm:min-h-[176px]"
+      style={{ boxShadow: CLAY, border: '2px solid rgba(255,255,255,.95)', background: look.card }}
+    >
+      {theme === 'soft_garden' ? (
+        <img src="/kids-bible/hello-garden.webp" alt="" aria-hidden className="absolute inset-0 w-full h-full object-cover" style={{ objectPosition: '0% 50%' }} />
+      ) : (
+        <>
+          <img
+            src={look.scenery}
+            alt=""
+            aria-hidden
+            className="hidden sm:block absolute inset-y-0 right-0 h-full w-[58%] object-cover"
+            style={{ maskImage: 'linear-gradient(90deg,transparent,#000 40%)', WebkitMaskImage: 'linear-gradient(90deg,transparent,#000 40%)' }}
+          />
+          <img
+            src={look.avatar}
+            alt=""
+            aria-hidden
+            className="absolute left-3 sm:left-5 top-1/2 -translate-y-1/2 w-[92px] h-[92px] sm:w-[136px] sm:h-[136px] rounded-full object-cover border-4 border-white shadow-lg"
+          />
+        </>
+      )}
+      <div className={`relative h-full min-h-[inherit] flex flex-col justify-center ${theme === 'soft_garden' ? 'pl-[150px]' : 'pl-[118px]'} sm:pl-[25%] pr-4 py-4 sm:max-w-[78%]`}>
+        <h2 className="text-[1.6rem] sm:text-[2.6rem] leading-tight font-bold" style={{ color: look.heading, textShadow: '0 1px 10px rgba(255,255,255,.7)' }}>
+          Hello, {name}! <span aria-hidden>👋</span>
+        </h2>
+        <p className="mt-0.5 text-[15px] sm:text-xl font-medium" style={{ color: look.heading, textShadow: '0 1px 8px rgba(255,255,255,.8)' }}>
+          Choose an adventure and grow in God’s Word.
+        </p>
+      </div>
+    </section>
+  );
+
   return (
     <div className="min-h-screen p-2.5 sm:p-5" style={{ background: look.page, color: look.ink, fontFamily: FONT }}>
       <div className="max-w-[1100px] mx-auto space-y-4 sm:space-y-5">
@@ -605,39 +641,7 @@ export default function KidsBiblePage() {
         {/* -------------------------------- Home -------------------------------- */}
         {screen.name === 'home' ? (
           <>
-            {/* Hello banner */}
-            <section
-              className="relative overflow-hidden rounded-[26px] min-h-[132px] sm:min-h-[176px]"
-              style={{ boxShadow: CLAY, border: '2px solid rgba(255,255,255,.95)', background: look.card }}
-            >
-              {theme === 'soft_garden' ? (
-                <img src="/kids-bible/hello-garden.webp" alt="" aria-hidden className="absolute inset-0 w-full h-full object-cover" style={{ objectPosition: '0% 50%' }} />
-              ) : (
-                <>
-                  <img
-                    src={look.scenery}
-                    alt=""
-                    aria-hidden
-                    className="hidden sm:block absolute inset-y-0 right-0 h-full w-[58%] object-cover"
-                    style={{ maskImage: 'linear-gradient(90deg,transparent,#000 40%)', WebkitMaskImage: 'linear-gradient(90deg,transparent,#000 40%)' }}
-                  />
-                  <img
-                    src={look.avatar}
-                    alt=""
-                    aria-hidden
-                    className="absolute left-3 sm:left-5 top-1/2 -translate-y-1/2 w-[92px] h-[92px] sm:w-[136px] sm:h-[136px] rounded-full object-cover border-4 border-white shadow-lg"
-                  />
-                </>
-              )}
-              <div className={`relative h-full min-h-[inherit] flex flex-col justify-center ${theme === 'soft_garden' ? 'pl-[150px]' : 'pl-[118px]'} sm:pl-[25%] pr-4 py-4 sm:max-w-[78%]`}>
-                <h2 className="text-[1.6rem] sm:text-[2.6rem] leading-tight font-bold" style={{ color: look.heading, textShadow: '0 1px 10px rgba(255,255,255,.7)' }}>
-                  Hello, {name}! <span aria-hidden>👋</span>
-                </h2>
-                <p className="mt-0.5 text-[15px] sm:text-xl font-medium" style={{ color: look.heading, textShadow: '0 1px 8px rgba(255,255,255,.8)' }}>
-                  Choose an adventure and grow in God’s Word.
-                </p>
-              </div>
-            </section>
+            {helloBanner}
 
             {/* Journey to the Promised Land */}
             <button
@@ -921,111 +925,169 @@ export default function KidsBiblePage() {
         {/* ------------------------- Promised Land journey ------------------------ */}
         {screen.name === 'journey' ? (
           <>
+            {helloBanner}
+
             <section
-              className="relative overflow-hidden rounded-[26px] p-5 sm:p-7"
-              style={{ background: `linear-gradient(135deg, ${PL_COLORS.teal} 0%, ${PL_COLORS.tealDeep} 100%)`, boxShadow: CLAY, color: '#FFFFFF' }}
+              className="relative overflow-hidden rounded-[26px] min-h-[300px] sm:min-h-[260px] lg:min-h-0 lg:aspect-[2132/582]"
+              style={{ boxShadow: CLAY, background: '#0E5C86', color: '#FFFFFF' }}
             >
-              <h2 className="text-2xl sm:text-3xl font-bold leading-tight">🏜️ Journey to the Promised Land</h2>
-              <p className="mt-1.5 text-white/85 max-w-xl">
-                God promised His people a land “flowing with milk and honey.” Follow Joshua and Caleb, one step at a time. Read each story, then take its quiz.
-              </p>
-              <div className="mt-4 flex items-center gap-3">
-                <span className="flex-1 max-w-[260px] h-3 rounded-full bg-white/20 overflow-hidden">
-                  <span className="block h-full rounded-full transition-[width]" style={{ width: `${(journeyDone / 8) * 100}%`, background: PL_COLORS.gold }} />
+              <img
+                src="/kids-bible/journey-hero.webp"
+                srcSet="/kids-bible/journey-hero-1200.webp 1200w, /kids-bible/journey-hero.webp 2132w"
+                sizes="(min-width: 1024px) 1100px, 100vw"
+                alt=""
+                aria-hidden
+                className="absolute inset-0 w-full h-full object-cover"
+                style={{ objectPosition: '82% 50%' }}
+              />
+              <span
+                aria-hidden
+                className="absolute inset-0 lg:hidden"
+                style={{ background: 'linear-gradient(90deg, rgba(10,72,112,.92) 0%, rgba(10,72,112,.7) 55%, rgba(10,72,112,0) 85%)' }}
+              />
+              <div className="relative h-full flex flex-col justify-center p-5 sm:p-7 lg:pl-[4%] max-w-[82%] sm:max-w-[66%] lg:max-w-[62%]">
+                <span className="relative inline-flex items-center self-start h-10 sm:h-12 pl-[52px] sm:pl-[64px] pr-5 ml-1.5 rounded-full font-bold uppercase tracking-wide text-[15px] sm:text-lg" style={{ background: 'linear-gradient(180deg,#FFD84D,#F5B323)', color: '#3A1A5A', boxShadow: BTN }}>
+                  <img src="/kids-bible/compass.webp" alt="" aria-hidden className="absolute -left-2 top-1/2 -translate-y-1/2 w-[54px] h-[54px] sm:w-[66px] sm:h-[66px]" />
+                  Adventure
                 </span>
-                <span className="font-semibold">{journeyDone} of 8 steps</span>
+                <h2 className="mt-3 text-[1.9rem] sm:text-[2.4rem] xl:text-[2.75rem] leading-[1.05] font-bold" style={{ textShadow: '0 3px 10px rgba(0,0,0,.25)' }}>
+                  Journey to the Promised Land
+                </h2>
+                <p className="mt-2.5 text-[15px] sm:text-lg leading-snug text-white/95 max-w-[540px]" style={{ textShadow: '0 1px 6px rgba(0,0,0,.25)' }}>
+                  God promised His people a land “flowing with milk and honey.” Follow Joshua and Caleb, one step at a time. Read each story, then take its quiz.
+                </p>
+                <div className="mt-4 flex items-center gap-3 sm:gap-4">
+                  <span className="flex-1 max-w-[340px] h-3.5 rounded-full overflow-hidden" style={{ background: 'rgba(255,255,255,.28)' }}>
+                    <span className="block h-full rounded-full transition-[width]" style={{ width: `${(journeyDone / 8) * 100}%`, background: 'linear-gradient(90deg,#FFE27A,#F5B323)' }} />
+                  </span>
+                  <span className="font-bold text-[15px] sm:text-lg whitespace-nowrap" style={{ textShadow: '0 1px 6px rgba(0,0,0,.35)' }}>{journeyDone === 8 ? 'Complete! 🎉' : `${journeyDone} of 8 steps`}</span>
+                </div>
               </div>
             </section>
 
-            <ol className="relative space-y-3">
-              <span aria-hidden className="absolute left-[27px] top-6 bottom-6 w-1 rounded-full" style={{ background: look.dark ? 'rgba(255,255,255,.25)' : look.track }} />
-              {JOURNEY.map((id, i) => {
-                const story = STORIES.find((st) => st.id === id)!;
-                const quiz = QUIZZES.find((qz) => qz.storyId === id)!;
-                const read = progress.storiesCompleted.includes(id);
-                const passed = progress.quizzesCompleted.includes(quiz.id);
-                const placeFor = MAP_PLACES.find((pl) => pl.storyId === id);
-                return (
-                  <li key={id} className="relative flex gap-3 sm:gap-4">
-                    <span
-                      className="relative z-10 w-14 h-14 shrink-0 rounded-full flex items-center justify-center text-2xl"
-                      style={{ background: read && passed ? PL_COLORS.gold : '#FFFFFF', boxShadow: BTN, border: `3px solid ${read && passed ? '#FFFFFF' : PL_COLORS.teal}` }}
-                      aria-hidden
-                    >
-                      {read && passed ? '✓' : story.emoji}
-                    </span>
-                    <div className="flex-1 min-w-0 rounded-[22px] p-4" style={{ background: look.card, boxShadow: CLAY, border: '2px solid rgba(255,255,255,.9)' }}>
-                      <p className="text-xs font-semibold uppercase tracking-wider" style={{ color: look.muted }}>
-                        Step {i + 1}
-                        {placeFor ? ` · ${placeFor.name}` : ''}
-                      </p>
-                      <h3 className="text-xl font-bold leading-tight" style={{ color: look.heading }}>
-                        {story.title}
-                      </h3>
-                      <div className="mt-3 flex flex-wrap gap-2">
-                        <button
-                          type="button"
-                          onClick={() => openStory(story, 'journey')}
-                          className="min-h-[44px] rounded-full px-4 inline-flex items-center gap-1.5 font-semibold"
-                          style={read ? { background: '#D1FAE5', color: '#065F46' } : { background: look.accent, color: '#FFFFFF', boxShadow: BTN }}
-                        >
-                          {read ? '✓ Story read' : '📖 Read the story'}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => openQuiz(quiz, 'journey')}
-                          disabled={!read}
-                          title={read ? undefined : 'Read the story first'}
-                          className="min-h-[44px] rounded-full px-4 inline-flex items-center gap-1.5 font-semibold disabled:opacity-50"
-                          style={passed ? { background: '#D1FAE5', color: '#065F46' } : { background: '#FFFFFF', color: look.heading, boxShadow: BTN }}
-                        >
-                          {passed ? '✓ Quiz done' : read ? '🧠 Take the quiz' : '🔒 Quiz after the story'}
-                        </button>
-                      </div>
-                    </div>
-                  </li>
-                );
-              })}
-            </ol>
-
-            <div className="grid gap-4 sm:grid-cols-2">
-              <button
-                type="button"
-                onClick={() => go({ name: 'map' })}
-                className="relative overflow-hidden rounded-[26px] min-h-[170px] text-left transition-transform hover:-translate-y-1"
-                style={{ boxShadow: CLAY, background: PL_COLORS.sand }}
-              >
-                <span className="absolute inset-0 opacity-90" aria-hidden>
-                  <PromisedLandMiniMap />
-                </span>
-                <span className="absolute inset-x-0 bottom-0 p-4" style={{ background: 'linear-gradient(180deg,transparent,rgba(10,71,67,.92))', color: '#FFFFFF' }}>
-                  <span className="block text-xl font-bold">🗺️ Explore the map</span>
-                  <span className="block text-sm text-white/85">
-                    {progress.placesVisited.length} of {MAP_PLACES.length} places explored
-                  </span>
-                </span>
-              </button>
-              <div className="rounded-[26px] p-4 space-y-2" style={{ background: look.card, boxShadow: CLAY, border: '2px solid rgba(255,255,255,.9)' }}>
-                <h3 className="text-lg font-bold" style={{ color: look.heading }}>
-                  ✨ Promised Land verses
-                </h3>
-                <ul className="space-y-1.5">
-                  {MEMORY_VERSES.filter((v) => v.section === 'promised').map((v) => (
-                    <li key={v.id}>
-                      <button
-                        type="button"
-                        onClick={() => go({ name: 'verse', verse: v, from: 'journey' })}
-                        className="w-full min-h-[44px] rounded-xl px-3 flex items-center justify-between gap-2 bg-white/80 hover:bg-white font-semibold text-left"
-                        style={{ color: look.heading }}
+            <div className="grid gap-5 lg:grid-cols-[minmax(0,1.42fr)_minmax(0,1fr)] items-start">
+              {/* Steps */}
+              <ol className="relative space-y-4" aria-label="Journey steps">
+                <span aria-hidden className="absolute left-[22px] sm:left-[31px] top-10 bottom-10 w-1.5 rounded-full" style={{ background: look.dark ? 'rgba(255,255,255,.3)' : '#C9B3DD' }} />
+                {JOURNEY.map((id, i) => {
+                  const story = STORIES.find((st) => st.id === id)!;
+                  const quiz = QUIZZES.find((qz) => qz.storyId === id)!;
+                  const read = progress.storiesCompleted.includes(id);
+                  const passed = progress.quizzesCompleted.includes(quiz.id);
+                  const done = read && passed;
+                  return (
+                    <li key={id} className="relative flex items-center gap-2 sm:gap-4">
+                      <span
+                        className="relative z-10 w-[50px] h-[50px] sm:w-[68px] sm:h-[68px] shrink-0 rounded-full flex items-center justify-center text-[22px] sm:text-[28px]"
+                        style={
+                          done
+                            ? { background: 'linear-gradient(180deg,#FFD84D,#F2B630)', border: '4px solid #FFFFFF', boxShadow: '0 6px 14px rgba(0,0,0,.18)' }
+                            : { background: '#FFFFFF', border: `4px solid ${PL_COLORS.teal}`, boxShadow: '0 6px 14px rgba(0,0,0,.12)' }
+                        }
+                        aria-hidden
                       >
-                        {v.ref}
-                        <span className="text-sm" style={{ color: look.muted }}>
-                          {progress.versesMemorized.includes(v.id) ? '⭐ Done' : 'Play →'}
-                        </span>
-                      </button>
+                        {done ? <Check className="w-6 h-6 sm:w-[30px] sm:h-[30px]" strokeWidth={3.5} color="#3A2A00" /> : story.emoji}
+                      </span>
+                      <div className="flex-1 min-w-0 rounded-[22px] p-2.5 sm:p-3 flex items-center gap-3 sm:gap-4" style={{ background: look.card, boxShadow: CLAY, border: '2px solid rgba(255,255,255,.95)' }}>
+                        <img src={`/kids-bible/step-${id}.webp`} alt="" className="w-[78px] h-[68px] sm:w-[124px] sm:h-[100px] rounded-2xl object-cover shrink-0" />
+                        <div className="min-w-0 flex-1">
+                          <span className="inline-block rounded-full px-2.5 py-0.5 text-xs sm:text-sm font-bold" style={{ background: look.dark ? '#D6ECF7' : '#EBDDF7', color: look.heading }}>
+                            STEP {i + 1}
+                            <span className="sr-only">{done ? ', finished' : ''}</span>
+                          </span>
+                          <h3 className="mt-1 text-lg sm:text-[1.45rem] font-bold leading-tight" style={{ color: look.heading }}>
+                            {story.title}
+                          </h3>
+                          <div className="mt-2 flex flex-wrap gap-1.5 sm:gap-2">
+                            <button
+                              type="button"
+                              onClick={() => openStory(story, 'journey')}
+                              className="min-h-[40px] sm:min-h-[44px] rounded-full px-3 sm:px-3.5 inline-flex items-center gap-1.5 text-sm sm:text-[15px] font-semibold whitespace-nowrap"
+                              style={read ? { background: '#D5F2DD', color: '#14532D' } : { background: look.accent, color: '#FFFFFF', boxShadow: BTN }}
+                            >
+                              {read ? <Check size={17} strokeWidth={3} aria-hidden /> : <BookOpen size={17} aria-hidden />}
+                              {read ? 'Story read' : (<><span className="sm:hidden">Read story</span><span className="hidden sm:inline">Read the story</span></>)}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => openQuiz(quiz, 'journey')}
+                              disabled={!read}
+                              title={read ? undefined : 'Read the story first'}
+                              className="min-h-[40px] sm:min-h-[44px] rounded-full px-3 sm:px-3.5 inline-flex items-center gap-1.5 text-sm sm:text-[15px] font-semibold whitespace-nowrap"
+                              style={
+                                passed
+                                  ? { background: '#D5F2DD', color: '#14532D' }
+                                  : read
+                                    ? { background: '#FFFFFF', color: look.heading, boxShadow: BTN }
+                                    : { background: '#FFFFFF', color: '#6B6476', boxShadow: '0 2px 6px rgba(0,0,0,.08)' }
+                              }
+                            >
+                              {passed ? <Check size={17} strokeWidth={3} aria-hidden /> : read ? <Brain size={17} aria-hidden /> : <Lock size={16} aria-hidden />}
+                              {passed ? 'Quiz done' : read ? 'Take the quiz' : (<><span className="sm:hidden">Quiz</span><span className="hidden sm:inline">Quiz after the story</span></>)}
+                            </button>
+                          </div>
+                        </div>
+                      </div>
                     </li>
-                  ))}
-                </ul>
+                  );
+                })}
+              </ol>
+
+              {/* Side column */}
+              <div className="space-y-5">
+                <section className="relative overflow-hidden rounded-[24px] min-h-[200px]" style={{ boxShadow: CLAY, border: '2px solid rgba(255,255,255,.95)', background: '#DCEBCB' }}>
+                  <img src="/kids-bible/map-card.webp" alt="" aria-hidden className="absolute inset-0 w-full h-full object-cover" style={{ objectPosition: '100% 50%' }} />
+                  <div className="relative p-5 flex flex-col h-full min-h-[200px] max-w-[62%]">
+                    <h2 className="flex items-center gap-2 text-xl sm:text-2xl font-bold leading-tight" style={{ color: '#3A0F57' }}>
+                      <MapIcon size={26} className="text-teal-700 shrink-0" aria-hidden />
+                      Explore the Map
+                    </h2>
+                    <p className="mt-1 text-base font-medium" style={{ color: '#3A0F57' }}>
+                      {progress.placesVisited.length} of {MAP_PLACES.length} places explored
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => go({ name: 'map' })}
+                      className="mt-auto self-start min-h-[48px] rounded-full px-6 inline-flex items-center gap-2 bg-white text-[17px] font-bold transition-transform hover:-translate-y-0.5"
+                      style={{ color: '#3A0F57', boxShadow: '0 6px 16px rgba(58,15,87,.18)' }}
+                    >
+                      View Map
+                      <ArrowRight size={19} aria-hidden />
+                    </button>
+                  </div>
+                </section>
+
+                <section className="rounded-[24px] p-4 sm:p-5" style={{ background: look.dark ? look.card : 'linear-gradient(180deg,#F3E8FC 0%,#FBF6FE 45%)', boxShadow: CLAY, border: '2px solid rgba(255,255,255,.95)' }}>
+                  <h2 className="flex items-center gap-2.5 text-xl sm:text-2xl font-bold" style={{ color: look.heading }}>
+                    <span className="text-3xl" aria-hidden>
+                      📖
+                    </span>
+                    Promised Land Verses
+                  </h2>
+                  <ul className="mt-3 space-y-2.5">
+                    {MEMORY_VERSES.filter((v) => v.section === 'promised').map((v) => {
+                      const got = progress.versesMemorized.includes(v.id);
+                      return (
+                        <li key={v.id}>
+                          <button
+                            type="button"
+                            onClick={() => go({ name: 'verse', verse: v, from: 'journey' })}
+                            className="w-full min-h-[54px] rounded-2xl px-4 flex items-center justify-between gap-2 bg-white text-left font-bold text-[17px] transition-transform hover:-translate-y-0.5"
+                            style={{ color: look.heading, boxShadow: '0 3px 10px rgba(60,30,90,.08)' }}
+                          >
+                            {v.ref}
+                            <span className="inline-flex items-center gap-2 text-base font-semibold">
+                              {got ? '⭐ Done' : 'Play'}
+                              <span className="w-8 h-8 rounded-full inline-flex items-center justify-center text-white" style={{ background: look.dark ? '#2A9FB8' : '#5B1A86' }}>
+                                <Play size={14} fill="currentColor" aria-hidden />
+                              </span>
+                            </span>
+                          </button>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </section>
               </div>
             </div>
           </>
