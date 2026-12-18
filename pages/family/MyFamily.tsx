@@ -2,6 +2,9 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   Baby,
+  BookOpen,
+  CalendarCheck,
+  Award,
   Flame,
   Loader2,
   MoreHorizontal,
@@ -40,6 +43,7 @@ import {
   type KidsViewData,
   type ParentDependent,
 } from '../../lib/parentDependentsClient';
+import { REVEAL_REWARD } from '../../lib/revealTheWord';
 import AskAdminTitleLink from '../../components/common/AskAdminTitleLink';
 
 type HuddleMode = 'start' | 'join' | null;
@@ -325,6 +329,56 @@ function KidCard({
         ) : (
           <p className="mt-4 text-[14px] text-gray-500">Kids View will appear here once this child's record is set up.</p>
         )}
+      </div>
+    </li>
+  );
+}
+
+function AddChildTile({ onAdd }: { onAdd: () => void }) {
+  const steps = [
+    { icon: <CalendarCheck size={18} className="text-emerald-700" aria-hidden />, title: 'Check in on Sunday', text: 'Their QR at the Kids desk earns points.' },
+    { icon: <BookOpen size={18} className="text-violet-700" aria-hidden />, title: 'Reveal the Word', text: `The daily Bible word game earns ${REVEAL_REWARD} Bucks.` },
+    { icon: <Award size={18} className="text-amber-600" aria-hidden />, title: 'Badges and levels', text: '13 badges to unlock, Seedling to Legend.' },
+  ];
+  return (
+    <li className="rounded-3xl bg-white/60 ring-1 ring-black/5 border-2 border-dashed border-[#d9cba6] overflow-hidden flex flex-col">
+      <button
+        type="button"
+        onClick={onAdd}
+        className="group relative h-24 sm:h-28 w-full overflow-hidden focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-burgundy"
+        aria-label="Add another child"
+      >
+        <img src={THEME_ART.adventure.hero} alt="" className="absolute inset-0 w-full h-full object-cover opacity-80 transition-transform duration-300 group-hover:scale-105" style={{ objectPosition: THEME_ART.adventure.focus }} />
+        <span className="absolute inset-0 bg-[#0d1a14]/35" aria-hidden />
+        <span className="absolute inset-0 flex items-center justify-center">
+          <span className="w-14 h-14 rounded-full bg-white/95 text-burgundy inline-flex items-center justify-center shadow-lg">
+            <Plus size={28} aria-hidden />
+          </span>
+        </span>
+      </button>
+      <div className="p-5 flex-1 flex flex-col">
+        <h3 className="text-[1.35rem] leading-tight font-semibold text-[#0d1a14]" style={SERIF}>
+          Add another child
+        </h3>
+        <p className="mt-1 text-[14px] text-gray-600">Their own Kids View, no sign-up needed.</p>
+        <p className="mt-4 text-[13px] font-medium text-gray-500">How kids grow in Kids View</p>
+        <ul className="mt-2 space-y-2">
+          {steps.map((st) => (
+            <li key={st.title} className="flex gap-3">
+              <span className="w-8 h-8 rounded-xl bg-[#f8f4eb] inline-flex items-center justify-center shrink-0">{st.icon}</span>
+              <span className="min-w-0">
+                <span className="block text-[14px] font-semibold text-[#16251f]">{st.title}</span>
+                <span className="block text-[13px] text-gray-500 leading-snug truncate">{st.text}</span>
+              </span>
+            </li>
+          ))}
+        </ul>
+        <div className="mt-auto pt-4">
+          <button type="button" onClick={onAdd} className={`${GHOST_BTN} w-full`}>
+            <Baby size={18} aria-hidden />
+            Add a child
+          </button>
+        </div>
       </div>
     </li>
   );
@@ -714,6 +768,7 @@ export default function MyFamilyPage() {
                     />
                   );
                 })}
+                {summary.dependents.length % 2 === 1 ? <AddChildTile onAdd={() => openAdd('child')} /> : null}
               </ul>
             ) : (
               <div className="rounded-3xl bg-white ring-1 ring-black/5 overflow-hidden">
