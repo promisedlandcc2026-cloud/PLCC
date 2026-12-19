@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createAdmissionsDb } from './admissions-test-db.mjs';
+import { vaultEmailAddress } from '../api/_utils/emailFrom.ts';
 import { duplicateVerdict } from '../lib/admissionRules.ts';
 import { admissionsCsv } from '../lib/admissionsExport.ts';
 import { handleAdmissions, purgeDeletedApplicants, deletedApplicantIds } from '../api/_utils/admissionsHandler.ts';
@@ -186,4 +187,11 @@ test('more than 1,000 accounts are all read', async () => {
 
 test('the spreadsheet cannot run applicant text as a formula', () => {
   assert.equal(admissionsCsv([['=HYPERLINK("x")', 'Ann "A"']]), '\uFEFF"\'=HYPERLINK(""x"")","Ann ""A"""');
+});
+
+test('emails never go out from a personal mailbox, which Resend always rejects', () => {
+  assert.equal(vaultEmailAddress({ VAULT_EMAIL_FROM: 'promisedlandcc2026@gmail.com' }), 'updates@plccone.org');
+  assert.equal(vaultEmailAddress({ VAULT_EMAIL_FROM: 'PLCC <a@gmail.com>', EMAIL_FROM: 'news@plccone.org' }), 'news@plccone.org');
+  assert.equal(vaultEmailAddress({ VAULT_EMAIL_FROM: 'PLCC <hello@plccone.org>' }), 'hello@plccone.org');
+  assert.equal(vaultEmailAddress({}), 'updates@plccone.org');
 });
