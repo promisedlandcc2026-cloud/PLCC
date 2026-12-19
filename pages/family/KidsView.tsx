@@ -15,6 +15,7 @@ import {
   CalendarCheck,
   Award,
   Sprout,
+  Sun,
   X,
   type LucideIcon,
 } from 'lucide-react';
@@ -31,6 +32,7 @@ import BucksPrizeShop from '../../components/kids/BucksPrizeShop';
 import RevealTheWord from '../../components/kids/RevealTheWord';
 import BucksWalletCard from '../../components/kids/BucksWalletCard';
 import { BTN, CLAY, FONT, useKidsFont, verseOfTheWeek } from '../../lib/kidsLook';
+import { SUNBEAM_BIBLE_URL } from '../../lib/sunbeamBible';
 
 /* ------------------------------------------------------------------ */
 /* Two looks, one layout: Soft Garden (girls) and Adventure (boys).    */
@@ -89,7 +91,7 @@ const LOOKS: Record<KidsTheme, Look> = {
     sideInk: '#3B1F52',
     navActive: '#FFF6E8',
     navActiveInk: '#3B1F52',
-    navIcon: ['#4E9A5E', '#B0563F', '#7E4FC0', '#D99A21', '#D9A21F', '#3E9A66', '#3F7D4C'],
+    navIcon: ['#4E9A5E', '#B0563F', '#E0A21B', '#7E4FC0', '#D99A21', '#D9A21F', '#3E9A66', '#3F7D4C'],
     heading: '#3B1F52',
     ink: '#2B1C3D',
     muted: '#6A5880',
@@ -134,7 +136,7 @@ const LOOKS: Record<KidsTheme, Look> = {
     sideInk: '#FFFFFF',
     navActive: 'linear-gradient(180deg,#5FD6E6,#2FB3CB)',
     navActiveInk: '#0B2F52',
-    navIcon: ['#F2B630', '#9CC9F2', '#B9C6F7', '#F2C14B', '#F2C14B', '#6FD3C6', '#F5A65B'],
+    navIcon: ['#F2B630', '#9CC9F2', '#FCD96A', '#B9C6F7', '#F2C14B', '#F2C14B', '#6FD3C6', '#F5A65B'],
     heading: '#14284A',
     ink: '#14284A',
     muted: '#4A5D75',
@@ -192,11 +194,12 @@ function shortDate(iso: string | null): string {
 }
 
 type Panel = 'checkin' | 'badges' | 'bucks' | 'challenge' | 'theme' | null;
-type NavKey = 'world' | 'bible' | 'challenge' | 'badges' | 'bucks' | 'checkin' | 'theme';
+type NavKey = 'world' | 'bible' | 'storybook' | 'challenge' | 'badges' | 'bucks' | 'checkin' | 'theme';
 
 const NAV: Array<{ key: NavKey; label: string; Icon: LucideIcon }> = [
   { key: 'world', label: 'My World', Icon: Home },
   { key: 'bible', label: 'My Bible', Icon: BookOpen },
+  { key: 'storybook', label: 'Storybook', Icon: Sun },
   { key: 'challenge', label: 'Challenges', Icon: Gamepad2 },
   { key: 'badges', label: 'My Badges', Icon: Award },
   { key: 'bucks', label: 'PLCC Bucks', Icon: Coins },
@@ -451,6 +454,11 @@ export default function KidsViewPage() {
   const openPanel = (next: Panel) => setPanel((cur) => (cur === next ? null : next));
 
   const go = (key: NavKey) => {
+    if (key === 'storybook') {
+      // Sunbeam Bible is its own website, so it opens in a new tab and Kids View stays put.
+      window.open(SUNBEAM_BIBLE_URL, '_blank', 'noopener,noreferrer');
+      return;
+    }
     setActiveNav(key);
     const scroll = (id: string) => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     if (key === 'world') {
@@ -691,6 +699,17 @@ export default function KidsViewPage() {
                   Open My Bible
                   <ChevronRight size={16} aria-hidden />
                 </Link>
+                <a
+                  href={SUNBEAM_BIBLE_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="ml-2 inline-flex items-center gap-1 mt-3 min-h-[32px] rounded-full px-4 py-1 text-sm font-semibold bg-white/85 hover:bg-white"
+                  style={{ color: look.heading }}
+                  aria-label="Open the Sunbeam Bible storybook (opens in a new tab)"
+                >
+                  <Sun size={16} aria-hidden style={{ color: look.dark ? '#E0A21B' : '#C98A1E' }} />
+                  Storybook
+                </a>
               </div>
             </Card>
             <Journey look={look} level={level} />
