@@ -3,6 +3,7 @@ import { Link, useParams } from 'react-router-dom';
 import { ArrowRight, BookOpen, Brain, Check, ChevronLeft, ChevronRight, Cloud, CloudOff, Loader2, Lock, Map as MapIcon, Play, RotateCcw, Volume2, VolumeX } from 'lucide-react';
 import { fetchBibleProgress, fetchKidsView, ParentDependentError, pushBibleProgress, type KidsTheme } from '../../lib/parentDependentsClient';
 import { BTN, CLAY, FONT, useKidsFont, verseOfTheWeek } from '../../lib/kidsLook';
+import { SUNBEAM_BIBLE_URL } from '../../lib/sunbeamBible';
 import PromisedLandMap, { PL_COLORS, PromisedLandMiniMap } from '../../components/kids/PromisedLandMap';
 import {
   BIBLE_BADGES,
@@ -756,6 +757,36 @@ export default function KidsBiblePage() {
                   <span className="self-start rounded-full bg-white/90 px-3 py-1 text-[15px] font-bold shadow-sm whitespace-nowrap">{m.count}</span>
                 </button>
               ))}
+
+              {/* Sunbeam Bible picture storybook — its own website, opens in a new tab */}
+              <a
+                href={SUNBEAM_BIBLE_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label="Picture Storybook: turn the pages of Sunbeam Bible (opens in a new tab)"
+                className="sm:col-span-2 rounded-[22px] pl-3 pr-4 py-3 sm:py-3.5 text-left flex items-center gap-3 sm:gap-4 min-h-[88px] transition-transform hover:-translate-y-1 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2"
+                style={{
+                  background: look.dark ? 'linear-gradient(135deg,#FFF3C9 0%,#FCE3A1 100%)' : 'linear-gradient(135deg,#FFF6D8 0%,#FDE7B0 100%)',
+                  boxShadow: CLAY,
+                  border: '2px solid rgba(255,255,255,.9)',
+                  color: look.dark ? '#14284A' : look.heading,
+                }}
+              >
+                <img
+                  src="/kids-bible/storybook.webp"
+                  alt=""
+                  className="w-24 h-16 sm:w-28 sm:h-[72px] object-cover rounded-2xl shrink-0 border-2 border-white shadow-sm"
+                />
+                <span className="flex-1 min-w-0">
+                  <span className="block text-xl sm:text-2xl font-bold leading-tight">Picture Storybook</span>
+                  <span className="block text-[15px] sm:text-base mt-0.5" style={{ opacity: 0.85 }}>
+                    Turn the pages of a real storybook — Noah, David, Jonah and more
+                  </span>
+                </span>
+                <span className="self-start inline-flex items-center gap-1 rounded-full bg-white/90 px-3 py-1 text-[15px] font-bold shadow-sm whitespace-nowrap">
+                  Open <ArrowRight size={16} aria-hidden />
+                </span>
+              </a>
             </div>
 
             {/* Verse of the Week */}
